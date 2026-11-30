@@ -20,7 +20,11 @@ export const DUTIES = ["Writer", "Graphic Designer", "Video Creator", "Admin / A
 
 export const CARD_COLUMNS = ["card_id", "card_code", "title", "stage", "stage_at", "content_type", "sales_tag", "sales_goal", "developer_id", "customer_name", "product", "follow_days",
   "job_id", "job_code", "doc_id", "planned_date", "published_at", "report_due_date", "report_sent_at", "report_link", "drive_link", "post_id", "caption",
-  "created_by", "created_at", "updated_by", "updated_at", "crc_tag"];
+  "created_by", "created_at", "updated_by", "updated_at", "crc_tag", "archived_at", "archived_by", "restored_at"];
+/** คลังงาน (30/11/2026): การ์ดที่อยู่ช่องสุดท้ายนานเกินนี้ย้ายเข้าคลังอัตโนมัติ (ไม่ลบ · นำกลับได้) */
+export const ARCHIVE_DAYS = 90;
+/** ช่องสุดท้ายที่เข้าคลังได้: งานทั่วไป / CRC = PUBLISHED · งานขาย = ส่งให้ลูกค้าแล้ว */
+export const archivable = (c: Record<string, unknown>) => c.stage === "ส่งให้ลูกค้าแล้ว" || (c.stage === "PUBLISHED" && String(c.sales_tag ?? "").toUpperCase() !== "TRUE");
 export const MEMBER_COLUMNS = ["member_id", "card_id", "email", "display_name", "duty", "is_main", "created_at"];
 export const HISTORY_COLUMNS = ["log_id", "card_id", "from_stage", "to_stage", "actor", "at", "note"];
 /** ช่วงที่รอลูกค้า (รอบรีฟ / ตรวจบอร์ด / คอนเฟิร์มงาน) — ใครก็ได้ในการ์ดกดเริ่มรอ / ลูกค้าตอบแล้ว · ended_at ว่าง = ยังรออยู่ */

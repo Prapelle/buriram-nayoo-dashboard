@@ -34,6 +34,8 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   // ความคิดเห็นในการ์ด Content (27/11/2026): ทุก Role ดู · เขียน/แก้/ลบ ทุก Role ยกเว้น Observer (แก้เฉพาะของตัวเอง · ลบของคนอื่นเฉพาะ Admin ขึ้นไป ตรวจใน service)
   "src/app/api/content/comments/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"], PATCH: ["admin", "ae", "marketing", "production"], DELETE: ["admin", "ae", "marketing", "production"] },
   "src/app/api/content/comments/file/route.ts": { GET: VIEW },
+  // คลังงาน (30/11/2026): ทุก Role ดู · ย้ายเข้าคลัง / นำกลับ = คนแก้บอร์ด
+  "src/app/api/content/archive/route.ts": { GET: VIEW, POST: ["admin", "ae", "production"] },
   // Production note (24/11/2026): ทุก Role ดูรายการ / ปลดล็อก / เปิดดูรหัสผ่าน (ต้องใส่รหัสเปิดดู) · Admin ขึ้นไปแก้ · Super Admin ตั้งรหัสเปิดดู
   "src/app/api/prod-notes/route.ts": { GET: VIEW, POST: ["admin"] },
   "src/app/api/prod-notes/unlock/route.ts": { POST: VIEW },

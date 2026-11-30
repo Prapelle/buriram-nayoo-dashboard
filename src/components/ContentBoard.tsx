@@ -6,10 +6,11 @@ import { Notice, type Msg } from "@/components/Toast";
 import { BoardScroller, BoardTabs } from "@/components/Board";
 import { ContentCalendar } from "@/components/ContentCalendar";
 import { CardComments } from "@/components/CardComments";
+import { ContentArchive } from "@/components/ContentArchive";
 import { btn } from "@/components/PageHeader";
 import { thDate, thDateTime } from "@/lib/thdate";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CONTENT_TYPES, DUTIES, PROD_STAGES, REPORT_STAGES, SALES_GOALS, isReportStage } from "@/lib/content";
+import { CONTENT_TYPES, DUTIES, PROD_STAGES, REPORT_STAGES, SALES_GOALS, archivable, isReportStage } from "@/lib/content";
 
 type Member = { email: string; name: string; duty: string; is_main: boolean };
 type Wait = { open: { kind: string; since: string; days: number } | null; alert: boolean; prod_days: number; report_days: number; planned_eff: string; report_due_eff: string };
@@ -45,11 +46,26 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
   const [newDay, setNewDay] = useState(""); // เพิ่มจากปฏิทิน → วันลงเริ่มต้น
   const [viewId, setViewId] = useState(""); // กดการ์ด = ดูข้อมูล (11/11/2026) · ข้อมูลอัปเดตตามบอร์ดที่โหลดใหม่
   // มุมมอง บอร์ด / ปฏิทิน (10/11/2026) · จำใน URL (?view=calendar) ให้บุ๊กมาร์ก/รีเฟรชแล้วอยู่หน้าเดิม
-  const [view, setView] = useState<"board" | "calendar">("board");
-  useEffect(() => { if (new URLSearchParams(window.location.search).get("view") === "calendar") setView("calendar"); }, []);
-  const pickView = (v: "board" | "calendar") => {
+  // + คลังงาน (30/11/2026)
+  const [view, setView] = useState<"board" | "calendar" | "archive">("board");
+  useEffect(() => { const v = new URLSearchParams(window.location.search).get("view"); if (v === "calendar" || v === "archive") setView(v); }, []);
+  const [archCard, setArchCard] = useState<Card | null>(null); const [archKey, setArchKey] = useState(0);
+  const openArchived = useCallback(async (id: string) => {
+    try { const j = await api(`/api/content/archive?id=${encodeURIComponent(id)}`); setArchCard(j.card); }
+    catch (e) { setMsg({ type: "error", text: e instanceof Error ? e.message : "เปิดการ์ดไม่สำเร็จ" }); }
+  }, []);
+  async function archiveAct(c: Card, action: "archive" | "restore") {
+    setBusy((s) => new Set(s).add(c.card_id));
+    try {
+      await api("/api/content/archive", send("POST", { action, card_id: c.card_id }));
+      setViewId(""); setArchCard(null); setArchKey((k) => k + 1);
+      setMsg({ type: "ok", text: action === "archive" ? `${c.card_code} ย้ายเข้าคลังงานแล้ว` : `${c.card_code} นำกลับบอร์ดแล้ว` }); await load(true);
+    } catch (e) { setMsg({ type: "error", text: e instanceof Error ? e.message : "ไม่สำเร็จ" }); }
+    finally { setBusy((s) => { const n = new Set(s); n.delete(c.card_id); return n; }); }
+  }
+  const pickView = (v: "board" | "calendar" | "archive") => {
     setView(v);
-    try { const u = new URL(window.location.href); if (v === "calendar") u.searchParams.set("view", "calendar"); else u.searchParams.delete("view"); window.history.replaceState(null, "", u); } catch { /* */ }
+    try { const u = new URL(window.location.href); if (v !== "board") u.searchParams.set("view", v); else u.searchParams.delete("view"); window.history.replaceState(null, "", u); } catch { /* */ }
   };
   const [matching, setMatching] = useState(false);
   async function matchFb() {
@@ -68,7 +84,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
   useEffect(() => { setCardParam(new URLSearchParams(window.location.search).get("card")); }, []);
   useEffect(() => {
     if (!cardParam || !b) return;
-    if (b.cards.some((x) => x.card_id === cardParam)) setViewId(cardParam); else setMsg({ type: "error", text: "ไม่พบการ์ดนี้ (อาจถูกลบไปแล้ว)" });
+    if (b.cards.some((x) => x.card_id === cardParam)) setViewId(cardParam); else void openArchived(cardParam); // ไม่อยู่บนบอร์ด → อาจอยู่ในคลังงาน
     setCardParam(null);
     try { const u = new URL(window.location.href); u.searchParams.delete("card"); window.history.replaceState(null, "", u); } catch { /* */ }
   }, [cardParam, b]);
@@ -146,7 +162,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
       <Notice msg={msg} onClose={() => setMsg(null)} />
       <div className="flex flex-wrap items-end gap-3">
         <div role="group" aria-label="มุมมอง" className="flex h-9 overflow-hidden rounded-lg border border-slate-300 text-sm">
-          {(["board", "calendar"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => pickView(v)} className={`px-3 ${view === v ? "bg-brand-600 font-semibold text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`}>{v === "board" ? "บอร์ด" : "ปฏิทิน"}</button>)}
+          {(["board", "calendar", "archive"] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => pickView(v)} className={`px-3 ${view === v ? "bg-brand-600 font-semibold text-white" : "bg-white text-slate-700 hover:bg-slate-50"}`}>{v === "board" ? "บอร์ด" : v === "calendar" ? "ปฏิทิน" : "🗄 คลังงาน"}</button>)}
         </div>
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">ค้นหา</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ชื่อ / รหัส / ลูกค้า" className="h-9 w-48 rounded-lg border border-slate-300 bg-white px-2.5 text-sm" /></label>
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">ผู้รับผิดชอบ</span><select value={who} onChange={(e) => setWho(e.target.value)} className="h-9 max-w-40 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"><option value="">ทั้งหมด</option>{b?.users.map((u) => <option key={u.email} value={u.email}>{u.name}</option>)}</select></label>
@@ -157,7 +173,9 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
         <button type="button" onClick={() => { setNewDay(""); setEdit("new"); }} className={btn.primary}>＋ เพิ่ม Content</button></>}
       </div>
 
-      {state === "loading" && <Skeleton kind="board" />}
+      {state === "loading" && view !== "archive" && <Skeleton kind="board" />}
+      {view === "archive" && <ContentArchive canRestore={!readOnly} reloadKey={archKey} onOpen={(id) => void openArchived(id)} onRestored={(code) => { setMsg({ type: "ok", text: `${code} นำกลับบอร์ดแล้ว` }); void load(true); }} />}
+      {archCard && <CardView card={archCard} me={me} canComment={canComment} canModerate={canModerate} archived onClose={() => setArchCard(null)} onRestore={readOnly ? undefined : () => void archiveAct(archCard, "restore")} claiming={busy.has(archCard.card_id)} />}
       {state === "ok" && b && view === "calendar" && (
         <ContentCalendar cards={shown} today={b.today} stageCls={HEAD} busy={busy} readOnly={readOnly} onOpen={(c) => setViewId(c.card_id)} onReschedule={(c, d) => void reschedule(c, d)} onAdd={(d) => { setNewDay(d); setEdit("new"); }} />)}
       {state === "ok" && b && view === "board" && (
@@ -190,14 +208,15 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
           <p className="text-xs text-slate-500">• 7 คอลัมน์แรก = ช่วงผลิต · 4 คอลัมน์หลัง = ช่วงรายงานลูกค้า (เฉพาะ Content ที่ติดแท็กงานขาย) · งานขายที่เผยแพร่แล้วจะเลื่อนไป "รอครบเพื่อทำรายงาน" อัตโนมัติ พร้อมวันครบกำหนดจากระยะติดตามผล · ลากบนมือถือไม่สะดวก ใช้เมนูสถานะบนการ์ดแทน</p>
         </>)}
       {!edit && viewId && b && (() => { const vc = b.cards.find((x) => x.card_id === viewId); return vc ? <CardView card={vc} me={me} canComment={canComment} canModerate={canModerate} onClose={() => setViewId("")} onEdit={readOnly ? undefined : () => { setViewId(""); setEdit(vc); }}
-        onClaim={!readOnly && me && vc.stage === ART_STAGE && !vc.members.some((m) => m.email.toLowerCase() === me.toLowerCase()) ? (d) => void claim(vc, d) : undefined} claiming={busy.has(vc.card_id)} /> : null; })()}
+        onClaim={!readOnly && me && vc.stage === ART_STAGE && !vc.members.some((m) => m.email.toLowerCase() === me.toLowerCase()) ? (d) => void claim(vc, d) : undefined} claiming={busy.has(vc.card_id)}
+        onArchive={!readOnly && archivable(vc) ? () => { if (window.confirm(`ย้าย ${vc.card_code} เข้าคลังงาน? (นำกลับบอร์ดได้ทุกเมื่อ)`)) void archiveAct(vc, "archive"); } : undefined} /> : null; })()}
       {edit && b && !readOnly && <CardDialog board={b} card={edit === "new" ? null : edit} initialDate={edit === "new" ? newDay : ""} canDelete={canDelete} onClose={() => setEdit(null)} onDone={(t) => { setEdit(null); setMsg({ type: "ok", text: t }); void load(true); }} />}
     </div>
   );
 }
 
 /** ดูข้อมูลการ์ด (อ่านอย่างเดียว) — กด แก้ไข เพื่อเปิดฟอร์มเดิม */
-function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim, claiming }: { card: Card; me: string; canComment: boolean; canModerate: boolean; onClose: () => void; onEdit?: () => void; onClaim?: (duty: string) => void; claiming?: boolean }) {
+function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim, claiming, archived = false, onArchive, onRestore }: { card: Card; me: string; canComment: boolean; canModerate: boolean; onClose: () => void; onEdit?: () => void; onClaim?: (duty: string) => void; claiming?: boolean; archived?: boolean; onArchive?: () => void; onRestore?: () => void }) {
   const [duty, setDuty] = useState(ART_DUTIES[0]);
   const [hist, setHist] = useState<Hist[] | null>(null);
   const [mx, setMx] = useState<Metrics | null | undefined>(undefined);
@@ -267,7 +286,10 @@ function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim,
         <CardComments cardId={card.card_id} me={me} canPost={canComment} canModerate={canModerate} />
         <div className="flex items-center gap-2 border-t border-slate-200 pt-3">
           {onEdit && <button type="button" onClick={onEdit} className={btn.primary} autoFocus>แก้ไข</button>}
+          {onRestore && <button type="button" disabled={claiming} onClick={onRestore} className={btn.primary}>นำกลับบอร์ด</button>}
+          {archived && <span className="text-xs text-slate-500">🗄 อยู่ในคลังงาน{onRestore ? " — นำกลับบอร์ดก่อนจึงแก้ไขได้" : ""}</span>}
           <button type="button" onClick={onClose} className={btn.secondary}>ปิด</button>
+          {onArchive && <button type="button" disabled={claiming} onClick={onArchive} className="ml-auto text-sm text-slate-600 underline">🗄 ย้ายเข้าคลัง</button>}
         </div>
       </div>
     </div>

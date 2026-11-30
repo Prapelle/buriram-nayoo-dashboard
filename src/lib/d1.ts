@@ -284,6 +284,45 @@ export async function selectWhere(db: D1Like, tab: string, where: Record<string,
   const r = await db.prepare(sql).bind(...cols.map((c) => where[c])).all<Record<string, unknown>>();
   return r.results.map((x) => Object.fromEntries(hdr.map((h) => [h, str(x[h])])));
 }
+/**
+ * อ่านแถวที่ col อยู่ในผลของตารางอื่น (เช่น ผู้ร่วมงานของการ์ดที่ยังไม่อยู่ในคลัง) — คำสั่งเดียว ไม่ต้องดึงทั้งตาราง
+ * SELECT * FROM tab WHERE col IN (SELECT subCol FROM subTab WHERE subWhere...)
+ */
+export async function selectWhereIn(db: D1Like, tab: string, col: string, subTab: string, subCol: string, subWhere: Record<string, string>): Promise<Record<string, string>[]> {
+  const [hdr, sub] = await Promise.all([mustHeaders(db, tab), mustHeaders(db, subTab)]), cols = Object.keys(subWhere);
+  if (!hdr.includes(col)) throw new Error(`ตาราง ${tab} ไม่มีคอลัมน์ ${col}`);
+  for (const c of [subCol, ...cols]) if (!sub.includes(c)) throw new Error(`ตาราง ${subTab} ไม่มีคอลัมน์ ${c}`);
+  const sql = `SELECT ${hdr.map(q).join(",")} FROM ${tabName(tab)} WHERE ${q(col)} IN (SELECT ${q(subCol)} FROM ${tabName(subTab)}${cols.length ? ` WHERE ${cols.map((c) => `${q(c)}=?`).join(" AND ")}` : ""}) ORDER BY _id`;
+  const r = await db.prepare(sql).bind(...cols.map((c) => subWhere[c])).all<Record<string, unknown>>();
+  return r.results.map((x) => Object.fromEntries(hdr.map((h) => [h, str(x[h])])));
+}
+/**
+ * ย้ายการ์ด Content เก่าเข้าคลังในคำสั่งเดียว (30/11/2026): ยังไม่อยู่ในคลัง + อยู่ช่องสุดท้ายนานกว่า cutoff
+ * งานทั่วไป / CRC = PUBLISHED · งานขาย = ส่งให้ลูกค้าแล้ว · คืนรายการ card_id ที่ย้าย
+ */
+export async function archiveOldCards(db: D1Like, cutoffIso: string, nowIso: string): Promise<string[]> {
+  const tab = "CONTENT_CARDS", hdr = await mustHeaders(db, tab);
+  for (const c of ["archived_at", "archived_by", "restored_at", "stage", "stage_at", "sales_tag", "card_id"]) if (!hdr.includes(c)) return [];
+  // นำกลับบอร์ดแล้ว (restored_at) → นับ 3 เดือนใหม่จากวันที่นำกลับ
+  const where = `${q("archived_at")}='' AND (${q("restored_at")}='' OR ${q("restored_at")}<?) AND ${q("stage_at")}<>'' AND ${q("stage_at")}<? AND ((${q("stage")}='PUBLISHED' AND UPPER(${q("sales_tag")})<>'TRUE') OR ${q("stage")}='ส่งให้ลูกค้าแล้ว')`;
+  const ids = (await db.prepare(`SELECT ${q("card_id")} AS id FROM ${tabName(tab)} WHERE ${where}`).bind(cutoffIso, cutoffIso).all<{ id: unknown }>()).results.map((r) => str(r.id));
+  if (ids.length) await db.prepare(`UPDATE ${tabName(tab)} SET ${q("archived_at")}=?, ${q("archived_by")}='auto' WHERE ${where}`).bind(nowIso, cutoffIso, cutoffIso).run();
+  return ids;
+}
+/** ค้นการ์ดในคลัง: เดือน (YYYY-MM ตามวันเผยแพร่ ถ้าไม่มีใช้วันเข้าช่องสุดท้าย) + ข้อความ (ชื่อ / รหัส / ลูกค้า) · ล่าสุดก่อน */
+export async function searchArchivedCards(db: D1Like, opts: { month?: string; text?: string; limit?: number }): Promise<{ rows: Record<string, string>[]; more: boolean }> {
+  const tab = "CONTENT_CARDS", hdr = await mustHeaders(db, tab);
+  if (!hdr.includes("archived_at")) return { rows: [], more: false };
+  const w = [`${q("archived_at")}<>''`], args: string[] = [];
+  const day = `COALESCE(NULLIF(substr(${q("published_at")},1,7),''), substr(${q("stage_at")},1,7))`;
+  if (opts.month && /^\d{4}-\d{2}$/.test(opts.month)) { w.push(`${day}=?`); args.push(opts.month); }
+  const t = (opts.text ?? "").trim().toLowerCase().slice(0, 100);
+  if (t) { w.push(`(lower(${q("title")}) LIKE ? ESCAPE '\\' OR lower(${q("card_code")}) LIKE ? ESCAPE '\\' OR lower(${q("customer_name")}) LIKE ? ESCAPE '\\')`); const like = `%${t.replace(/[\\%_]/g, (m) => "\\" + m)}%`; args.push(like, like, like); }
+  const lim = Math.min(Math.max(1, opts.limit ?? 200), 500);
+  const r = await db.prepare(`SELECT ${hdr.map(q).join(",")} FROM ${tabName(tab)} WHERE ${w.join(" AND ")} ORDER BY ${day} DESC, ${q("card_code")} DESC LIMIT ${lim + 1}`).bind(...args).all<Record<string, unknown>>();
+  const rows = r.results.map((x) => Object.fromEntries(hdr.map((h) => [h, str(x[h])])));
+  return { rows: rows.slice(0, lim), more: rows.length > lim };
+}
 /** นับจำนวนแถวแยกตามค่าในคอลัมน์ (เช่น จำนวนความคิดเห็นต่อการ์ด) — คืน Map ค่า → จำนวน */
 export async function countBy(db: D1Like, tab: string, col: string): Promise<Map<string, number>> {
   const hdr = await mustHeaders(db, tab);

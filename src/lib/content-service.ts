@@ -3,9 +3,11 @@
  * เข้าถึงผ่าน sheets.ts (ชั้นเดียวกับข้อมูลอื่น) · ถ้ายังไม่ผูก D1 ทุกฟังก์ชันตอบ 409 NO_D1
  */
 import { writeAudit } from "./audit";
+import * as D from "./d1";
 import { getD1 } from "./d1";
+import { logError } from "./log";
 import { plannedForTarget, workdaysBetween, waitSummary, type WaitRow } from "./workdays";
-import { addDays, validDate, CARD_COLUMNS, WAIT_COLUMNS, waitKindsOf, HISTORY_COLUMNS, isStage, isTrue, MEMBER_COLUMNS, nextCardCode, planMove, reportDue, SETTING_COLUMNS, S_FIRST, validateCard, STAGES, type Rec } from "./content";
+import { addDays, archivable, ARCHIVE_DAYS, validDate, CARD_COLUMNS, WAIT_COLUMNS, waitKindsOf, HISTORY_COLUMNS, isStage, isTrue, MEMBER_COLUMNS, nextCardCode, planMove, reportDue, SETTING_COLUMNS, S_FIRST, validateCard, STAGES, type Rec } from "./content";
 import { todayBkk } from "./developers";
 import { productTypesOf } from "./developers-service";
 import { notifyCardMembers, notifyCardMove, notifyCardReschedule, resolveClaims } from "./notify-service";
@@ -14,7 +16,7 @@ import { normRole } from "./roles";
 import { dedupeCode } from "./row-guard";
 import { commentCounts, purgeCardComments } from "./content-comments";
 import { syncCrcPosts } from "./crc-sync";
-import { appendRows, atomicWrite, casRow, deleteWhere, patchById, readTabs, toRow, updateById } from "./sheets";
+import { appendRows, atomicWrite, casRow, deleteWhere, existingTabs, patchById, readTabs, toRow, updateById } from "./sheets";
 
 export class ContentError extends Error {
   constructor(public status: number, message: string, public code: string, public extra: { fields?: Record<string, string> } = {}) { super(message); }
@@ -44,26 +46,103 @@ const holidaysOf = (t: Record<string, Tab>) => new Set(t.PERF_HOLIDAYS.rows.map(
 const dayOf = (iso: string) => (iso ? new Date(new Date(iso).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : "");
 const waitsOf = (t: Record<string, Tab>, cardId: string): WaitRow[] => t.CONTENT_WAITS.rows.filter((w) => w.card_id === cardId).map((w) => ({ card_id: w.card_id, kind: w.kind, started_day: dayOf(w.started_at), ended_day: dayOf(w.ended_at) }));
 
+/** บอร์ด (30/11/2026): โหลดเฉพาะการ์ดที่ไม่อยู่ในคลัง + ผู้ร่วมงาน / ช่วงรอลูกค้าของการ์ดเหล่านั้น (ไม่ดึงทั้งตาราง) */
+const BOARD_TABS = ["PRODUCT_SETTINGS", "PERF_HOLIDAYS", "APP_USERS", "DEVELOPERS", "APP_CONFIG", "CONTENT_CARDS", "CONTENT_MEMBERS", "CONTENT_WAITS"];
+let lastArchiveRun = 0;
+export function resetArchiveThrottleForTest() { lastArchiveRun = 0; }
+async function loadBoard(): Promise<Record<string, Tab>> {
+  const db = await getD1();
+  if (!db) throw new ContentError(409, "ฟีเจอร์ Content ต้องใช้ฐานข้อมูล D1 — ผูก D1 (binding DB) แล้ว Deploy ใหม่", "NO_D1");
+  await existingTabs(BOARD_TABS); // สร้างตาราง / คอลัมน์ใหม่ให้ก่อน (ครั้งแรกหลังอัปเดต)
+  // ย้ายการ์ดเก่าเข้าคลังอัตโนมัติ (ไม่เกินชั่วโมงละครั้งต่อเครื่อง · คำสั่งเดียว)
+  if (Date.now() - lastArchiveRun > 3600_000) {
+    lastArchiveRun = Date.now();
+    try {
+      const now = new Date(), ids = await D.archiveOldCards(db, new Date(now.getTime() - ARCHIVE_DAYS * 864e5).toISOString(), now.toISOString());
+      if (ids.length) await writeAudit("system", "content_archive_auto", "content_card", "", `ย้ายเข้าคลังอัตโนมัติ ${ids.length} การ์ด (อยู่ช่องสุดท้ายเกิน ${ARCHIVE_DAYS} วัน)`);
+    } catch (e) { lastArchiveRun = 0; logError("content.autoArchive", e); }
+  }
+  const [rest, cards, members, waits] = await Promise.all([
+    readTabs(["PRODUCT_SETTINGS", "PERF_HOLIDAYS", "APP_USERS", "DEVELOPERS", "APP_CONFIG"]),
+    D.selectWhere(db, "CONTENT_CARDS", { archived_at: "" }),
+    D.selectWhereIn(db, "CONTENT_MEMBERS", "card_id", "CONTENT_CARDS", "card_id", { archived_at: "" }),
+    D.selectWhereIn(db, "CONTENT_WAITS", "card_id", "CONTENT_CARDS", "card_id", { archived_at: "" }),
+  ]);
+  const t: Record<string, Tab> = { ...rest, CONTENT_CARDS: { headers: CARD_COLUMNS, rows: cards }, CONTENT_MEMBERS: { headers: MEMBER_COLUMNS, rows: members }, CONTENT_WAITS: { headers: WAIT_COLUMNS, rows: waits }, CONTENT_HISTORY: { headers: HISTORY_COLUMNS, rows: [] } };
+  if (!t.PRODUCT_SETTINGS.headers.length) t.PRODUCT_SETTINGS = { headers: SETTING_COLUMNS, rows: [] };
+  return t;
+}
+
+/** การ์ด 1 ใบในรูปแบบที่หน้าเว็บใช้ (ช่วงรอลูกค้า · กำหนดรายงาน · ผู้ร่วมงาน) */
+function cardOut(t: Record<string, Tab>, c: Rec, members: Rec[], today: string, hol: Set<string>, comments: number) {
+  const w = waitSummary(c, waitsOf(t, c.card_id), today, hol);
+  return {
+    ...c,
+    wait: { open: w.open, alert: w.alert, prod_days: w.prod, report_days: w.report, planned_eff: w.plannedEff, report_due_eff: w.reportDueEff },
+    due: reportDue({ ...c, report_due_date: w.reportDueEff || c.report_due_date }, today),
+    members: members.map((m) => ({ email: m.email, name: userName(t, m.email), duty: m.duty, is_main: isTrue(m.is_main) })),
+    comment_count: comments,
+  };
+}
+
 export async function getBoard() {
-  const [t, cmts] = await Promise.all([load(), commentCounts()]), today = todayBkk(), hol = holidaysOf(t);
+  const [t, cmts] = await Promise.all([loadBoard(), commentCounts()]), today = todayBkk(), hol = holidaysOf(t);
   await syncCrcPosts({ cards: t.CONTENT_CARDS.rows, throttleMs: 5 * 60_000 }); // ส่งที่ค้าง (CRC เคยล่ม / เพิ่งตั้งค่า)
   const members = new Map<string, Rec[]>();
   for (const m of t.CONTENT_MEMBERS.rows) if (m.card_id) (members.get(m.card_id) ?? members.set(m.card_id, []).get(m.card_id)!).push(m);
-  const cards = t.CONTENT_CARDS.rows.filter((c) => c.card_id).sort((a, b) => (a.stage_at || "").localeCompare(b.stage_at || "") || a.card_code.localeCompare(b.card_code)).map((c) => ({
-    ...c, ...(() => {
-      const w = waitSummary(c, waitsOf(t, c.card_id), today, hol);
-      return { wait: { open: w.open, alert: w.alert, prod_days: w.prod, report_days: w.report, planned_eff: w.plannedEff, report_due_eff: w.reportDueEff }, due: reportDue({ ...c, report_due_date: w.reportDueEff || c.report_due_date }, today) };
-    })(),
-    members: (members.get(c.card_id) ?? []).map((m) => ({ email: m.email, name: userName(t, m.email), duty: m.duty, is_main: isTrue(m.is_main) })),
-    comment_count: cmts.get(c.card_id) ?? 0,
-  }));
+  const cards = t.CONTENT_CARDS.rows.filter((c) => c.card_id).sort((a, b) => (a.stage_at || "").localeCompare(b.stage_at || "") || a.card_code.localeCompare(b.card_code))
+    .map((c) => cardOut(t, c, members.get(c.card_id) ?? [], today, hol, cmts.get(c.card_id) ?? 0));
   const products = productTypesOf(t.APP_CONFIG.rows);
   return {
-    cards, stages: STAGES, today, products, waitKinds: waitKindsOf(t.APP_CONFIG.rows),
+    cards, stages: STAGES, today, products, waitKinds: waitKindsOf(t.APP_CONFIG.rows), archiveDays: ARCHIVE_DAYS,
     users: workers(t).map((u) => ({ email: u.email.toLowerCase(), name: nameOf(u) })).sort((a, b) => a.name.localeCompare(b.name, "th")), // ตัวเลือกผู้ร่วมงาน = คนทำงาน
     customers: t.DEVELOPERS.rows.filter((d) => d.developer_id).map((d) => ({ developer_id: d.developer_id, name: d.company_name || d.project_main || d.dev_code })),
     settings: products.map((p) => { const s = settingOf(t, p); return { product: p, content_count: Number(s?.content_count || 0), report_days: Number(s?.report_days || 0) }; }),
   };
+}
+
+/** คลังงาน: ค้นตามเดือน / ข้อความ (ไม่ดึงผู้ร่วมงาน — ดูรายละเอียดทีละใบ) */
+export async function listArchive(month: string, text: string) {
+  const db = await getD1();
+  if (!db) throw new ContentError(409, "ฟีเจอร์ Content ต้องใช้ฐานข้อมูล D1", "NO_D1");
+  await existingTabs(["CONTENT_CARDS"]);
+  const r = await D.searchArchivedCards(db, { month, text, limit: 200 });
+  return { cards: r.rows.map((c) => ({ card_id: c.card_id, card_code: c.card_code, title: c.title, stage: c.stage, sales_tag: c.sales_tag, crc_tag: c.crc_tag, customer_name: c.customer_name, product: c.product, published_at: c.published_at, stage_at: c.stage_at, archived_at: c.archived_at, archived_by: c.archived_by, post_id: c.post_id })), more: r.more, archiveDays: ARCHIVE_DAYS };
+}
+/** การ์ดในคลัง 1 ใบ (รายละเอียดเต็ม เหมือนบนบอร์ด) */
+export async function getArchivedCard(id: string) {
+  const db = await getD1();
+  if (!db) throw new ContentError(409, "ฟีเจอร์ Content ต้องใช้ฐานข้อมูล D1", "NO_D1");
+  await existingTabs(["CONTENT_CARDS", "CONTENT_MEMBERS", "CONTENT_WAITS"]);
+  const c = id ? (await D.selectWhere(db, "CONTENT_CARDS", { card_id: id }))[0] : undefined;
+  if (!c) throw new ContentError(404, "ไม่พบการ์ด (อาจถูกลบ)", "NOT_FOUND");
+  const [rest, members, waits, cmts] = await Promise.all([readTabs(["PERF_HOLIDAYS", "APP_USERS"]), D.selectWhere(db, "CONTENT_MEMBERS", { card_id: id }), D.selectWhere(db, "CONTENT_WAITS", { card_id: id }), commentCounts()]);
+  const t: Record<string, Tab> = { ...rest, CONTENT_WAITS: { headers: WAIT_COLUMNS, rows: waits } };
+  return { card: cardOut(t, c, members, todayBkk(), holidaysOf(t), cmts.get(id) ?? 0) };
+}
+/** ย้ายเข้าคลังเอง (ก่อนครบ 3 เดือน) — เฉพาะการ์ดที่อยู่ช่องสุดท้าย */
+export async function archiveCard(id: string, actor: string) {
+  const db = await getD1(); if (!db) throw new ContentError(409, "ฟีเจอร์ Content ต้องใช้ฐานข้อมูล D1", "NO_D1");
+  await existingTabs(["CONTENT_CARDS"]);
+  const c = (await D.selectWhere(db, "CONTENT_CARDS", { card_id: id }))[0];
+  if (!c) throw new ContentError(404, "ไม่พบการ์ด (อาจถูกลบ)", "NOT_FOUND");
+  if (c.archived_at) return { archived_at: c.archived_at };
+  if (!archivable(c)) throw new ContentError(422, "ย้ายเข้าคลังได้เฉพาะงานที่เสร็จแล้ว (PUBLISHED · งานขายต้อง \"ส่งให้ลูกค้าแล้ว\")", "NOT_DONE");
+  const now = new Date().toISOString();
+  await patchById("CONTENT_CARDS", "card_id", id, { archived_at: now, archived_by: actor.toLowerCase() });
+  await writeAudit(actor, "content_archive", "content_card", id, `${c.card_code} ${c.title}`);
+  return { archived_at: now };
+}
+/** นำกลับบอร์ด — นับ 3 เดือนใหม่จากวันที่นำกลับ */
+export async function restoreCard(id: string, actor: string) {
+  const db = await getD1(); if (!db) throw new ContentError(409, "ฟีเจอร์ Content ต้องใช้ฐานข้อมูล D1", "NO_D1");
+  await existingTabs(["CONTENT_CARDS"]);
+  const c = (await D.selectWhere(db, "CONTENT_CARDS", { card_id: id }))[0];
+  if (!c) throw new ContentError(404, "ไม่พบการ์ด (อาจถูกลบ)", "NOT_FOUND");
+  if (!c.archived_at) return { restored: false };
+  await patchById("CONTENT_CARDS", "card_id", id, { archived_at: "", archived_by: "", restored_at: new Date().toISOString() });
+  await writeAudit(actor, "content_restore", "content_card", id, `${c.card_code} ${c.title}`);
+  return { restored: true };
 }
 
 export async function getHistory(cardId: string) {
@@ -237,7 +316,6 @@ export async function deleteCard(id: string, actor: string) {
   await atomicWrite([{ deleteWhere: "CONTENT_MEMBERS", col: "card_id", value: id }, { deleteWhere: "CONTENT_WAITS", col: "card_id", value: id },
     { deleteWhere: "CONTENT_HISTORY", col: "card_id", value: id }, { deleteWhere: "CONTENT_CARDS", col: "card_id", value: id }]);
   await purgeCardComments([id]);
-  await syncCrcPosts(); // ถ้าเป็นงาน CRC ที่ส่งไปแล้ว → เอาออกจาก CRC (ไม่มีอะไรต่าง = ไม่ส่ง)
   await writeAudit(actor, "content_delete", "content_card", id, `${cur.card_code} ${cur.title}`);
 }
 

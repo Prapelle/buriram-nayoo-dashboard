@@ -24,14 +24,14 @@ await t("แท็ก CRC กับ งานขาย เลือกพร้�
   assert.equal((C.validateCard({ title: "x", crc_tag: true }) as { value: { crc_tag: boolean } }).value.crc_tag, true);
   assert.ok(C.CARD_COLUMNS.includes("crc_tag") && G.NATIVE_TABS.includes(XS.CRC_SYNC_TAB));
 });
-await t("ส่วนต่าง: เฉพาะ CRC + PUBLISHED + มี Post ID · เปลี่ยนข้อมูล = ส่งใหม่ · ไม่ควรอยู่ / เปลี่ยน Post ID = เอาออก", () => {
+await t("ส่วนต่าง: เฉพาะ CRC + PUBLISHED + มี Post ID · เปลี่ยนข้อมูล = ส่งใหม่ · ไม่สั่งลบที่ CRC (CRC เก็บข้อมูลเอง)", () => {
   const base = { crc_tag: "TRUE", stage: "PUBLISHED", post_id: "P1", title: "A", card_code: "CT-0001", published_at: "2026-11-29T20:00:00Z", planned_date: "" };
   const want = X.desiredPosts([{ ...base, card_id: "1" }, { ...base, card_id: "2", post_id: "" }, { ...base, card_id: "3", stage: "SCHEDULED" }, { ...base, card_id: "4", crc_tag: "" }]);
   assert.deepEqual(want.map((p) => p.card_id), ["1"]); assert.equal(want[0].published_date, "2026-11-30", "วันที่ตามเวลาไทย");
   const sent = [{ card_id: "1", post_id: "P1", hash: JSON.stringify(["CT-0001", "P1", "A", "2026-11-30"]) }, { card_id: "9", post_id: "P9", hash: "x" }];
-  assert.deepEqual(X.diffPosts(want, sent), { upsert: [], remove: [{ card_id: "9", post_id: "P9" }] });
+  assert.deepEqual(X.diffPosts(want, sent), { upsert: [], remove: [] });
   const d = X.diffPosts([{ ...want[0], post_id: "P2" }], sent);
-  assert.equal(d.upsert.length, 1); assert.deepEqual(d.remove.map((r) => r.post_id).sort(), ["P1", "P9"]);
+  assert.equal(d.upsert.length, 1); assert.deepEqual(d.remove, []);
 });
 await t("ยังไม่ตั้งค่า CRC_SYNC_URL / รหัสลับสั้นเกิน / ไม่ใช่ https → ไม่ส่ง", async () => {
   assert.equal((await X.syncCrcPosts()).status, "off");
@@ -77,23 +77,23 @@ await t("ไม่มีอะไรเปลี่ยน → ไม่ส่ง
   await CS.saveCard({ ...c, crc_tag: true, title: "รีวิวเหล็กกล่อง CRC", members: [], updated_at_seen: c.updated_at }, ADMIN, id);
   assert.equal(calls.length, n + 1); assert.equal(last().body.upsert[0].title, "รีวิวเหล็กกล่อง CRC");
 });
-await t("CRC ล่ม → ไม่บันทึกว่าส่งแล้ว · กลับมาแล้วเปิดบอร์ด → ส่งที่ค้างให้เอง", async () => {
-  down = true; let c = await cur();
-  await CS.moveCard(id, "SCHEDULED", ADMIN); // ย้ายออกจาก PUBLISHED → ต้องสั่งเอาออก แต่ CRC ล่ม
-  assert.deepEqual(last().body.remove, [{ card_id: id, post_id: "111_222" }]);
-  assert.equal((db.rows(XS.CRC_SYNC_TAB) as unknown[]).length, 1, "ยังถือว่าอยู่ที่ CRC");
-  down = false; const n = calls.length;
+await t("CRC ล่ม → ไม่บันทึกว่าส่งแล้ว · กลับมาแล้วเปิดบอร์ด → ส่งที่ค้างให้เอง (ภายใน 5 นาทีไม่ทำซ้ำ)", async () => {
+  down = true; const c = await cur();
+  await CS.saveCard({ ...c, crc_tag: true, title: "รีวิวเหล็กกล่อง CRC v2", members: [], updated_at_seen: c.updated_at }, ADMIN, id);
+  assert.equal(last().body.upsert[0].title, "รีวิวเหล็กกล่อง CRC v2");
+  assert.match((db.rows(XS.CRC_SYNC_TAB) as Record<string, string>[])[0].hash, /กล่อง CRC"/, "ยังเป็นค่าเดิม (ส่งไม่สำเร็จ)");
+  down = false; X.resetCrcThrottleForTest(); const n = calls.length;
   await CS.getBoard();
-  assert.equal(calls.length, n + 1); assert.deepEqual(last().body.remove, [{ card_id: id, post_id: "111_222" }]);
-  assert.equal((db.rows(XS.CRC_SYNC_TAB) as unknown[]).length, 0);
-  await CS.getBoard(); assert.equal(calls.length, n + 1, "ภายใน 5 นาทีไม่ทำซ้ำ");
-  c = await cur(); void c;
+  assert.equal(calls.length, n + 1); assert.equal(last().body.upsert[0].title, "รีวิวเหล็กกล่อง CRC v2");
+  assert.match((db.rows(XS.CRC_SYNC_TAB) as Record<string, string>[])[0].hash, /v2/);
+  await CS.getBoard(); assert.equal(calls.length, n + 1, "ไม่มีอะไรเปลี่ยน / ภายใน 5 นาที = ไม่ส่ง");
 });
-await t("กลับไป PUBLISHED → ส่งใหม่ · ลบการ์ด → สั่งเอาออก", async () => {
-  await CS.moveCard(id, "PUBLISHED", ADMIN); assert.equal(last().body.upsert[0].post_id, "111_222");
+await t("CRC เก็บข้อมูลเอง: ย้ายออกจาก PUBLISHED / ลบการ์ด → ไม่สั่งลบที่ CRC", async () => {
+  const n = calls.length;
+  await CS.moveCard(id, "SCHEDULED", ADMIN); await CS.moveCard(id, "PUBLISHED", ADMIN);
+  assert.equal(calls.length, n, "ข้อมูลเหมือนเดิม ไม่ต้องส่ง");
   await CS.deleteCard(id, ADMIN);
-  assert.deepEqual(last().body, { upsert: [], remove: [{ card_id: id, post_id: "111_222" }] });
-  assert.equal((db.rows(XS.CRC_SYNC_TAB) as unknown[]).length, 0);
+  assert.equal(calls.length, n); assert.ok(calls.every((x) => x.body.remove.length === 0));
 });
 await t("งานที่ไม่ใช่ CRC ไม่ถูกส่ง", async () => {
   const n = calls.length;

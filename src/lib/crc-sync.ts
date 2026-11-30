@@ -1,7 +1,7 @@
 /**
  * ส่งโพสต์งาน CRC ไปเว็บ crc-marketing-dashboard (30/11/2026)
  * - การ์ดที่ติดแท็ก CRC + อยู่ช่อง PUBLISHED + มี Facebook Post ID → ส่ง Post ID · ชื่องาน · วันที่ลง · รหัสการ์ด
- * - แก้ชื่อ / วันที่ / Post ID → ส่งอัปเดต · ย้ายออกจาก PUBLISHED / เอาแท็กออก / ลบการ์ด → ส่งคำสั่งเอาออก
+ * - แก้ชื่อ / วันที่ / Post ID → ส่งอัปเดต · CRC เก็บข้อมูลเอง: ลบการ์ด / เข้าคลัง / ย้ายช่อง ไม่ลบที่ CRC (30/11/2026)
  * - วิธีทำ: เทียบ "สิ่งที่ควรอยู่ที่ CRC" กับที่ส่งสำเร็จล่าสุด (ตาราง CRC_SYNC) แล้วส่งเฉพาะส่วนต่างในคำขอเดียว
  *   ส่งไม่สำเร็จ (CRC ล่ม / ยังไม่ตั้งค่า) → ไม่บันทึกว่าส่งแล้ว รอบหน้าส่งใหม่เอง (เรียกตอนแก้การ์ด และตอนเปิดบอร์ดทุก 5 นาที)
  * - ยืนยันตัวตนด้วย HMAC-SHA256 ของ "timestamp.body" ด้วยรหัสลับร่วม (CRC_SYNC_SECRET ฝั่งนี้ = NAYOO_SYNC_SECRET ฝั่ง CRC)
@@ -25,13 +25,13 @@ export function desiredPosts(cards: Rec[]): CrcPost[] {
 }
 const hashOf = (p: CrcPost) => JSON.stringify([p.card_code, p.post_id, p.title, p.published_date]);
 
-/** ส่วนต่างที่ต้องส่ง: upsert = ใหม่/เปลี่ยน · remove = เคยส่งแต่ไม่ควรอยู่แล้ว (หรือเปลี่ยน Post ID → เอาอันเดิมออก) */
+/**
+ * ส่วนต่างที่ต้องส่ง (30/11/2026: CRC เก็บข้อมูลเอง) — ส่งเฉพาะ ใหม่ / เปลี่ยน · ไม่สั่งลบที่ CRC อีก
+ * (ลบการ์ด / เข้าคลัง / ย้ายช่อง / เอาแท็กออก → ข้อมูลที่ CRC ยังอยู่ · ลบได้ที่ CRC โดย Admin)
+ */
 export function diffPosts(want: CrcPost[], sent: Rec[]) {
   const prev = new Map(sent.filter((r) => r.card_id).map((r) => [r.card_id, r]));
-  const upsert = want.filter((p) => prev.get(p.card_id)?.hash !== hashOf(p));
-  const wantIds = new Map(want.map((p) => [p.card_id, p]));
-  const remove = [...prev.values()].filter((r) => !wantIds.has(r.card_id) || wantIds.get(r.card_id)!.post_id !== r.post_id).map((r) => ({ card_id: r.card_id, post_id: r.post_id }));
-  return { upsert, remove };
+  return { upsert: want.filter((p) => prev.get(p.card_id)?.hash !== hashOf(p)), remove: [] as { card_id: string; post_id: string }[] };
 }
 
 const enc = new TextEncoder();
