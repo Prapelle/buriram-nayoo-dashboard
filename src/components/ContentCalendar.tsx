@@ -22,9 +22,10 @@ const dayLabel = (d: string) => new Intl.DateTimeFormat("th-TH", { weekday: "sho
 export const calDayOf = (c: CalCard) => (c.published_at ? bkkDay(c.published_at) : c.wait.planned_eff || c.planned_date || "");
 const reportDayOf = (c: CalCard) => (!c.report_sent_at && !DONE_REPORT.has(c.stage) ? c.wait.report_due_eff || c.report_due_date || "" : "");
 
-export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, busy, readOnly = false, onOpen, onReschedule }: {
+export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, busy, readOnly = false, onOpen, onReschedule, onAdd }: {
   cards: C[]; today: string; stageCls: Record<string, string>; busy: Set<string>; readOnly?: boolean;
   onOpen: (c: C) => void; onReschedule: (c: C, day: string) => void;
+  /** กดวันในปฏิทิน → เพิ่ม Content ที่มีวันลงเป็นวันนั้น (30/11/2026) */ onAdd?: (day: string) => void;
 }) {
   const [ym, setYm] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 }));
   const [dragId, setDragId] = useState(""); const [over, setOver] = useState("");
@@ -69,6 +70,7 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
       className="w-full truncate rounded bg-orange-100 px-1.5 py-0.5 text-left text-[11px] text-orange-800">📄 รายงาน {c.title}</button>);
 
   const MAX = 3;
+  const add = !readOnly ? onAdd : undefined;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -76,7 +78,7 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
         <h2 className="min-w-40 text-center text-lg font-semibold">{monthLabel(ym.y, ym.m)}</h2>
         <button type="button" onClick={() => shift(1)} className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm hover:bg-slate-50" aria-label="เดือนถัดไป">›</button>
         <button type="button" onClick={() => setYm({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 })} className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm hover:bg-slate-50">วันนี้</button>
-        <span className="ml-auto hidden text-xs text-slate-500 md:inline">{readOnly ? "" : "ลากการ์ดไปวันอื่นเพื่อเลื่อนวันลง · "}✓ = เผยแพร่แล้ว (เลื่อนไม่ได้) · 📄 = ครบกำหนดรายงาน</span>
+        <span className="ml-auto hidden text-xs text-slate-500 md:inline">{readOnly ? "" : `${onAdd ? "กดช่องว่างในวัน หรือ ＋ เพื่อเพิ่ม Content วันนั้น · " : ""}ลากการ์ดไปวันอื่นเพื่อเลื่อนวันลง · `}✓ = เผยแพร่แล้ว (เลื่อนไม่ได้) · 📄 = ครบกำหนดรายงาน</span>
       </div>
 
       {unscheduled.length > 0 && (
@@ -97,10 +99,15 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
             const sunday = i % 7 === 6;
             return (
               <div key={d} data-day={d} onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver(d); } }} onDragLeave={() => setOver((o) => (o === d ? "" : o))} onDrop={(e) => { e.preventDefault(); drop(d); }}
-                className={`min-h-28 space-y-1 border-b border-r border-slate-100 p-1 ${sunday ? "bg-slate-50" : "bg-white"} ${over === d ? "ring-2 ring-inset ring-brand-600" : ""}`}>
+                onClick={add ? (e) => { if (e.target === e.currentTarget) add(d); } : undefined}
+                className={`group min-h-28 space-y-1 border-b border-r border-slate-100 p-1 ${sunday ? "bg-slate-50" : "bg-white"} ${add ? "cursor-pointer hover:bg-brand-50/40" : ""} ${over === d ? "ring-2 ring-inset ring-brand-600" : ""}`}>
                 <div className={`flex items-center justify-between text-xs ${d === today ? "font-bold text-brand-700" : sunday ? "text-slate-400" : "text-slate-500"}`}>
                   <span className={d === today ? "rounded-full bg-brand-600 px-1.5 text-white" : ""}>{Number(d.slice(8))}</span>
-                  {ps.length > 0 && <span className="text-[10px] text-slate-400">{ps.length}</span>}
+                  <span className="flex items-center gap-1">
+                    {ps.length > 0 && <span className="text-[10px] text-slate-400">{ps.length}</span>}
+                    {add && <button type="button" onClick={() => add(d)} aria-label={`เพิ่ม Content วันที่ ${dayLabel(d)}`} title="เพิ่ม Content วันนี้"
+                      className="rounded px-1 text-sm font-semibold leading-none text-brand-700 opacity-40 hover:bg-brand-100 hover:opacity-100 focus:opacity-100 group-hover:opacity-100">＋</button>}
+                  </span>
                 </div>
                 {(all ? ps : ps.slice(0, MAX)).map((c) => item(c, true))}
                 {ps.length > MAX && <button type="button" onClick={() => setOpen(all ? "" : d)} className="w-full text-left text-[11px] text-sky-700 underline">{all ? "ย่อ" : `+${ps.length - MAX} รายการ`}</button>}
@@ -117,7 +124,8 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
           if (!ds.length) return <p className="rounded-lg border border-slate-200 bg-white p-4 text-center text-sm text-slate-500">ไม่มีงานในเดือนนี้</p>;
           return ds.map((d) => (
             <div key={d} className="rounded-lg border border-slate-200 bg-white p-2">
-              <div className={`mb-1 text-sm font-semibold ${d === today ? "text-brand-700" : ""}`}>{dayLabel(d)}{d === today && " · วันนี้"}</div>
+              <div className={`mb-1 flex items-center text-sm font-semibold ${d === today ? "text-brand-700" : ""}`}>{dayLabel(d)}{d === today && " · วันนี้"}
+                {add && <button type="button" onClick={() => add(d)} aria-label={`เพิ่ม Content วันที่ ${dayLabel(d)}`} className="ml-auto rounded px-2 text-base text-brand-700">＋</button>}</div>
               <div className="space-y-1">{(posts.get(d) ?? []).map((c) => item(c, false))}{(reports.get(d) ?? []).map(reportTag)}</div>
             </div>));
         })()}

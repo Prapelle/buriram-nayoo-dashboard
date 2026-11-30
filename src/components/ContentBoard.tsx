@@ -40,6 +40,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
   const [tab, setTab] = useState(""); const [dragId, setDragId] = useState(""); const [over, setOver] = useState("");
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [edit, setEdit] = useState<Card | "new" | null>(null);
+  const [newDay, setNewDay] = useState(""); // เพิ่มจากปฏิทิน → วันลงเริ่มต้น
   const [viewId, setViewId] = useState(""); // กดการ์ด = ดูข้อมูล (11/11/2026) · ข้อมูลอัปเดตตามบอร์ดที่โหลดใหม่
   // มุมมอง บอร์ด / ปฏิทิน (10/11/2026) · จำใน URL (?view=calendar) ให้บุ๊กมาร์ก/รีเฟรชแล้วอยู่หน้าเดิม
   const [view, setView] = useState<"board" | "calendar">("board");
@@ -149,12 +150,12 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">ลูกค้า</span><select value={cust} onChange={(e) => setCust(e.target.value)} className="h-9 max-w-44 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"><option value="">ทั้งหมด</option>{b?.customers.map((u) => <option key={u.developer_id} value={u.developer_id}>{u.name}</option>)}</select></label>
         <label className="flex h-9 items-center gap-1.5 text-sm"><input type="checkbox" checked={salesOnly} onChange={(e) => setSalesOnly(e.target.checked)} />เฉพาะงานขาย</label>
         {!readOnly && <><button type="button" disabled={matching} onClick={matchFb} className={`${btn.secondary} ml-auto`} title="จับคู่การ์ดที่ยังไม่มี Post ID กับโพสต์ Facebook ที่นำเข้าแล้ว (ตามวันที่ + ข้อความ)">{matching ? "กำลังจับคู่…" : "🔗 จับคู่โพสต์ Facebook"}</button>
-        <button type="button" onClick={() => setEdit("new")} className={btn.primary}>＋ เพิ่ม Content</button></>}
+        <button type="button" onClick={() => { setNewDay(""); setEdit("new"); }} className={btn.primary}>＋ เพิ่ม Content</button></>}
       </div>
 
       {state === "loading" && <Skeleton kind="board" />}
       {state === "ok" && b && view === "calendar" && (
-        <ContentCalendar cards={shown} today={b.today} stageCls={HEAD} busy={busy} readOnly={readOnly} onOpen={(c) => setViewId(c.card_id)} onReschedule={(c, d) => void reschedule(c, d)} />)}
+        <ContentCalendar cards={shown} today={b.today} stageCls={HEAD} busy={busy} readOnly={readOnly} onOpen={(c) => setViewId(c.card_id)} onReschedule={(c, d) => void reschedule(c, d)} onAdd={(d) => { setNewDay(d); setEdit("new"); }} />)}
       {state === "ok" && b && view === "board" && (
         <>
           <BoardTabs tabs={STAGES.map((k) => ({ key: k, label: k, count: cols[k]?.length ?? 0, cls: HEAD[k] }))} active={active} onPick={setTab} />
@@ -186,7 +187,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
         </>)}
       {!edit && viewId && b && (() => { const vc = b.cards.find((x) => x.card_id === viewId); return vc ? <CardView card={vc} me={me} canComment={canComment} canModerate={canModerate} onClose={() => setViewId("")} onEdit={readOnly ? undefined : () => { setViewId(""); setEdit(vc); }}
         onClaim={!readOnly && me && vc.stage === ART_STAGE && !vc.members.some((m) => m.email.toLowerCase() === me.toLowerCase()) ? (d) => void claim(vc, d) : undefined} claiming={busy.has(vc.card_id)} /> : null; })()}
-      {edit && b && !readOnly && <CardDialog board={b} card={edit === "new" ? null : edit} canDelete={canDelete} onClose={() => setEdit(null)} onDone={(t) => { setEdit(null); setMsg({ type: "ok", text: t }); void load(true); }} />}
+      {edit && b && !readOnly && <CardDialog board={b} card={edit === "new" ? null : edit} initialDate={edit === "new" ? newDay : ""} canDelete={canDelete} onClose={() => setEdit(null)} onDone={(t) => { setEdit(null); setMsg({ type: "ok", text: t }); void load(true); }} />}
     </div>
   );
 }
@@ -269,9 +270,9 @@ function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim,
   );
 }
 
-function CardDialog({ board, card, canDelete, onClose, onDone }: { board: Board; card: Card | null; canDelete: boolean; onClose: () => void; onDone: (t: string) => void }) {
+function CardDialog({ board, card, initialDate = "", canDelete, onClose, onDone }: { board: Board; card: Card | null; initialDate?: string; canDelete: boolean; onClose: () => void; onDone: (t: string) => void }) {
   const [f, setF] = useState({ title: card?.title ?? "", content_type: card?.content_type ?? "", sales_tag: card ? card.sales_tag === "TRUE" : false, sales_goal: card?.sales_goal ?? "", developer_id: card?.developer_id ?? "", product: card?.product ?? "",
-    follow_days: card?.follow_days ?? "", planned_date: card?.planned_date ?? "", caption: card?.caption ?? "", drive_link: card?.drive_link ?? "", report_link: card?.report_link ?? "", post_id: card?.post_id ?? "" });
+    follow_days: card?.follow_days ?? "", planned_date: card?.planned_date ?? initialDate, caption: card?.caption ?? "", drive_link: card?.drive_link ?? "", report_link: card?.report_link ?? "", post_id: card?.post_id ?? "" });
   const [members, setMembers] = useState<{ email: string; duty: string; is_main: boolean }[]>((card?.members ?? []).map((m) => ({ email: m.email, duty: m.duty, is_main: m.is_main })));
   const [err, setErr] = useState<Record<string, string>>({}); const [top, setTop] = useState(""); const [saving, setSaving] = useState(false);
   const [hist, setHist] = useState<Hist[] | null>(null);
@@ -282,7 +283,8 @@ function CardDialog({ board, card, canDelete, onClose, onDone }: { board: Board;
   const inReport = !!card && isReportStage(card.stage);
   const [stage, setStage] = useState(card?.stage ?? "IDEA");
   // ช่วงรายงานใช้ได้เฉพาะงานขาย · คงสถานะปัจจุบันไว้ในรายการเสมอ
-  const stageOpts = [...new Set([...PROD_STAGES, ...(f.sales_tag ? REPORT_STAGES : []), ...(card ? [card.stage] : [])])];
+  // เพิ่มใหม่เลือกได้เฉพาะช่วงผลิต (ช่วงรายงานต้องเผยแพร่ก่อน)
+  const stageOpts = [...new Set([...PROD_STAGES, ...(f.sales_tag && card ? REPORT_STAGES : []), ...(card ? [card.stage] : [])])];
   const [waitKind, setWaitKind] = useState<string>(board.waitKinds[0] ?? "");
   const isMember = !!card && card.members.length > 0; // ปุ่มใช้ได้เสมอ — server ตรวจว่าเป็นผู้ร่วมงานจริง และตอบเหตุผลกลับมา
   async function waitAct(start: boolean) {
@@ -306,6 +308,14 @@ function CardDialog({ board, card, canDelete, onClose, onDone }: { board: Board;
     try {
       const r = await api("/api/content", send("POST", { ...f, members, card_id: card?.card_id, updated_at_seen: card?.updated_at })) as { updated_at?: string };
       // เปลี่ยนสถานะงานจากหน้าแก้ไข (24/11/2026): บันทึกข้อมูลก่อน แล้วย้ายช่องตามกติกาเดียวกับการลากบนบอร์ด
+      // เพิ่มใหม่ + เลือกสถานะอื่นที่ไม่ใช่ IDEA (30/11/2026): สร้างการ์ดก่อน แล้วย้ายช่องตามกติกาเดียวกับการลากบนบอร์ด
+      if (!card && stage !== "IDEA") {
+        const nr = r as { card_id?: string; card_code?: string; updated_at?: string };
+        try {
+          const m = await api("/api/content", send("PATCH", { card_id: nr.card_id, stage, updated_at_seen: nr.updated_at })) as { stage: string; auto?: boolean };
+          onDone(`เพิ่ม ${nr.card_code ?? "Content"} แล้ว · สถานะ ${m.stage}${m.auto ? " (เลื่อนอัตโนมัติ)" : ""}`); return;
+        } catch (e) { onDone(`เพิ่ม ${nr.card_code ?? "Content"} แล้ว (อยู่ IDEA) แต่ตั้งสถานะ ${stage} ไม่สำเร็จ: ${e instanceof Error ? e.message : "ลองใหม่"}`); return; }
+      }
       if (card && stage !== card.stage) {
         try {
           const m = await api("/api/content", send("PATCH", { card_id: card.card_id, stage, updated_at_seen: r.updated_at })) as { stage: string; auto?: boolean };
@@ -327,8 +337,8 @@ function CardDialog({ board, card, canDelete, onClose, onDone }: { board: Board;
         <div className="flex items-center justify-between"><h2 className="text-base font-semibold">{card ? `${card.card_code} · ${card.stage}` : "เพิ่ม Content"}</h2><button type="button" onClick={onClose} aria-label="ปิด" className="px-2 text-xl leading-none">×</button></div>
         {top && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{top}</p>}
         {field("title", "ชื่อ Content *", <input value={f.title} onChange={(e) => set("title", e.target.value)} className={cls("title")} autoFocus />)}
-        {card && field("stage", "สถานะงาน", <select value={stage} onChange={(e) => setStage(e.target.value)} className={cls("stage")} aria-label="สถานะงาน">
-          {stageOpts.map((x) => <option key={x} value={x}>{x}{x === card.stage ? " (ปัจจุบัน)" : ""}</option>)}</select>)}
+        {field("stage", "สถานะงาน", <select value={stage} onChange={(e) => setStage(e.target.value)} className={cls("stage")} aria-label="สถานะงาน">
+          {stageOpts.map((x) => <option key={x} value={x}>{x}{card && x === card.stage ? " (ปัจจุบัน)" : ""}</option>)}</select>)}
         <div className="grid gap-3 sm:grid-cols-2">
           {field("content_type", "ประเภท Content", <select value={f.content_type} onChange={(e) => set("content_type", e.target.value)} className={cls("content_type")}><option value="">—</option>{CONTENT_TYPES.map((x) => <option key={x}>{x}</option>)}</select>)}
           {field("planned_date", "วันลง (กำหนดเผยแพร่)", <input type="date" value={f.planned_date} onChange={(e) => set("planned_date", e.target.value)} className={cls("planned_date")} />)}
