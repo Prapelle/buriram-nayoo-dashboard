@@ -43,7 +43,7 @@ async function usersMap() {
   try { return new Map((await readTab("APP_USERS")).rows.filter((u) => u.email).map((u) => [norm(u.email), nameOf(u)])); } catch { return new Map<string, string>(); }
 }
 const fileOut = (f: Row): CommentFile => ({ file_id: f.file_id, file_name: f.file_name, mime: f.mime, size: Number(f.size) || 0, is_image: isImageMime(f.mime) });
-const safeName = (n: string) => n.replace(/[^\p{L}\p{N}._\- ()]/gu, "_").slice(0, 120) || "file";
+const safeName = (n: string) => n.replace(/[^\p{L}\p{M}\p{N}._\- ()]/gu, "_").slice(0, 120) || "file";
 
 export async function listComments(cardId: string): Promise<{ comments: CommentItem[] }> {
   const d = await db();

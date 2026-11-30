@@ -57,7 +57,7 @@ export function CardComments({ cardId, me, canPost, canModerate, onCount }: { ca
   }, [cardId, onCount]);
   useEffect(() => { void load(); }, [load]);
 
-  function addFiles(list: FileList | null) {
+  function addFiles(list: FileList | File[] | null) {
     if (!list) return; setErr("");
     const next = [...files];
     for (const f of Array.from(list)) {
@@ -67,6 +67,20 @@ export function CardComments({ cardId, me, canPost, canModerate, onCount }: { ca
     }
     setFiles(next); if (pick.current) pick.current.value = "";
   }
+
+  /** วางรูปจากคลิปบอร์ด (Ctrl + V) — รูปที่ก็อปมามักไม่มีชื่อ จึงตั้งชื่อให้ตามเวลา (30/11/2026) */
+  function onPaste(e: React.ClipboardEvent) {
+    const imgs = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+    if (!imgs.length) return;
+    if (!e.clipboardData.getData("text/plain")) e.preventDefault(); // วางรูปอย่างเดียว ไม่ต้องใส่ข้อความ
+    const d = new Date(), p2 = (n: number) => String(n).padStart(2, "0"), stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+    addFiles(imgs.map((f, i) => {
+      const ext = f.type === "image/jpeg" ? "jpg" : f.type === "image/webp" ? "webp" : "png";
+      const named = mimeOfName(f.name) && !/^image\.(png|jpe?g|webp)$/i.test(f.name);
+      return named ? f : new File([f], `paste-${stamp}${imgs.length > 1 ? `-${i + 1}` : ""}.${ext}`, { type: f.type });
+    }));
+  }
+  function onDrop(e: React.DragEvent) { if (e.dataTransfer?.files?.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } }
 
   async function send() {
     if (sending || (!text.trim() && !files.length)) return;
@@ -133,10 +147,10 @@ export function CardComments({ cardId, me, canPost, canModerate, onCount }: { ca
       <div ref={endRef} />
       {err && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
       {canPost ? (
-        <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2">
+        <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2" onDragOver={(e) => { if (e.dataTransfer?.types?.includes("Files")) e.preventDefault(); }} onDrop={onDrop}>
           <textarea aria-label="เขียนความคิดเห็น" rows={2} maxLength={MAX_COMMENT_CHARS} value={text} onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }}
-            placeholder="เขียนความคิดเห็น… (Ctrl + Enter เพื่อส่ง)" className={ta} />
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }} onPaste={onPaste}
+            placeholder="เขียนความคิดเห็น… · วางรูปได้ (Ctrl + V) · ลากไฟล์มาวางได้ · Ctrl + Enter เพื่อส่ง" className={ta} />
           {files.length > 0 && (
             <ul className="flex flex-wrap gap-1.5 text-xs">
               {files.map((f, i) => <li key={i} className="flex items-center gap-1 rounded-full bg-white px-2 py-0.5 ring-1 ring-slate-200">📎 {f.name} <span className="text-slate-400">({kb(f.size)})</span><button type="button" aria-label={`เอา ${f.name} ออก`} onClick={() => setFiles((a) => a.filter((_, k) => k !== i))} className="px-0.5 text-slate-500">✕</button></li>)}

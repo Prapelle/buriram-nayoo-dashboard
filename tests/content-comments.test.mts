@@ -33,6 +33,7 @@ await t("ตารางเกิดบน D1 · ชนิดไฟล์กำ�
   assert.throws(() => CC.checkFiles([{ name: "big.pdf", data: bytes(S.MAX_COMMENT_FILE_BYTES + 1) }]), /10 MB/);
   assert.throws(() => CC.checkFiles([1, 2, 3].map((i) => ({ name: `${i}.pdf`, data: bytes(9 * 1024 * 1024) }))), /25 MB/);
   assert.equal(CC.checkFiles([{ name: "../../evil<>.png", data: bytes(5) }])[0].name.includes("/"), false, "ชื่อไฟล์ไม่มี /");
+  assert.equal(CC.checkFiles([{ name: "รูปหน้าปก ไฟล์สุดท้าย.png", data: bytes(5) }])[0].name, "รูปหน้าปก ไฟล์สุดท้าย.png", "ชื่อไทย (สระ/วรรณยุกต์) ไม่ถูกแทนด้วย _");
 });
 
 await initializeSpreadsheet(ADMIN);
