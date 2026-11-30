@@ -275,11 +275,13 @@ function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim,
           <div className="text-xs text-slate-500">ผู้ร่วมงาน</div>
           {card.members.length ? <ul className="mt-0.5 flex flex-wrap gap-1.5 text-sm">{card.members.map((m) => <li key={m.email} className={`rounded-full px-2 py-0.5 ${m.is_main ? "bg-brand-50 font-medium text-brand-700" : "bg-slate-100"}`}>{m.name}{m.duty && <span className="text-slate-500"> · {m.duty}</span>}{m.is_main && " (หลัก)"}</li>)}</ul> : <span className="text-sm text-slate-300">—</span>}
         </div>
-        {/* รายละเอียดงานอยู่บน · แคปชันกดเพื่อแสดง (30/11/2026) */}
-        <div>
-          <div className="text-xs text-slate-500">รายละเอียด</div>
-          {card.details ? <p className="whitespace-pre-wrap text-sm">{card.details}</p> : <span className="text-sm text-slate-300">—</span>}
-        </div>
+        {/* รายละเอียดอยู่บน แคปชันอยู่ล่าง · ทั้งสองกดเพื่อแสดง (30/11/2026) */}
+        {card.details ? (
+          <details className="rounded-lg border border-slate-200 px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium text-slate-700">รายละเอียด <span className="text-xs font-normal text-slate-500">({card.details.length.toLocaleString()} ตัวอักษร · กดเพื่อแสดง)</span></summary>
+            <p className="mt-2 whitespace-pre-wrap text-sm">{card.details}</p>
+          </details>
+        ) : <div><div className="text-xs text-slate-500">รายละเอียด</div><span className="text-sm text-slate-300">—</span></div>}
         {card.caption ? (
           <details className="rounded-lg border border-slate-200 px-3 py-2">
             <summary className="cursor-pointer text-sm font-medium text-slate-700">แคปชัน <span className="text-xs font-normal text-slate-500">({card.caption.length.toLocaleString()} ตัวอักษร · กดเพื่อแสดง)</span></summary>
@@ -428,7 +430,10 @@ function CardDialog({ board, card, initialDate = "", canDelete, onClose, onDone 
             </div>))}
           {err.members && <span role="alert" className="block text-xs font-medium text-red-600">⚠ {err.members}</span>}
         </div>
-        {field("details", "รายละเอียด", <textarea rows={3} value={f.details} onChange={(e) => set("details", e.target.value)} placeholder="บรีฟงาน / สิ่งที่ต้องทำ / ข้อมูลประกอบ" className={cls("details")} />)}
+        <details className="rounded-lg border border-slate-200 px-3 py-2" open={!!err.details}>
+          <summary className="cursor-pointer text-sm font-medium">รายละเอียด <span className="text-xs font-normal text-slate-500">{f.details ? `(${f.details.length.toLocaleString()} ตัวอักษร) · ` : ""}กดเพื่อแสดง</span></summary>
+          <div className="mt-2">{field("details", "บรีฟงาน / สิ่งที่ต้องทำ / ข้อมูลประกอบ", <textarea rows={4} value={f.details} onChange={(e) => set("details", e.target.value)} className={cls("details")} />)}</div>
+        </details>
         <details className="rounded-lg border border-slate-200 px-3 py-2" open={!!err.caption}>
           <summary className="cursor-pointer text-sm font-medium">แคปชัน <span className="text-xs font-normal text-slate-500">{f.caption ? `(${f.caption.length.toLocaleString()} ตัวอักษร) · ` : ""}กดเพื่อแสดง</span></summary>
           <div className="mt-2">{field("caption", "ข้อความโพสต์", <textarea rows={5} value={f.caption} onChange={(e) => set("caption", e.target.value)} className={cls("caption")} />)}</div>
