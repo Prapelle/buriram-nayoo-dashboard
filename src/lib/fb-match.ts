@@ -4,7 +4,7 @@
  * · ข้อความชื่อ Content คล้ายข้อความโพสต์ (bigram) ≥ 0.5 · เป็นโพสต์เดียวที่ผ่าน หรือคะแนนนำอันดับสองชัดเจน (≥ 0.15) · โพสต์ที่ถูกจับคู่แล้วไม่ถูกใช้ซ้ำ
  */
 import { batchGet, batchUpdateValues, colLetter, toRow } from "./sheets";
-import { addDays, type Rec } from "./content";
+import { addDays, isTrue, type Rec } from "./content";
 import { getD1 } from "./d1";
 import { patchById, readTabs } from "./sheets";
 
@@ -61,7 +61,8 @@ async function loadPosts(from: string, to: string): Promise<Post[]> {
 export async function matchFacebookPosts(actor: string): Promise<{ matched: number; checked: number }> {
   if (!(await getD1())) return { matched: 0, checked: 0 };
   const t = (await readTabs(["CONTENT_CARDS"])).CONTENT_CARDS;
-  const cards = t.rows.filter((c) => c.card_id && !c.post_id && c.title && (c.published_at || c.planned_date));
+  // งาน CRC โพสต์บนเพจของ CRC ไม่ใช่เพจ NAYOO → ไม่จับคู่อัตโนมัติ (ใส่ Post ID เองในการ์ด)
+  const cards = t.rows.filter((c) => c.card_id && !c.post_id && c.title && (c.published_at || c.planned_date) && !isTrue(c.crc_tag));
   if (!cards.length) return { matched: 0, checked: 0 };
   const dates = cards.map((c) => c.published_at || c.planned_date).sort();
   const posts = await loadPosts(addDays(dates[0].slice(0, 10), -1), addDays(dates[dates.length - 1].slice(0, 10), 1));

@@ -32,11 +32,13 @@ async function api(url: string, init?: RequestInit) {
 const send = (method: string, body: unknown): RequestInit => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 /** canComment = เขียนความคิดเห็นได้ (ทุก Role ยกเว้น Observer) · canModerate = ลบความคิดเห็นของคนอื่นได้ (Super Admin / Admin) */
+/** กรอบการ์ด: งานขาย = แดง · CRC = น้ำเงิน */
+export const tagBorder = (c: Record<string, unknown>) => (c.crc_tag === "TRUE" ? "border-2 border-blue-600" : c.sales_tag === "TRUE" ? "border-2 border-red-500" : "border border-slate-200");
 export function ContentBoard({ canDelete, readOnly = false, me = "", canComment = false, canModerate = false }: { canDelete: boolean; readOnly?: boolean; me?: string; canComment?: boolean; canModerate?: boolean }) {
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   const [b, setB] = useState<Board | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
-  const [q, setQ] = useState(""); const [who, setWho] = useState(""); const [cust, setCust] = useState(""); const [salesOnly, setSalesOnly] = useState(false);
+  const [q, setQ] = useState(""); const [who, setWho] = useState(""); const [cust, setCust] = useState(""); const [salesOnly, setSalesOnly] = useState(false); const [crcOnly, setCrcOnly] = useState(false);
   const [tab, setTab] = useState(""); const [dragId, setDragId] = useState(""); const [over, setOver] = useState("");
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [edit, setEdit] = useState<Card | "new" | null>(null);
@@ -79,8 +81,8 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
   useAutoRefresh(() => load(true), busy.size > 0 || !!dragId || edit !== null);
 
   const shown = useMemo(() => (b?.cards ?? []).filter((c) =>
-    (!salesOnly || c.sales_tag === "TRUE") && (!cust || c.developer_id === cust) && (!who || c.members.some((m) => m.email === who)) &&
-    (!q || `${c.title} ${c.card_code} ${c.customer_name} ${c.product}`.toLowerCase().includes(q.toLowerCase()))), [b, q, who, cust, salesOnly]);
+    (!salesOnly || c.sales_tag === "TRUE") && (!crcOnly || c.crc_tag === "TRUE") && (!cust || c.developer_id === cust) && (!who || c.members.some((m) => m.email === who)) &&
+    (!q || `${c.title} ${c.card_code} ${c.customer_name} ${c.product}`.toLowerCase().includes(q.toLowerCase()))), [b, q, who, cust, salesOnly, crcOnly]);
   const cols = useMemo(() => { const m: Record<string, Card[]> = Object.fromEntries(STAGES.map((s) => [s, []])); for (const c of shown) (m[c.stage] ?? (m[c.stage] = [])).push(c); return m; }, [shown]);
   const active = STAGES.includes(tab) ? tab : STAGES[0];
 
@@ -112,6 +114,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
         <div className="mt-0.5 text-xs text-slate-500">{[c.customer_name, c.product].filter(Boolean).join(" · ") || <span className="text-slate-300">—</span>}</div>
         <div className="mt-1 flex flex-wrap gap-1 text-[11px]">
           {c.sales_tag === "TRUE" && <span className="rounded bg-red-50 px-1.5 py-0.5 font-medium text-red-700">งานขาย</span>}
+          {c.crc_tag === "TRUE" && <span className="rounded bg-blue-50 px-1.5 py-0.5 font-medium text-blue-700">CRC</span>}
           {c.content_type && <span className="rounded bg-slate-100 px-1.5 py-0.5">{c.content_type}</span>}
           {c.sales_tag === "TRUE" && c.sales_goal && <span className="rounded bg-slate-100 px-1.5 py-0.5">{c.sales_goal}</span>}
         </div>
@@ -149,6 +152,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">ผู้รับผิดชอบ</span><select value={who} onChange={(e) => setWho(e.target.value)} className="h-9 max-w-40 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"><option value="">ทั้งหมด</option>{b?.users.map((u) => <option key={u.email} value={u.email}>{u.name}</option>)}</select></label>
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">ลูกค้า</span><select value={cust} onChange={(e) => setCust(e.target.value)} className="h-9 max-w-44 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"><option value="">ทั้งหมด</option>{b?.customers.map((u) => <option key={u.developer_id} value={u.developer_id}>{u.name}</option>)}</select></label>
         <label className="flex h-9 items-center gap-1.5 text-sm"><input type="checkbox" checked={salesOnly} onChange={(e) => setSalesOnly(e.target.checked)} />เฉพาะงานขาย</label>
+        <label className="flex h-9 items-center gap-1.5 text-sm"><input type="checkbox" checked={crcOnly} onChange={(e) => setCrcOnly(e.target.checked)} />เฉพาะงาน CRC</label>
         {!readOnly && <><button type="button" disabled={matching} onClick={matchFb} className={`${btn.secondary} ml-auto`} title="จับคู่การ์ดที่ยังไม่มี Post ID กับโพสต์ Facebook ที่นำเข้าแล้ว (ตามวันที่ + ข้อความ)">{matching ? "กำลังจับคู่…" : "🔗 จับคู่โพสต์ Facebook"}</button>
         <button type="button" onClick={() => { setNewDay(""); setEdit("new"); }} className={btn.primary}>＋ เพิ่ม Content</button></>}
       </div>
@@ -174,7 +178,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
                   {(cols[k] ?? []).map((c) => (
                     <li key={c.card_id} draggable={!readOnly && !busy.has(c.card_id)}
                       onDragStart={(e) => { e.dataTransfer.setData("text/plain", c.card_id); e.dataTransfer.effectAllowed = "move"; setDragId(c.card_id); }} onDragEnd={() => { setDragId(""); setOver(""); }}
-                      className={`rounded-md bg-white p-2.5 text-sm shadow-sm ${c.sales_tag === "TRUE" ? "border-2 border-red-500" : "border border-slate-200"} ${busy.has(c.card_id) ? "opacity-50" : readOnly ? "" : "cursor-grab active:cursor-grabbing"} ${dragId === c.card_id ? "opacity-40" : ""}`}>
+                      className={`rounded-md bg-white p-2.5 text-sm shadow-sm ${tagBorder(c)} ${busy.has(c.card_id) ? "opacity-50" : readOnly ? "" : "cursor-grab active:cursor-grabbing"} ${dragId === c.card_id ? "opacity-40" : ""}`}>
                       <button type="button" onClick={() => setViewId(c.card_id)} className="block w-full text-left" aria-label={`ดูการ์ด ${c.card_code} ${c.title}`}>{chip(c)}</button>
                       {!readOnly && <select aria-label={`ย้ายสถานะ ${c.card_code}`} value={c.stage} disabled={busy.has(c.card_id)} onChange={(e) => void move(c.card_id, e.target.value)} className="mt-2 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs">
                         {STAGES.map((s) => <option key={s}>{s}</option>)}
@@ -271,7 +275,7 @@ function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim,
 }
 
 function CardDialog({ board, card, initialDate = "", canDelete, onClose, onDone }: { board: Board; card: Card | null; initialDate?: string; canDelete: boolean; onClose: () => void; onDone: (t: string) => void }) {
-  const [f, setF] = useState({ title: card?.title ?? "", content_type: card?.content_type ?? "", sales_tag: card ? card.sales_tag === "TRUE" : false, sales_goal: card?.sales_goal ?? "", developer_id: card?.developer_id ?? "", product: card?.product ?? "",
+  const [f, setF] = useState({ title: card?.title ?? "", content_type: card?.content_type ?? "", sales_tag: card ? card.sales_tag === "TRUE" : false, crc_tag: card ? card.crc_tag === "TRUE" : false, sales_goal: card?.sales_goal ?? "", developer_id: card?.developer_id ?? "", product: card?.product ?? "",
     follow_days: card?.follow_days ?? "", planned_date: card?.planned_date ?? initialDate, caption: card?.caption ?? "", drive_link: card?.drive_link ?? "", report_link: card?.report_link ?? "", post_id: card?.post_id ?? "" });
   const [members, setMembers] = useState<{ email: string; duty: string; is_main: boolean }[]>((card?.members ?? []).map((m) => ({ email: m.email, duty: m.duty, is_main: m.is_main })));
   const [err, setErr] = useState<Record<string, string>>({}); const [top, setTop] = useState(""); const [saving, setSaving] = useState(false);
@@ -348,7 +352,11 @@ function CardDialog({ board, card, initialDate = "", canDelete, onClose, onDone 
             : <div className="flex gap-1"><input autoFocus value={newP} onChange={(e) => setNewP(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addProduct(); } }} placeholder="ชื่อ Product ใหม่" className={cls("product")} /><button type="button" disabled={addingP} onClick={addProduct} className={`${btn.primary} !h-9 !px-3`}>เพิ่ม</button><button type="button" onClick={() => setNewP(null)} className="px-1.5 text-slate-500" aria-label="ยกเลิก">✕</button></div>)}
         </div>
         <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
-          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={f.sales_tag} disabled={inReport} onChange={(e) => set("sales_tag", e.target.checked)} />แท็ก “งานขาย” (เข้าช่วงรายงานลูกค้าได้){inReport && <span className="text-xs font-normal text-slate-500"> — ล็อกขณะอยู่ช่วงรายงาน</span>}</label>
+          {/* แท็ก "งานขาย" กับ "CRC" เลือกได้อย่างเดียว (30/11/2026) */}
+          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={f.sales_tag} disabled={inReport || f.crc_tag} onChange={(e) => set("sales_tag", e.target.checked)} />แท็ก “งานขาย” (เข้าช่วงรายงานลูกค้าได้){inReport && <span className="text-xs font-normal text-slate-500"> — ล็อกขณะอยู่ช่วงรายงาน</span>}{f.crc_tag && <span className="text-xs font-normal text-slate-500"> — งาน CRC ไม่ใช่งานขาย</span>}</label>
+          <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={f.crc_tag} disabled={f.sales_tag} onChange={(e) => set("crc_tag", e.target.checked)} /><span className="rounded bg-blue-50 px-1.5 text-blue-700">CRC</span> งานของ CRC (ลง PUBLISHED + มี Post ID → ส่งไปเว็บ CRC){f.sales_tag && <span className="text-xs font-normal text-slate-500"> — เอาแท็กงานขายออกก่อน</span>}</label>
+          {err.crc_tag && <p role="alert" className="text-xs font-medium text-red-600">⚠ {err.crc_tag}</p>}
+          {f.crc_tag && <p className="text-xs text-slate-500">งาน CRC ไม่จับคู่ Post ID อัตโนมัติ (โพสต์อยู่บนเพจ CRC) — ใส่เองในช่อง "Facebook Post ID"</p>}
           {f.sales_tag && <div className="grid gap-3 sm:grid-cols-2">
             {field("sales_goal", "เป้าหมายงานขาย", <select value={f.sales_goal} onChange={(e) => set("sales_goal", e.target.value)} className={cls("sales_goal")}><option value="">—</option>{SALES_GOALS.map((x) => <option key={x}>{x}</option>)}</select>)}
             {field("follow_days", "ระยะติดตามผล (วันหลังเผยแพร่)", <input inputMode="numeric" value={f.follow_days} onChange={(e) => set("follow_days", e.target.value)} placeholder="เช่น 30" className={cls("follow_days")} />)}

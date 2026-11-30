@@ -174,6 +174,14 @@
 - `data_dictionary.csv` อธิบายชนิดและรูปแบบของทุกคอลัมน์ · ไฟล์กลุ่ม **สรุป** (`marketing_monthly_summary`, `marketing_performance_kpis`) เป็นตัวเลขที่สรุปแล้ว **ห้ามนำไปบวกกับไฟล์ต้นฉบับ**
 - การส่งออกข้อมูลลูกค้า/การเงินถูกบันทึกใน Audit Log
 
+### 4.8 แท็ก CRC + ส่งโพสต์ไปเว็บ CRC (30/11/2026)
+- การ์ด Content มีแท็ก **CRC** (กรอบน้ำเงิน + ป้าย CRC + ตัวกรอง "เฉพาะงาน CRC") · เลือกพร้อมแท็กงานขายไม่ได้ (ตรวจทั้งหน้าเว็บและ server)
+- การ์ด CRC ไม่จับคู่ Post ID อัตโนมัติ (โพสต์อยู่บนเพจ CRC ไม่ใช่เพจ NAYOO) → ใส่ Facebook Post ID เองในการ์ด
+- การ์ด CRC + ช่อง PUBLISHED + มี Post ID → ส่ง Post ID · ชื่องาน · วันที่ลง · รหัสการ์ด ไป `crc-marketing-dashboard` (`POST /api/integrations/nayoo-posts`) → แสดงในหน้า Facebook Page ตาราง "Post จาก Fact digital"
+- ส่งเฉพาะส่วนต่างจากที่ส่งสำเร็จล่าสุด (ตาราง D1 `CRC_SYNC`) · แก้ชื่อ/Post ID → อัปเดต · ย้ายออกจาก PUBLISHED / เอาแท็กออก / ลบการ์ด → เอาออก · CRC ล่ม → ส่งซ้ำเองตอนแก้การ์ดหรือเปิดบอร์ด (ทุก 5 นาที)
+- ตั้งค่า (Cloudflare → Worker → Settings → Variables and Secrets): NAYOO `CRC_SYNC_URL` (Text, https) + `CRC_SYNC_SECRET` (Secret ≥ 32 ตัว) · CRC `NAYOO_SYNC_SECRET` (ค่าเดียวกัน) · ยังไม่ตั้ง = ไม่ส่ง (ไม่มีผลกับบอร์ด)
+- ยืนยันตัวตน: HMAC-SHA256 ของ `timestamp.body` · CRC ปฏิเสธถ้าเวลาห่างเกิน 5 นาที
+
 ### 4.7 ความคิดเห็นในการ์ด Content (Production → บอร์ด Content · 27/11/2026)
 - กดการ์ด → ส่วน "💬 ความคิดเห็น" ท้ายหน้าต่าง: ชื่อ · เวลา · ข้อความ · รูป/ไฟล์แนบ · บนบอร์ดแสดงจำนวน 💬 ที่การ์ด
 - เขียน: ทุก Role ยกเว้น Observer · แก้: เฉพาะของตัวเอง · ลบ: ของตัวเอง หรือ Super Admin / Admin ลบของคนอื่นได้ (บันทึก Audit)

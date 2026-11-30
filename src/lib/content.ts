@@ -6,6 +6,7 @@ import { PERF_DEFS } from "./perf";
 import { NOTIF_DEFS } from "./notify";
 import { NOTES_DEFS } from "./prod-notes-schema";
 import { COMMENT_DEFS } from "./content-comments-schema";
+import { CRC_SYNC_DEFS } from "./crc-sync-schema";
 
 export const PROD_STAGES = ["IDEA", "CONTENT PLANS", "ART WORK / VIDEO", "เสร็จ ART / VIDEO", "REVIEW", "SCHEDULED", "PUBLISHED"] as const;
 export const REPORT_STAGES = ["รอครบเพื่อทำรายงาน", "กำลังทำรายงาน", "รายงานเสร็จแล้ว", "ส่งให้ลูกค้าแล้ว"] as const;
@@ -19,7 +20,7 @@ export const DUTIES = ["Writer", "Graphic Designer", "Video Creator", "Admin / A
 
 export const CARD_COLUMNS = ["card_id", "card_code", "title", "stage", "stage_at", "content_type", "sales_tag", "sales_goal", "developer_id", "customer_name", "product", "follow_days",
   "job_id", "job_code", "doc_id", "planned_date", "published_at", "report_due_date", "report_sent_at", "report_link", "drive_link", "post_id", "caption",
-  "created_by", "created_at", "updated_by", "updated_at"];
+  "created_by", "created_at", "updated_by", "updated_at", "crc_tag"];
 export const MEMBER_COLUMNS = ["member_id", "card_id", "email", "display_name", "duty", "is_main", "created_at"];
 export const HISTORY_COLUMNS = ["log_id", "card_id", "from_stage", "to_stage", "actor", "at", "note"];
 /** ช่วงที่รอลูกค้า (รอบรีฟ / ตรวจบอร์ด / คอนเฟิร์มงาน) — ใครก็ได้ในการ์ดกดเริ่มรอ / ลูกค้าตอบแล้ว · ended_at ว่าง = ยังรออยู่ */
@@ -56,7 +57,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type MemberInput = { email: string; duty: string; is_main: boolean };
 export type CardInput = {
-  title: string; content_type: string; sales_tag: boolean; sales_goal: string; developer_id: string; product: string; follow_days: string;
+  title: string; content_type: string; sales_tag: boolean; crc_tag: boolean; sales_goal: string; developer_id: string; product: string; follow_days: string;
   planned_date: string; caption: string; drive_link: string; report_link: string; post_id: string; members: MemberInput[];
 };
 export type Validated = { ok: true; value: CardInput } | { ok: false; errors: Record<string, string> };
@@ -72,6 +73,9 @@ export function validateCard(raw: Record<string, unknown>): Validated {
   const sales_goal = s("sales_goal");
   if (sales_goal && !(SALES_GOALS as readonly string[]).includes(sales_goal)) e.sales_goal = "เป้าหมายงานขายไม่ถูกต้อง";
   const sales_tag = raw.sales_tag === true || isTrue(raw.sales_tag);
+  // แท็ก CRC (30/11/2026): งานของลูกค้า CRC ไม่ใช่งานขาย — เลือกได้อย่างเดียว
+  const crc_tag = raw.crc_tag === true || isTrue(raw.crc_tag);
+  if (sales_tag && crc_tag) e.crc_tag = "เลือกได้อย่างเดียว: งาน CRC ไม่ใช่งานขาย";
   const fd = s("follow_days");
   if (fd && !(/^\d{1,3}$/.test(fd) && Number(fd) >= 1 && Number(fd) <= 365)) e.follow_days = "ระยะติดตามผลเป็นจำนวนวัน 1–365";
   const planned_date = s("planned_date");
@@ -97,7 +101,7 @@ export function validateCard(raw: Record<string, unknown>): Validated {
     if (!e.members && members.filter((m) => m.is_main).length > 1) e.members = "มีผู้รับผิดชอบหลักได้คนเดียว";
   }
   if (Object.keys(e).length) return { ok: false, errors: e };
-  return { ok: true, value: { title, content_type, sales_tag, sales_goal, developer_id: s("developer_id"), product: s("product"), follow_days: fd, planned_date, caption, drive_link: s("drive_link"), report_link: s("report_link"), post_id, members } };
+  return { ok: true, value: { title, content_type, sales_tag, crc_tag, sales_goal, developer_id: s("developer_id"), product: s("product"), follow_days: fd, planned_date, caption, drive_link: s("drive_link"), report_link: s("report_link"), post_id, members } };
 }
 
 export type MoveFail = { ok: false; status: number; code: string; message: string };
@@ -158,5 +162,5 @@ export const nextCardCode = (codes: string[]) => `CT-${String(codes.reduce((m, c
 export const NATIVE_DEFS = [
   { name: "CONTENT_CARDS", headers: CARD_COLUMNS }, { name: "CONTENT_MEMBERS", headers: MEMBER_COLUMNS },
   { name: "CONTENT_HISTORY", headers: HISTORY_COLUMNS }, { name: "PRODUCT_SETTINGS", headers: SETTING_COLUMNS }, { name: "CONTENT_WAITS", headers: WAIT_COLUMNS },
-  ...PERF_DEFS, ...NOTIF_DEFS, ...NOTES_DEFS, ...COMMENT_DEFS,
+  ...PERF_DEFS, ...NOTIF_DEFS, ...NOTES_DEFS, ...COMMENT_DEFS, ...CRC_SYNC_DEFS,
 ];

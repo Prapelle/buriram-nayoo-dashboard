@@ -13,6 +13,7 @@ import { ART_DUTIES } from "./notify";
 import { normRole } from "./roles";
 import { dedupeCode } from "./row-guard";
 import { commentCounts, purgeCardComments } from "./content-comments";
+import { syncCrcPosts } from "./crc-sync";
 import { appendRows, atomicWrite, casRow, deleteWhere, patchById, readTabs, toRow, updateById } from "./sheets";
 
 export class ContentError extends Error {
@@ -45,6 +46,7 @@ const waitsOf = (t: Record<string, Tab>, cardId: string): WaitRow[] => t.CONTENT
 
 export async function getBoard() {
   const [t, cmts] = await Promise.all([load(), commentCounts()]), today = todayBkk(), hol = holidaysOf(t);
+  await syncCrcPosts({ cards: t.CONTENT_CARDS.rows, throttleMs: 5 * 60_000 }); // ส่งที่ค้าง (CRC เคยล่ม / เพิ่งตั้งค่า)
   const members = new Map<string, Rec[]>();
   for (const m of t.CONTENT_MEMBERS.rows) if (m.card_id) (members.get(m.card_id) ?? members.set(m.card_id, []).get(m.card_id)!).push(m);
   const cards = t.CONTENT_CARDS.rows.filter((c) => c.card_id).sort((a, b) => (a.stage_at || "").localeCompare(b.stage_at || "") || a.card_code.localeCompare(b.card_code)).map((c) => ({
@@ -104,7 +106,7 @@ export async function saveCard(input: Record<string, unknown>, actor: string, id
   }
   if (c.product && !productTypesOf(t.APP_CONFIG.rows).includes(c.product)) throw new ContentError(422, "ไม่พบ Product ที่เลือก", "VALIDATION", { fields: { product: "ไม่พบ Product ที่เลือก" } });
   const follow_days = c.follow_days || (c.product ? String(Number(settingOf(t, c.product)?.report_days || "") || "") : "");
-  const fields: Rec = { title: c.title, content_type: c.content_type, sales_tag: c.sales_tag ? "TRUE" : "FALSE", sales_goal: c.sales_goal, developer_id, customer_name, product: c.product, follow_days,
+  const fields: Rec = { title: c.title, content_type: c.content_type, sales_tag: c.sales_tag ? "TRUE" : "FALSE", crc_tag: c.crc_tag ? "TRUE" : "", sales_goal: c.sales_goal, developer_id, customer_name, product: c.product, follow_days,
     planned_date: c.planned_date, caption: c.caption, drive_link: c.drive_link, report_link: c.report_link, post_id: c.post_id };
 
   if (!id) {
@@ -115,6 +117,7 @@ export async function saveCard(input: Record<string, unknown>, actor: string, id
     await replaceMembers(t, rec.card_id, c.members, now);
     await notifyCardMembers(rec, [], c.members.map((m) => m.email), actor);
     await writeAudit(actor, "content_create", "content_card", rec.card_id, `${rec.card_code} ${rec.title}`);
+    if (isTrue(rec.crc_tag)) await syncCrcPosts();
     return { card_id: rec.card_id, card_code: rec.card_code, updated_at: rec.updated_at };
   }
   const i = t.CONTENT_CARDS.rows.findIndex((r) => r.card_id === id);
@@ -130,6 +133,7 @@ export async function saveCard(input: Record<string, unknown>, actor: string, id
   await notifyCardMembers(rec, membersOf(t, id), c.members.map((m) => m.email), actor);
   if (c.members.some((m) => ART_DUTIES.includes(m.duty))) await resolveClaims(id);
   await writeAudit(actor, "content_update", "content_card", id, `${cur.card_code} ${rec.title}`);
+  if (isTrue(rec.crc_tag) || isTrue(cur.crc_tag)) await syncCrcPosts();
   return { card_id: id, card_code: cur.card_code, updated_at: rec.updated_at };
 }
 
@@ -172,6 +176,7 @@ export async function moveCard(id: string, to: string, actor: string, updatedAtS
   let prev = cur.stage;
   for (const s of plan.steps) { await logMove(id, prev, s, actor, now, s !== to ? "เลื่อนอัตโนมัติ (งานขาย)" : ""); prev = s; }
   await notifyCardMove({ card: rec, members: membersOf(t, id), actor }, cur.stage, final);
+  if (isTrue(rec.crc_tag)) await syncCrcPosts();
   return { stage: final, auto: final !== to };
 }
 
@@ -232,6 +237,7 @@ export async function deleteCard(id: string, actor: string) {
   await atomicWrite([{ deleteWhere: "CONTENT_MEMBERS", col: "card_id", value: id }, { deleteWhere: "CONTENT_WAITS", col: "card_id", value: id },
     { deleteWhere: "CONTENT_HISTORY", col: "card_id", value: id }, { deleteWhere: "CONTENT_CARDS", col: "card_id", value: id }]);
   await purgeCardComments([id]);
+  await syncCrcPosts(); // ถ้าเป็นงาน CRC ที่ส่งไปแล้ว → เอาออกจาก CRC (ไม่มีอะไรต่าง = ไม่ส่ง)
   await writeAudit(actor, "content_delete", "content_card", id, `${cur.card_code} ${cur.title}`);
 }
 

@@ -60,7 +60,7 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
       <button key={c.card_id} type="button" onClick={() => onOpen(c)} draggable={movable}
         onDragStart={(e) => { e.dataTransfer.setData("text/plain", c.card_id); e.dataTransfer.effectAllowed = "move"; setDragId(c.card_id); }} onDragEnd={() => { setDragId(""); setOver(""); }}
         title={`${c.card_code} ${c.title} · ${c.stage}${people.length ? ` · ${people.join(", ")}` : ""}${c.published_at ? " · เผยแพร่แล้ว" : movable ? " · ลากเพื่อเลื่อนวันลง" : ""}`}
-        className={`block w-full rounded bg-white px-1.5 py-1 text-left text-xs shadow-sm ${c.sales_tag === "TRUE" ? "border-2 border-red-500" : "border border-slate-200"} ${movable ? "cursor-grab active:cursor-grabbing" : ""} ${busy.has(c.card_id) || dragId === c.card_id ? "opacity-40" : ""}`}>
+        className={`block w-full rounded bg-white px-1.5 py-1 text-left text-xs shadow-sm ${c.crc_tag === "TRUE" ? "border-2 border-blue-600" : c.sales_tag === "TRUE" ? "border-2 border-red-500" : "border border-slate-200"} ${movable ? "cursor-grab active:cursor-grabbing" : ""} ${busy.has(c.card_id) || dragId === c.card_id ? "opacity-40" : ""}`}>
         <span className={`block font-medium leading-snug ${compact ? "line-clamp-2" : ""}`}>{c.published_at && "✓ "}{c.title}</span>
         {people.length > 0 && <span className="mt-0.5 block text-[11px] leading-snug text-slate-600">👤 {people.join(", ")}</span>}
         <span className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500"><span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${stageCls[c.stage] ?? "bg-slate-200"}`} />{c.stage}</span>
