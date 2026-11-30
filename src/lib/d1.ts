@@ -323,6 +323,30 @@ export async function searchArchivedCards(db: D1Like, opts: { month?: string; te
   const rows = r.results.map((x) => Object.fromEntries(hdr.map((h) => [h, str(x[h])])));
   return { rows: rows.slice(0, lim), more: rows.length > lim };
 }
+/**
+ * ดัชนีสำหรับคำค้นที่ใช้บ่อย (1/12/2026) — CREATE INDEX IF NOT EXISTS ไม่แตะข้อมูล · ตาราง/คอลัมน์ที่ยังไม่มีข้ามไป
+ * ไม่มีดัชนี = ทุกคำค้น (เช่น การแจ้งเตือนของฉัน · ผู้ร่วมงานของการ์ด) อ่านทั้งตาราง → ฐานข้อมูลคิวยาว ทุกหน้าช้าตาม
+ */
+export async function ensureIndexes(db: D1Like, list: [string, string[]][]): Promise<number> {
+  let made = 0;
+  for (const [tab, cols] of list) {
+    try {
+      const hdr = await mustHeaders(db, tab);
+      if (!cols.every((c) => hdr.includes(c))) continue;
+      const name = `ix_${tab}_${cols.join("_")}`.replace(/[^A-Za-z0-9_]/g, "_");
+      await db.prepare(`CREATE INDEX IF NOT EXISTS ${q(name)} ON ${tabName(tab)} (${cols.map(q).join(",")})`).run();
+      made++;
+    } catch { /* ยังไม่มีตาราง */ }
+  }
+  return made;
+}
+/** นับแถวที่ตรงเงื่อนไข (เท่ากับ) — ไม่ดึงแถวมาทั้งหมด */
+export async function countWhere(db: D1Like, tab: string, where: Record<string, string>): Promise<number> {
+  const hdr = await mustHeaders(db, tab), cols = Object.keys(where);
+  for (const c of cols) if (!hdr.includes(c)) throw new Error(`ตาราง ${tab} ไม่มีคอลัมน์ ${c}`);
+  const r = await db.prepare(`SELECT COUNT(*) AS n FROM ${tabName(tab)}${cols.length ? ` WHERE ${cols.map((c) => `${q(c)}=?`).join(" AND ")}` : ""}`).bind(...cols.map((c) => where[c])).all<{ n: unknown }>();
+  return Number(r.results[0]?.n ?? 0);
+}
 /** นับจำนวนแถวแยกตามค่าในคอลัมน์ (เช่น จำนวนความคิดเห็นต่อการ์ด) — คืน Map ค่า → จำนวน */
 export async function countBy(db: D1Like, tab: string, col: string): Promise<Map<string, number>> {
   const hdr = await mustHeaders(db, tab);

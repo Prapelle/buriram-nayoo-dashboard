@@ -22,11 +22,21 @@ const ensured = new WeakSet<object>();
 // เดิมทุกเครื่องที่เพิ่งเริ่ม (cold start) ตรวจทุกตาราง ~20 คำสั่ง ก่อนตอบคำขอแรก → ตอนนี้ 0 คำสั่งเมื่อโครงสร้างไม่เปลี่ยน
 const NATIVE_KEY = "native_schema";
 const NATIVE_SIG = NATIVE_DEFS.map((d) => `${d.name}:${d.headers.join(",")}`).join("|");
+// ดัชนีของคำค้นที่ใช้บ่อย (1/12/2026) — สร้างครั้งเดียวเมื่อรายการเปลี่ยน (เก็บลายนิ้วมือใน _meta)
+const INDEXES: [string, string[]][] = [
+  ["NOTIFICATIONS", ["user_email", "created_at"]], ["NOTIFICATIONS", ["ref_id"]],
+  ["CONTENT_CARDS", ["archived_at"]], ["CONTENT_CARDS", ["card_id"]], ["CONTENT_MEMBERS", ["card_id"]], ["CONTENT_WAITS", ["card_id"]], ["CONTENT_HISTORY", ["card_id"]],
+  ["CONTENT_COMMENTS", ["card_id"]], ["CONTENT_COMMENT_FILES", ["card_id"]], ["CONTENT_COMMENT_FILES", ["comment_id"]],
+  ["LEADS", ["lead_id"]], ["LEADS", ["staff"]], ["LEAD_PROPERTIES", ["lead_id"]], ["DEVELOPERS", ["developer_id"]], ["DEVELOPERS", ["staff"]],
+];
+const INDEX_KEY = "index_sig", INDEX_SIG = INDEXES.map(([t, c]) => `${t}(${c.join(",")})`).join("|");
 async function route() {
   const r = await d1Routing();
   // ตารางที่เกิดบน D1 (Content ฯลฯ) — สร้างให้อัตโนมัติเมื่อโครงสร้างในโค้ดเปลี่ยน (CREATE IF NOT EXISTS ไม่แตะข้อมูลเดิม)
   if (r.db && !ensured.has(r.db)) {
     if (r.meta[NATIVE_KEY] !== NATIVE_SIG) { await D.ensureSchema(r.db, NATIVE_DEFS); await D.metaSet(r.db, NATIVE_KEY, NATIVE_SIG); }
+    const isig = `${INDEX_SIG}#${r.meta.active_groups ?? ""}`; // ย้ายกลุ่มมา D1 เพิ่ม → สร้างดัชนีของตารางใหม่
+    if (r.meta[INDEX_KEY] !== isig) { try { await D.ensureIndexes(r.db, INDEXES); await D.metaSet(r.db, INDEX_KEY, isig); } catch (e) { console.error("ensureIndexes", e); } }
     ensured.add(r.db);
   }
   if (r.tabs.size && !r.db) throw new Error("ฐานข้อมูล D1 (binding DB) ไม่พร้อมใช้งาน");
@@ -103,6 +113,18 @@ const toTab = (values: string[][]): Tab => {
 export async function readTab(tab: string): Promise<Tab> {
   const [values] = await batchGet([`'${tab}'`]);
   return toTab(values ?? []);
+}
+
+/** อ่านเฉพาะแถวที่ตรงเงื่อนไข (เท่ากับ) — บน D1 ค้นในฐานข้อมูล ไม่ดึงทั้งตาราง · บน Sheets อ่านแล้วกรอง (1/12/2026) */
+export async function readWhere(tab: string, where: Record<string, string>): Promise<Tab> {
+  const { db, tabs } = await route();
+  if (tabs.has(tab)) {
+    const hdr = await D.headersMany(db!, [tab]).then((h) => h[0]);
+    if (!hdr.length) return { headers: [], rows: [] };
+    return { headers: hdr, rows: await D.selectWhere(db!, tab, where) };
+  }
+  const t = await readTab(tab);
+  return { headers: t.headers, rows: t.rows.filter((r) => Object.entries(where).every(([k, v]) => (r[k] ?? "") === v)) };
 }
 
 /** อ่านหลายแท็บในคำขอเดียว (ลดจำนวน API calls) */

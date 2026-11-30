@@ -1,6 +1,6 @@
 import * as D from "./d1";
 import { getD1 } from "./d1";
-import { readTab, readTabs } from "./sheets";
+import { existingTabs, readTab, readTabs, readWhere } from "./sheets";
 import { logError } from "./log";
 import { staffNameOf, parsePositions } from "./perf";
 import { followUps } from "./lead-insights";
@@ -40,7 +40,7 @@ export async function notify(items: NotifInput[], actor: string) {
     if (!list.length) return 0;
     const db = await getD1();
     if (!db) return 0;
-    await readTab(NOTIF_TAB); // ให้ตารางถูกสร้าง (ตารางเกิดบน D1)
+    await existingTabs([NOTIF_TAB]); // ให้ตารางถูกสร้าง (ตารางเกิดบน D1) · ไม่อ่านทั้งตาราง
     const now = new Date().toISOString();
     await D.appendRows(db, NOTIF_TAB, list.map((n) => NOTIF_COLUMNS.map((c) => ({
       notif_id: crypto.randomUUID(), user_email: n.to, kind: n.kind, title: n.title.slice(0, 300), body: String(n.body ?? "").slice(0, 500), href: n.href,
@@ -140,12 +140,11 @@ export async function resolveClaims(cardId: string) {
 export async function listNotifs(email: string): Promise<{ items: NotifItem[]; unread: number; enabled: boolean }> {
   const db = await getD1();
   if (!db) return { items: [], unread: 0, enabled: false };
-  await readTab(NOTIF_TAB);
+  await existingTabs([NOTIF_TAB]); // สร้างตารางถ้ายังไม่มี (เดิมอ่านทั้งตาราง ~0.8 วินาที ทุกนาที ทุกคน — 1/12/2026)
   const me = norm(email);
-  const [rows, unreadRows, us] = await Promise.all([ // พร้อมกัน (ลดรอบไป-กลับ D1)
+  const [rows, unread, us] = await Promise.all([ // พร้อมกัน (ลดรอบไป-กลับ D1)
     D.selectWhere(db, NOTIF_TAB, { user_email: me }, { orderBy: "created_at", desc: true, limit: NOTIF_LIST_LIMIT }),
-    D.selectWhere(db, NOTIF_TAB, { user_email: me, read_at: "" }), users()]);
-  const unread = unreadRows.length;
+    D.countWhere(db, NOTIF_TAB, { user_email: me, read_at: "" }), users()]);
   return { items: rows.map((r) => ({ notif_id: r.notif_id, kind: r.kind, title: r.title, body: r.body, href: r.href, actor: r.actor ? nameOfEmail(us, r.actor) : "", created_at: r.created_at, read_at: r.read_at })), unread, enabled: true };
 }
 export async function markRead(email: string, ids: unknown, all = false) {
@@ -194,14 +193,16 @@ const STAGE_PROD = new Set(["IDEA", "CONTENT PLANS", "ART WORK / VIDEO", "เส
 export async function todosFor(email: string): Promise<Todo[]> {
   const me = norm(email), today = todayBkk();
   const d1 = await hasD1();
-  // อ่านทุกอย่างพร้อมกัน (ลดรอบไป-กลับ D1)
-  const [t, cards, prodEmails] = await Promise.all([
-    readTabs(["APP_USERS", "LEADS", "DEVELOPERS"]),
+  const us = await users();
+  const u = us.find((x) => norm(x.email) === me);
+  const myName = u ? staffNameOf(u).trim() : "";
+  // อ่านเฉพาะ Lead / Developer ที่ฉันเป็น Staff (เดิมอ่านทั้งตารางทุกนาทีทุกคน — 1/12/2026) · ทุกอย่างพร้อมกัน
+  const [leads, devs, cards, prodEmails] = await Promise.all([
+    myName ? readWhere("LEADS", { staff: myName }).then((t) => t.rows) : Promise.resolve([] as Row[]),
+    myName ? readWhere("DEVELOPERS", { staff: myName }).then((t) => t.rows) : Promise.resolve([] as Row[]),
     d1 ? import("./content-service").then((m) => m.getBoard()).then((b) => b.cards as unknown as Card[]).catch(() => [] as Card[]) : Promise.resolve([] as Card[]),
     d1 ? productionEmails() : Promise.resolve([] as string[]),
   ]);
-  const u = t.APP_USERS.rows.find((x) => norm(x.email) === me);
-  const myName = u ? staffNameOf(u).trim() : "";
   const isProduction = prodEmails.includes(me);
-  return todosOf({ me, myName, today, leads: t.LEADS.rows.filter((r) => r.lead_id), devs: t.DEVELOPERS.rows, cards, isProduction });
+  return todosOf({ me, myName, today, leads: leads.filter((r) => r.lead_id), devs, cards, isProduction });
 }

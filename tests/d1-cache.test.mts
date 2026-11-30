@@ -97,5 +97,14 @@ await t("ตารางใหญ่ที่เปลี่ยนเฉพา�
   await raw.prepare(`INSERT INTO "LEADS" ("lead_id") VALUES ('b')`).run();
   assert.equal((await S.readTab("LEADS")).rows.length, 2, "ตารางทั่วไปอ่านสดเสมอ");
 });
+await t("ดัชนีคำค้นที่ใช้บ่อยถูกสร้าง (ข้ามตาราง/คอลัมน์ที่ยังไม่มี) · readWhere / countWhere ค้นในฐานข้อมูล ไม่ดึงทั้งตาราง (1/12/2026)", async () => {
+  await S.existingTabs(["NOTIFICATIONS"]);
+  const ix = (await raw.prepare("SELECT name FROM sqlite_master WHERE type='index'").all()).results.map((r: Record<string, unknown>) => String(r.name));
+  assert.ok(ix.some((n) => /NOTIFICATIONS_user_email_created_at/.test(n)), ix.join(","));
+  assert.ok(ix.some((n) => /CONTENT_MEMBERS_card_id/.test(n)));
+  await raw.prepare(`INSERT INTO "LEADS" ("lead_id") VALUES ('c')`).run();
+  const w = await S.readWhere("LEADS", { lead_id: "c" }); assert.deepEqual(w.rows.map((r) => r.lead_id), ["c"]);
+  assert.equal(await D.countWhere(proxy as never, "LEADS", { lead_id: "c" }), 1);
+});
 D.setD1ForTest(null); ST.invalidateD1State();
 console.log("ผ่านทั้งหมด (cache D1)");
