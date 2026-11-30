@@ -215,6 +215,12 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
   );
 }
 
+/** ปุ่มคัดลอกแคปชันไปโพสต์ */
+function CopyText({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return <button type="button" onClick={() => { void navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }).catch(() => {}); }} className="mt-2 rounded-md border border-slate-300 px-2.5 py-1 text-xs">{done ? "คัดลอกแล้ว ✓" : "คัดลอกแคปชัน"}</button>;
+}
+
 /** ดูข้อมูลการ์ด (อ่านอย่างเดียว) — กด แก้ไข เพื่อเปิดฟอร์มเดิม */
 function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim, claiming, archived = false, onArchive, onRestore }: { card: Card; me: string; canComment: boolean; canModerate: boolean; onClose: () => void; onEdit?: () => void; onClaim?: (duty: string) => void; claiming?: boolean; archived?: boolean; onArchive?: () => void; onRestore?: () => void }) {
   const [duty, setDuty] = useState(ART_DUTIES[0]);
@@ -269,10 +275,18 @@ function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim,
           <div className="text-xs text-slate-500">ผู้ร่วมงาน</div>
           {card.members.length ? <ul className="mt-0.5 flex flex-wrap gap-1.5 text-sm">{card.members.map((m) => <li key={m.email} className={`rounded-full px-2 py-0.5 ${m.is_main ? "bg-brand-50 font-medium text-brand-700" : "bg-slate-100"}`}>{m.name}{m.duty && <span className="text-slate-500"> · {m.duty}</span>}{m.is_main && " (หลัก)"}</li>)}</ul> : <span className="text-sm text-slate-300">—</span>}
         </div>
+        {/* รายละเอียดงานอยู่บน · แคปชันกดเพื่อแสดง (30/11/2026) */}
         <div>
-          <div className="text-xs text-slate-500">แคปชัน / รายละเอียด</div>
-          {card.caption ? <p className="whitespace-pre-wrap text-sm">{card.caption}</p> : <span className="text-sm text-slate-300">—</span>}
+          <div className="text-xs text-slate-500">รายละเอียด</div>
+          {card.details ? <p className="whitespace-pre-wrap text-sm">{card.details}</p> : <span className="text-sm text-slate-300">—</span>}
         </div>
+        {card.caption ? (
+          <details className="rounded-lg border border-slate-200 px-3 py-2">
+            <summary className="cursor-pointer text-sm font-medium text-slate-700">แคปชัน <span className="text-xs font-normal text-slate-500">({card.caption.length.toLocaleString()} ตัวอักษร · กดเพื่อแสดง)</span></summary>
+            <p className="mt-2 whitespace-pre-wrap text-sm">{card.caption}</p>
+            <CopyText text={card.caption} />
+          </details>
+        ) : <div><div className="text-xs text-slate-500">แคปชัน</div><span className="text-sm text-slate-300">—</span></div>}
         {card.post_id && (
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
             <div className="mb-1 flex items-center justify-between text-xs text-slate-600"><span>ผลโพสต์ Facebook</span>{mx?.permalink && <a href={mx.permalink} target="_blank" rel="noopener noreferrer" className="underline">เปิดโพสต์</a>}</div>
@@ -298,7 +312,7 @@ function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim,
 
 function CardDialog({ board, card, initialDate = "", canDelete, onClose, onDone }: { board: Board; card: Card | null; initialDate?: string; canDelete: boolean; onClose: () => void; onDone: (t: string) => void }) {
   const [f, setF] = useState({ title: card?.title ?? "", content_type: card?.content_type ?? "", sales_tag: card ? card.sales_tag === "TRUE" : false, crc_tag: card ? card.crc_tag === "TRUE" : false, sales_goal: card?.sales_goal ?? "", developer_id: card?.developer_id ?? "", product: card?.product ?? "",
-    follow_days: card?.follow_days ?? "", planned_date: card?.planned_date ?? initialDate, caption: card?.caption ?? "", drive_link: card?.drive_link ?? "", report_link: card?.report_link ?? "", post_id: card?.post_id ?? "" });
+    follow_days: card?.follow_days ?? "", planned_date: card?.planned_date ?? initialDate, details: card?.details ?? "", caption: card?.caption ?? "", drive_link: card?.drive_link ?? "", report_link: card?.report_link ?? "", post_id: card?.post_id ?? "" });
   const [members, setMembers] = useState<{ email: string; duty: string; is_main: boolean }[]>((card?.members ?? []).map((m) => ({ email: m.email, duty: m.duty, is_main: m.is_main })));
   const [err, setErr] = useState<Record<string, string>>({}); const [top, setTop] = useState(""); const [saving, setSaving] = useState(false);
   const [hist, setHist] = useState<Hist[] | null>(null);
@@ -414,7 +428,11 @@ function CardDialog({ board, card, initialDate = "", canDelete, onClose, onDone 
             </div>))}
           {err.members && <span role="alert" className="block text-xs font-medium text-red-600">⚠ {err.members}</span>}
         </div>
-        {field("caption", "แคปชัน / รายละเอียด", <textarea rows={3} value={f.caption} onChange={(e) => set("caption", e.target.value)} className={cls("caption")} />)}
+        {field("details", "รายละเอียด", <textarea rows={3} value={f.details} onChange={(e) => set("details", e.target.value)} placeholder="บรีฟงาน / สิ่งที่ต้องทำ / ข้อมูลประกอบ" className={cls("details")} />)}
+        <details className="rounded-lg border border-slate-200 px-3 py-2" open={!!err.caption}>
+          <summary className="cursor-pointer text-sm font-medium">แคปชัน <span className="text-xs font-normal text-slate-500">{f.caption ? `(${f.caption.length.toLocaleString()} ตัวอักษร) · ` : ""}กดเพื่อแสดง</span></summary>
+          <div className="mt-2">{field("caption", "ข้อความโพสต์", <textarea rows={5} value={f.caption} onChange={(e) => set("caption", e.target.value)} className={cls("caption")} />)}</div>
+        </details>
         <div className="grid gap-3 sm:grid-cols-2">
           {field("drive_link", "ลิงก์ไฟล์งาน (Drive)", <input value={f.drive_link} onChange={(e) => set("drive_link", e.target.value)} placeholder="https://" className={cls("drive_link")} />)}
           {f.sales_tag && field("report_link", "ลิงก์ไฟล์รายงาน (Drive)", <input value={f.report_link} onChange={(e) => set("report_link", e.target.value)} placeholder="https://" className={cls("report_link")} />)}

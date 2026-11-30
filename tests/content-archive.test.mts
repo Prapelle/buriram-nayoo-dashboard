@@ -79,5 +79,11 @@ await t("การ์ดในคลังยังอยู่ในข้อ�
   const codes = raw().map((r) => r.card_code); assert.equal(new Set(codes).size, codes.length);
   assert.ok(ids(await CS.getBoard()).includes(n));
 });
+await t("รายละเอียด กับ แคปชัน เก็บแยกกัน (30/11/2026) · ยาวเกิน 4,000 ตัว = แจ้งผิดตามช่อง", async () => {
+  const id = await mk("แยกรายละเอียด", { details: "บรีฟ: ถ่ายบ้านตัวอย่าง 3 มุม", caption: "บ้านใหม่ใจกลางเมือง #NAYOO" });
+  const c = (await CS.getBoard()).cards.find((x) => x.card_id === id)!;
+  assert.equal(c.details, "บรีฟ: ถ่ายบ้านตัวอย่าง 3 มุม"); assert.equal(c.caption, "บ้านใหม่ใจกลางเมือง #NAYOO");
+  const v = C.validateCard({ title: "x", details: "ก".repeat(4001) }); assert.equal(v.ok, false); assert.ok((v as { errors: Record<string, string> }).errors.details);
+});
 D.setD1ForTest(null); ST.invalidateD1State();
 console.log("ผ่านทั้งหมด (คลังงาน Content)");

@@ -186,7 +186,7 @@ export async function saveCard(input: Record<string, unknown>, actor: string, id
   if (c.product && !productTypesOf(t.APP_CONFIG.rows).includes(c.product)) throw new ContentError(422, "ไม่พบ Product ที่เลือก", "VALIDATION", { fields: { product: "ไม่พบ Product ที่เลือก" } });
   const follow_days = c.follow_days || (c.product ? String(Number(settingOf(t, c.product)?.report_days || "") || "") : "");
   const fields: Rec = { title: c.title, content_type: c.content_type, sales_tag: c.sales_tag ? "TRUE" : "FALSE", crc_tag: c.crc_tag ? "TRUE" : "", sales_goal: c.sales_goal, developer_id, customer_name, product: c.product, follow_days,
-    planned_date: c.planned_date, caption: c.caption, drive_link: c.drive_link, report_link: c.report_link, post_id: c.post_id };
+    planned_date: c.planned_date, details: c.details, caption: c.caption, drive_link: c.drive_link, report_link: c.report_link, post_id: c.post_id };
 
   if (!id) {
     const rec: Rec = { ...blank(CARD_COLUMNS), ...fields, card_id: crypto.randomUUID(), card_code: nextCardCode(t.CONTENT_CARDS.rows.map((r) => r.card_code)), stage: S_FIRST, stage_at: now, created_by: actor, created_at: now, updated_by: actor, updated_at: now };

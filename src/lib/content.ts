@@ -20,7 +20,7 @@ export const DUTIES = ["Writer", "Graphic Designer", "Video Creator", "Admin / A
 
 export const CARD_COLUMNS = ["card_id", "card_code", "title", "stage", "stage_at", "content_type", "sales_tag", "sales_goal", "developer_id", "customer_name", "product", "follow_days",
   "job_id", "job_code", "doc_id", "planned_date", "published_at", "report_due_date", "report_sent_at", "report_link", "drive_link", "post_id", "caption",
-  "created_by", "created_at", "updated_by", "updated_at", "crc_tag", "archived_at", "archived_by", "restored_at"];
+  "created_by", "created_at", "updated_by", "updated_at", "crc_tag", "archived_at", "archived_by", "restored_at", "details"];
 /** คลังงาน (30/11/2026): การ์ดที่อยู่ช่องสุดท้ายนานเกินนี้ย้ายเข้าคลังอัตโนมัติ (ไม่ลบ · นำกลับได้) */
 export const ARCHIVE_DAYS = 90;
 /** ช่องสุดท้ายที่เข้าคลังได้: งานทั่วไป / CRC = PUBLISHED · งานขาย = ส่งให้ลูกค้าแล้ว */
@@ -62,7 +62,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export type MemberInput = { email: string; duty: string; is_main: boolean };
 export type CardInput = {
   title: string; content_type: string; sales_tag: boolean; crc_tag: boolean; sales_goal: string; developer_id: string; product: string; follow_days: string;
-  planned_date: string; caption: string; drive_link: string; report_link: string; post_id: string; members: MemberInput[];
+  planned_date: string; details: string; caption: string; drive_link: string; report_link: string; post_id: string; members: MemberInput[];
 };
 export type Validated = { ok: true; value: CardInput } | { ok: false; errors: Record<string, string> };
 
@@ -88,7 +88,10 @@ export function validateCard(raw: Record<string, unknown>): Validated {
   const post_id = s("post_id");
   if (post_id && !/^[A-Za-z0-9_.\-]{1,100}$/.test(post_id)) e.post_id = "Post ID ใช้ได้เฉพาะตัวอักษร ตัวเลข _ . -";
   const caption = String(raw.caption ?? "").replace(/\r\n/g, "\n").trim();
-  if (caption.length > 4000) e.caption = "รายละเอียดยาวเกิน 4,000 ตัวอักษร";
+  if (caption.length > 4000) e.caption = "แคปชันยาวเกิน 4,000 ตัวอักษร";
+  // รายละเอียดงาน (brief) แยกจากแคปชัน (30/11/2026)
+  const details = String(raw.details ?? "").replace(/\r\n/g, "\n").trim();
+  if (details.length > 4000) e.details = "รายละเอียดยาวเกิน 4,000 ตัวอักษร";
 
   const members: MemberInput[] = [];
   const mr = raw.members === undefined ? [] : raw.members;
@@ -105,7 +108,7 @@ export function validateCard(raw: Record<string, unknown>): Validated {
     if (!e.members && members.filter((m) => m.is_main).length > 1) e.members = "มีผู้รับผิดชอบหลักได้คนเดียว";
   }
   if (Object.keys(e).length) return { ok: false, errors: e };
-  return { ok: true, value: { title, content_type, sales_tag, crc_tag, sales_goal, developer_id: s("developer_id"), product: s("product"), follow_days: fd, planned_date, caption, drive_link: s("drive_link"), report_link: s("report_link"), post_id, members } };
+  return { ok: true, value: { title, content_type, sales_tag, crc_tag, sales_goal, developer_id: s("developer_id"), product: s("product"), follow_days: fd, planned_date, details, caption, drive_link: s("drive_link"), report_link: s("report_link"), post_id, members } };
 }
 
 export type MoveFail = { ok: false; status: number; code: string; message: string };
