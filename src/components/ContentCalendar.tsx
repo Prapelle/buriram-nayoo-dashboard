@@ -11,7 +11,8 @@ import { useMemo, useState } from "react";
 type CalCard = Record<string, string> & { wait: { planned_eff: string; report_due_eff: string }; members?: { email: string; name: string; is_main?: boolean }[] };
 
 const DONE_REPORT = new Set(["รายงานเสร็จแล้ว", "ส่งให้ลูกค้าแล้ว"]);
-const WD = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
+/** ปฏิทินเริ่มวันอาทิตย์ (30/11/2026) */
+const WD = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 /** วันที่ตามเวลาไทยของค่าที่อาจเป็นวันที่ล้วนหรือ timestamp */
@@ -43,7 +44,7 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
   }, [cards]);
 
   // ตารางเดือน: เริ่มวันจันทร์ · ช่องก่อน/หลังเดือนเว้นว่าง
-  const first = new Date(Date.UTC(ym.y, ym.m, 1)), lead = (first.getUTCDay() + 6) % 7, days = new Date(Date.UTC(ym.y, ym.m + 1, 0)).getUTCDate();
+  const first = new Date(Date.UTC(ym.y, ym.m, 1)), lead = first.getUTCDay(), days = new Date(Date.UTC(ym.y, ym.m + 1, 0)).getUTCDate();
   const cells: (string | null)[] = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => iso(ym.y, ym.m, i + 1))];
   while (cells.length % 7) cells.push(null);
   const shift = (n: number) => setYm(({ y, m }) => { const d = new Date(Date.UTC(y, m + n, 1)); return { y: d.getUTCFullYear(), m: d.getUTCMonth() }; });
@@ -90,13 +91,13 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
       {/* จอใหญ่: ตารางเดือน */}
       <div className="hidden overflow-hidden rounded-lg border border-slate-200 md:block">
         <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-medium text-slate-600">
-          {WD.map((w, i) => <div key={w} className={`py-1.5 ${i === 6 ? "text-slate-400" : ""}`}>{w}</div>)}
+          {WD.map((w, i) => <div key={w} className={`py-1.5 ${i === 0 ? "text-slate-400" : ""}`}>{w}</div>)}
         </div>
         <div className="grid grid-cols-7">
           {cells.map((d, i) => {
             if (!d) return <div key={"x" + i} className="min-h-28 border-b border-r border-slate-100 bg-slate-50/50" />;
             const ps = posts.get(d) ?? [], rs = reports.get(d) ?? [], all = open === d;
-            const sunday = i % 7 === 6;
+            const sunday = i % 7 === 0;
             return (
               <div key={d} data-day={d} onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver(d); } }} onDragLeave={() => setOver((o) => (o === d ? "" : o))} onDrop={(e) => { e.preventDefault(); drop(d); }}
                 onClick={add ? (e) => { if (e.target === e.currentTarget) add(d); } : undefined}
