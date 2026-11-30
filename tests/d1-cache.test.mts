@@ -75,7 +75,8 @@ await t("existingTabs: ตารางบน D1 ตรวจจาก D1 (ไม
 await t("ตารางใหญ่ที่เปลี่ยนเฉพาะตอนนำเข้า (FB_PAGE_POSTS): อ่านซ้ำไม่ยิง D1 · เขียนในเครื่องนี้ → อ่านใหม่ทันที · เครื่องอื่นเขียน → อ่านใหม่หลังรอบ _meta", async () => {
   await D.ensureSchema(raw as never, [{ name: "FB_PAGE_POSTS", headers: ["post_id", "reach"] }]);
   await D.ensureSchema(raw as never, [{ name: "LEADS", headers: ["lead_id"] }]);
-  await D.metaSet(raw as never, "active_groups", JSON.stringify(["fbposts", "leads"])); // ตารางสองกลุ่มนี้อยู่บน D1
+  await D.ensureSchema(raw as never, [{ name: "SALES", headers: ["sale_id"] }]);
+  await D.metaSet(raw as never, "active_groups", JSON.stringify(["fbposts", "leads", "sales"])); // ตารางกลุ่มเหล่านี้อยู่บน D1
   const { proxy: p5, log: l5 } = counting(raw); D.setD1ForTest(p5 as never); ST.invalidateD1State();
   await S.appendRows("FB_PAGE_POSTS", [["p1", "10"]]);
   const sel = () => l5.filter((x) => /SELECT "post_id"|SELECT "reach"|FROM "FB_PAGE_POSTS"/.test(x) && !/COUNT/.test(x)).length + l5.filter((x) => x.startsWith("batch")).length * 0;
@@ -91,11 +92,18 @@ await t("ตารางใหญ่ที่เปลี่ยนเฉพา�
   await raw.prepare(`INSERT INTO _meta (key, value) VALUES ('dv:FB_PAGE_POSTS', 'other') ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run();
   ST.invalidateD1State();
   assert.equal((await S.readTab("FB_PAGE_POSTS")).rows.length, 3, "เลขเวอร์ชันเปลี่ยน → อ่านใหม่");
-  // ตารางทั่วไป (LEADS) ไม่ cache: เขียนตรงแล้วเห็นทันที
-  await raw.prepare(`INSERT INTO "LEADS" ("lead_id") VALUES ('a')`).run();
+  // ตารางทั่วไป (SALES) ไม่ cache: เขียนตรงแล้วเห็นทันที
+  await raw.prepare(`INSERT INTO "SALES" ("sale_id") VALUES ('a')`).run();
+  assert.equal((await S.readTab("SALES")).rows.length, 1);
+  await raw.prepare(`INSERT INTO "SALES" ("sale_id") VALUES ('b')`).run();
+  assert.equal((await S.readTab("SALES")).rows.length, 2, "ตารางทั่วไปอ่านสดเสมอ");
+  // LEADS อ่านบ่อย → cache (1/12/2026): อ่านซ้ำไม่ยิง D1 · บันทึกผ่านระบบ → เห็นทันที
+  await S.appendRows("LEADS", [["a"]]);
   assert.equal((await S.readTab("LEADS")).rows.length, 1);
-  await raw.prepare(`INSERT INTO "LEADS" ("lead_id") VALUES ('b')`).run();
-  assert.equal((await S.readTab("LEADS")).rows.length, 2, "ตารางทั่วไปอ่านสดเสมอ");
+  const before = l5.filter((x) => /FROM "LEADS"/.test(x)).length;
+  assert.equal((await S.readTab("LEADS")).rows.length, 1); assert.equal(l5.filter((x) => /FROM "LEADS"/.test(x)).length, before, "อ่านซ้ำใช้ cache");
+  await S.appendRows("LEADS", [["b"]]);
+  assert.equal((await S.readTab("LEADS")).rows.length, 2, "บันทึกแล้วเห็นทันที");
 });
 await t("ดัชนีคำค้นที่ใช้บ่อยถูกสร้าง (ข้ามตาราง/คอลัมน์ที่ยังไม่มี) · readWhere / countWhere ค้นในฐานข้อมูล ไม่ดึงทั้งตาราง (1/12/2026)", async () => {
   await S.existingTabs(["NOTIFICATIONS"]);

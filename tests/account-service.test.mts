@@ -122,7 +122,8 @@ await t("หัก ณ ที่จ่าย 3%: ยอดที่ต้อง�
 await t("ลูกค้าถูกลบก่อนเริ่มงาน → เริ่มงานไม่ได้ (CUSTOMER_GONE) และไม่สร้าง Product/Job", async () => {
   const q5 = (await A.saveDoc(form({ customer_id: dev2.developer_id }), ADMIN)).doc;
   await payNow(q5.doc_id, { amount: 100, paid_at: today, method: "เงินสด", updated_at_seen: q5.updated_at }, ADMIN);
-  if (d1) d1.raw.prepare(`DELETE FROM "DEVELOPERS" WHERE developer_id = ?`).run(dev2.developer_id); else { const dt = tabs.get("DEVELOPERS")!.rows as string[][]; const idCol = dt[0].indexOf("developer_id"); const k = dt.findIndex((r, i) => i > 0 && r[idCol] === dev2.developer_id); dt.splice(k, 1); }
+  // ลบจากเครื่องอื่น: การลบผ่านระบบเปลี่ยนเลขเวอร์ชันของตาราง (dv:) ให้เครื่องอื่นอ่านใหม่ — จำลองให้ครบ (1/12/2026 DEVELOPERS อยู่ใน cache)
+  if (d1) { d1.raw.prepare(`DELETE FROM "DEVELOPERS" WHERE developer_id = ?`).run(dev2.developer_id); d1.raw.prepare(`INSERT INTO _meta (key, value) VALUES ('dv:DEVELOPERS', 'other') ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(); (await import("../src/lib/d1-state")).invalidateD1State(); } else { const dt = tabs.get("DEVELOPERS")!.rows as string[][]; const idCol = dt[0].indexOf("developer_id"); const k = dt.findIndex((r, i) => i > 0 && r[idCol] === dev2.developer_id); dt.splice(k, 1); }
   const before = rows("PRODUCTION_JOBS").length; await fails(A.startWork(q5.doc_id, ADMIN), "CUSTOMER_GONE"); assert.equal(rows("PRODUCTION_JOBS").length, before);
 });
 await t("Job: เปลี่ยนสถานะ · ติ๊กเช็กลิสต์ (ตัดค่านอกช่วง) · ข้อมูลเก่า → STALE", async () => {

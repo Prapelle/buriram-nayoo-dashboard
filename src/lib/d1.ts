@@ -125,7 +125,7 @@ export async function getRanges(db: D1Like, ranges: string[], meta?: Record<stri
   const out: string[][][] = new Array(ranges.length);
   const parsed = ranges.map(parseRange);
   await loadHeaders(db, [...new Set(parsed.map((g) => g.tab))]);
-  type Job = { tab: string; sql: string; binds: unknown[]; take: (rows: Record<string, unknown>[]) => void };
+  type Job = { tab: string; sql: string; binds: unknown[]; take: (rows: Record<string, unknown>[]) => void; whole?: boolean };
   const jobs: Job[] = [];
   // ทั้งคอลัมน์ / ทั้งแท็บ ของตารางเดียวกัน → อ่านครั้งเดียว
   const groups = new Map<string, number[]>();
@@ -145,7 +145,9 @@ export async function getRanges(db: D1Like, ranges: string[], meta?: Record<stri
         out[i] = res;
       }
     };
-    if (cols.length) jobs.push({ tab, sql: `SELECT ${cols.map((c) => q(hdr[c])).join(",")} FROM ${tabName(tab)} ORDER BY _id`, binds: [], take: fill });
+    // whole = อ่านทั้งแท็บ (ไม่ใช่เฉพาะบางคอลัมน์ที่ใช้หาเลขแถวก่อนเขียน) — ตารางอ่านบ่อยใช้ cache เฉพาะแบบนี้
+    const whole = idx.some((i) => parsed[i].c1 === 0 && parsed[i].c2 >= hdr.length - 1);
+    if (cols.length) jobs.push({ tab, sql: `SELECT ${cols.map((c) => q(hdr[c])).join(",")} FROM ${tabName(tab)} ORDER BY _id`, binds: [], take: fill, whole });
     else fill([]);
   }
   // range แบบอื่น (แถวเดียว / ช่วงแถว) — ผลเหมือน getRange ทีละอัน
@@ -163,8 +165,9 @@ export async function getRanges(db: D1Like, ranges: string[], meta?: Record<stri
   }
   // ตารางใหญ่ที่ไม่เปลี่ยน: ใช้ผลเดิมจาก cache · ที่เหลืออ่านใน batch เดียว
   const keyOf = (j0: Job) => `${j0.sql}|${JSON.stringify(j0.binds)}`;
-  const live = jobs.filter((j0) => { const c = cacheGet(j0.tab, keyOf(j0), meta); if (c) { j0.take(c); return false; } return true; });
-  for (const j0 of live) { const take = j0.take; j0.take = (rows) => { cachePut(j0.tab, keyOf(j0), meta, rows); take(rows); }; }
+  const ok = (j0: Job) => !hotTabs.has(j0.tab) || !!j0.whole; // ตารางอ่านบ่อย: cache เฉพาะการอ่านทั้งแท็บ · การหาเลขแถว (row-guard) อ่านสดเสมอ
+  const live = jobs.filter((j0) => { const c = ok(j0) ? cacheGet(j0.tab, keyOf(j0), meta) : null; if (c) { j0.take(c); return false; } return true; });
+  for (const j0 of live) if (ok(j0)) { const take = j0.take; j0.take = (rows) => { cachePut(j0.tab, keyOf(j0), meta, rows); take(rows); }; }
   jobs.length = 0; jobs.push(...live);
   if (jobs.length === 1) { const j0 = jobs[0]; j0.take((await db.prepare(j0.sql).bind(...j0.binds).all<Record<string, unknown>>()).results); }
   else if (jobs.length) {
@@ -492,7 +495,9 @@ export async function metaDelete(db: D1Like, key: string) { await db.prepare("DE
 // → เก็บผลอ่านไว้ในเครื่อง ผูกกับเลขเวอร์ชันใน _meta "dv:<ตาราง>" · ทุกการเขียนตารางเหล่านี้ (ผ่านไฟล์นี้) เปลี่ยนเลขเวอร์ชัน
 //   เครื่องอื่นเห็นเลขใหม่ภายในรอบอ่าน _meta ถัดไป (~3 วินาที) แล้วอ่านใหม่ · เครื่องที่เขียนล้าง cache ของตัวเองทันที
 const cachedTabs = new Set<string>();
-export function setCachedTabs(tabs: string[]) { cachedTabs.clear(); for (const t of tabs) cachedTabs.add(t); }
+export function setCachedTabs(tabs: string[], hot: string[] = []) { cachedTabs.clear(); hotTabs.clear(); for (const t of [...tabs, ...hot]) cachedTabs.add(t); for (const t of hot) hotTabs.add(t); }
+/** ตารางที่อ่านบ่อยและแก้บ่อย (1/12/2026) — cache เฉพาะการอ่านทั้งแท็บ */
+const hotTabs = new Set<string>();
 export const dvKey = (tab: string) => `dv:${tab}`;
 const dataCache = new Map<string, { tab: string; ver: string; rows: Record<string, unknown>[] }>();
 const MAX_CACHE = 300;

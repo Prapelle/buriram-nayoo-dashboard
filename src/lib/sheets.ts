@@ -16,7 +16,10 @@ import { colLetter } from "./sheets-google";
 const tabOf = (range: string) => (/^'((?:[^']|'')+)'/.exec(range)?.[1] ?? "").replace(/''/g, "'");
 
 // ตารางใหญ่ที่เปลี่ยนเฉพาะตอนนำเข้า → เก็บผลอ่านไว้ในเครื่อง (ดู d1.ts setCachedTabs) (20/11/2026)
-D.setCachedTabs([...GROUP_TABS.marketing, ...GROUP_TABS.fbposts, "SALES_TRANSACTIONS"]);
+// + ตารางที่ทุกหน้าอ่านบ่อย (1/12/2026): Lead / Developer / ผู้ใช้ / ค่าตั้งระบบ — อ่านซ้ำจากเครื่องถ้าไม่มีใครแก้
+//   (ทุกการเขียนผ่านไฟล์นี้เปลี่ยนเลขเวอร์ชันให้อัตโนมัติ · เครื่องอื่นเห็นข้อมูลใหม่ภายใน ~3 วินาที · การบันทึกยังตรวจชนกันที่ฐานข้อมูลเหมือนเดิม)
+D.setCachedTabs([...GROUP_TABS.marketing, ...GROUP_TABS.fbposts, "SALES_TRANSACTIONS"], [
+  "LEADS", "LEAD_PROPERTIES", "DEVELOPERS", "DEVELOPER_PRODUCTS", "DEVELOPER_CONTACTS", "APP_USERS", "APP_CONFIG", "PERF_POSITIONS", "PERF_HOLIDAYS", "PRODUCT_SETTINGS"]);
 const ensured = new WeakSet<object>();
 // ลายนิ้วมือของโครงสร้างตารางที่เกิดบน D1 — ตรงกับค่าใน _meta = สร้างครบแล้ว ไม่ต้องตรวจซ้ำ (20/11/2026)
 // เดิมทุกเครื่องที่เพิ่งเริ่ม (cold start) ตรวจทุกตาราง ~20 คำสั่ง ก่อนตอบคำขอแรก → ตอนนี้ 0 คำสั่งเมื่อโครงสร้างไม่เปลี่ยน
