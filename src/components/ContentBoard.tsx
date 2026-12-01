@@ -209,6 +209,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
         </>)}
       {!edit && viewId && b && (() => { const vc = b.cards.find((x) => x.card_id === viewId); return vc ? <CardView card={vc} me={me} canComment={canComment} canModerate={canModerate} onClose={() => setViewId("")} onEdit={readOnly ? undefined : () => { setViewId(""); setEdit(vc); }}
         onClaim={!readOnly && me && vc.stage === ART_STAGE && !vc.members.some((m) => m.email.toLowerCase() === me.toLowerCase()) ? (d) => void claim(vc, d) : undefined} claiming={busy.has(vc.card_id)}
+        onStage={readOnly ? undefined : (st) => void move(vc.card_id, st)}
         onArchive={!readOnly && archivable(vc) ? () => { if (window.confirm(`ย้าย ${vc.card_code} เข้าคลังงาน? (นำกลับบอร์ดได้ทุกเมื่อ)`)) void archiveAct(vc, "archive"); } : undefined} /> : null; })()}
       {edit && b && !readOnly && <CardDialog board={b} card={edit === "new" ? null : edit} initialDate={edit === "new" ? newDay : ""} canDelete={canDelete} onClose={() => setEdit(null)} onDone={(t) => { setEdit(null); setMsg({ type: "ok", text: t }); void load(true); }} />}
     </div>
@@ -222,7 +223,7 @@ function CopyText({ text }: { text: string }) {
 }
 
 /** ดูข้อมูลการ์ด (อ่านอย่างเดียว) — กด แก้ไข เพื่อเปิดฟอร์มเดิม */
-function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim, claiming, archived = false, onArchive, onRestore }: { card: Card; me: string; canComment: boolean; canModerate: boolean; onClose: () => void; onEdit?: () => void; onClaim?: (duty: string) => void; claiming?: boolean; archived?: boolean; onArchive?: () => void; onRestore?: () => void }) {
+function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim, claiming, archived = false, onArchive, onRestore, onStage }: { card: Card; me: string; canComment: boolean; canModerate: boolean; onClose: () => void; onEdit?: () => void; onClaim?: (duty: string) => void; claiming?: boolean; archived?: boolean; onArchive?: () => void; onRestore?: () => void; onStage?: (stage: string) => void }) {
   const [duty, setDuty] = useState(ART_DUTIES[0]);
   const [hist, setHist] = useState<Hist[] | null>(null);
   const [mx, setMx] = useState<Metrics | null | undefined>(undefined);
@@ -252,7 +253,15 @@ function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim,
       <div className={`w-full max-w-2xl space-y-3 rounded-xl bg-white p-4 shadow-xl ${sales ? "border-2 border-red-500" : ""}`}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-xs text-slate-500"><span className="font-mono">{card.card_code}</span> · {card.stage}</div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500"><span className="font-mono">{card.card_code}</span> ·
+              {/* แก้สถานะได้จากหน้าดูการ์ดเลย ไม่ต้องกดแก้ไข (1/12/2026) — กติกาเดียวกับการลากบนบอร์ด */}
+              {onStage ? (
+                <select aria-label="สถานะงาน" value={card.stage} disabled={claiming} onChange={(e) => onStage(e.target.value)}
+                  className="rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-xs font-medium text-slate-800">
+                  {[...new Set([...PROD_STAGES, ...(card.sales_tag === "TRUE" ? REPORT_STAGES : []), card.stage])].map((x) => <option key={x} value={x}>{x}</option>)}
+                </select>
+              ) : <span>{card.stage}</span>}
+            </div>
             <h2 className="text-lg font-semibold leading-snug">{card.title}</h2>
             <div className="mt-1 flex flex-wrap gap-1 text-[11px]">
               {sales && <span className="rounded bg-red-50 px-1.5 py-0.5 font-medium text-red-700">งานขาย</span>}
