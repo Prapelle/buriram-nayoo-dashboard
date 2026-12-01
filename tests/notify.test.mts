@@ -150,6 +150,16 @@ await t("Admin office ตามทีมแล้ว = ป้ายในงา�
   assert.deepEqual(todos.map((x) => x.key), ["lead:1", "stale:s1"]);
   assert.match(todos[0].text, /Admin ตามแล้ว/); assert.match(todos[1].text, /ค้างขั้น REVIEW เกิน 3 วันทำการ · Admin ตามแล้ว/);
 });
+await t("Lead ที่ยังไม่มี Staff: ซื้อ/เช่า/สร้าง → AE คนต้องการซื้อ · ขาย → AE คนต้องการขาย · ตำแหน่งอื่นไม่เห็น", () => {
+  const due = addDays(today, -1);
+  const leads = [{ lead_id: "b", lead_code: "LD-B", customer_name: "ซื้อ", need: "เช่า", staff: "", next_follow_up_at: due, status: "New" }, { lead_id: "s", lead_code: "LD-S", customer_name: "ขาย", need: "ขาย", staff: "", next_follow_up_at: due, status: "New" }, { lead_id: "n", lead_code: "LD-N", customer_name: "ไม่ระบุ", need: "", staff: "", next_follow_up_at: due, status: "New" }];
+  const run = (positions: string[]) => NS.todosOf({ me: AE, myName: "เอ", today, isProduction: false, leads, devs: [], cards: [], positions }).map((x) => x.key);
+  assert.deepEqual(run(["ae_buy"]), ["lead:b"]);
+  assert.deepEqual(run(["ae_sell"]), ["lead:s"]);
+  assert.deepEqual(run(["ae_buy", "ae_sell"]).sort(), ["lead:b", "lead:s"]);
+  assert.deepEqual(run(["production"]), []);
+  assert.match(NS.todosOf({ me: AE, myName: "เอ", today, isProduction: false, leads, devs: [], cards: [], positions: ["ae_buy"] })[0].text, /ยังไม่มี Staff/);
+});
 await t("ผู้ร่วมงาน / รับงาน เฉพาะคนทำงาน (Super Admin / Admin / AE / Production): เพิ่ม Marketing / Observer ไม่ได้ · กดรับงานไม่ได้ · คนเดิมที่อยู่ในการ์ดคงไว้ได้", async () => {
   const MK = "mk@example.com", OB = "ob@example.com";
   await saveUser({ email: MK, display_name: "มาร์เก็ต", role: "marketing" }, ADMIN); await saveUser({ email: OB, display_name: "ผู้สังเกต", role: "observer" }, ADMIN);

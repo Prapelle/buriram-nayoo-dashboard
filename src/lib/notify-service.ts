@@ -4,6 +4,7 @@ import { existingTabs, readTab, readTabs, readWhere } from "./sheets";
 import { logError } from "./log";
 import { staffNameOf, parsePositions } from "./perf";
 import { followUps } from "./lead-insights";
+import { BUY_NEEDS, SELL_NEEDS } from "./lead-options";
 import { todayBkk } from "./leads";
 import { bkkDay, devFollowUps, kindOf, type Dev } from "./developers";
 import { staleDayOf, TEAM_FREE_STAGES } from "./perf-admin";
@@ -95,6 +96,11 @@ async function productionEmails(): Promise<string[]> {
     return t.PERF_POSITIONS.rows.filter((r) => r.user_email && parsePositions(r.positions).includes("production")).map((r) => norm(r.user_email)).filter((e) => act.has(e));
   } catch { return []; }
 }
+/** ตำแหน่งของผู้ใช้คนหนึ่ง (ประสิทธิภาพรายคน) */
+async function positionsOf(email: string): Promise<string[]> {
+  try { const r = (await readTabs(["PERF_POSITIONS"])).PERF_POSITIONS.rows.find((x) => norm(x.user_email) === norm(email)); return r ? parsePositions(r.positions) : []; }
+  catch { return []; }
+}
 
 type CardEvt = { card: Row; members: string[]; actor: string };
 /** การ์ด Content: เพิ่มคนในการ์ด → แจ้งคนที่ถูกเพิ่ม */
@@ -168,8 +174,12 @@ type Card = Row & { wait?: { planned_eff?: string; report_due_eff?: string }; me
  * Admin office กด "ตามทีมแล้ว" → ไม่ส่งการแจ้งเตือนแยก (กันนับซ้ำบนกระดิ่ง) แต่เติมป้าย "Admin ตามแล้ว" ท้ายรายการเดิม และเปลี่ยนเป็นสีแดง
  * การ์ดที่ฉันอยู่และค้างขั้นเกิน 3 วันทำการ (ไม่นับ IDEA / CONTENT PLANS / วันที่รอลูกค้า) ขึ้นเป็นงานที่ต้องทำด้วย
  */
-export function todosOf(input: { me: string; myName: string; today: string; leads: Row[]; devs: Row[]; cards: Card[]; isProduction: boolean; follows?: Row[]; waits?: Row[]; holidays?: ReadonlySet<string> }): Todo[] {
-  const { me, myName, today, leads, devs, cards, isProduction } = input, out: Todo[] = [];
+export function todosOf(input: { me: string; myName: string; today: string; leads: Row[]; devs: Row[]; cards: Card[]; isProduction: boolean; follows?: Row[]; waits?: Row[]; holidays?: ReadonlySet<string>; positions?: string[] }): Todo[] {
+  const { me, myName, today, devs, cards, isProduction } = input, out: Todo[] = [];
+  // Lead ที่ยังไม่มี Staff (2/12/2026): ซื้อ / เช่า / สร้าง → คนตำแหน่ง AE คนต้องการซื้อ · ขาย → AE คนต้องการขาย
+  const pos = input.positions ?? [];
+  const orphan = (r: Row) => !String(r.staff ?? "").trim() && ((pos.includes("ae_buy") && BUY_NEEDS.includes(r.need ?? "")) || (pos.includes("ae_sell") && SELL_NEEDS.includes(r.need ?? "")));
+  const leads = input.leads.map((r) => (orphan(r) ? { ...r, staff: myName, _orphan: "1" } : r));
   const hol = input.holidays ?? new Set<string>();
   const lastFollow = new Map<string, Row>();
   for (const l of input.follows ?? []) if (l.kind === "team" && l.ref) { const x = lastFollow.get(l.ref); if (!x || String(l.done_at) > String(x.done_at)) lastFollow.set(l.ref, l); }
@@ -180,7 +190,7 @@ export function todosOf(input: { me: string; myName: string; today: string; lead
   const late = (d: string) => { const n = daysBetween(d, today); return n === 0 ? "วันนี้" : `เลยมา ${n} วัน`; };
   // Lead
   const f = followUps(leads.filter((r) => mine(r.staff)) as never, today);
-  for (const r of [...f.overdue, ...f.today] as unknown as Row[]) { const fl = lastFollow.get(`lead|${r.lead_id}|${day(r.next_follow_up_at)}`); out.push({ key: `lead:${r.lead_id}`, group: "Lead ที่ต้องติดตาม", text: `${r.lead_code} ${r.customer_name} — ติดตาม${late(day(r.next_follow_up_at))}${tag(fl)}`, href: leadHref(r.lead_id), tone: fl || day(r.next_follow_up_at) < today ? "red" : "amber" }); }
+  for (const r of [...f.overdue, ...f.today] as unknown as Row[]) { const fl = lastFollow.get(`lead|${r.lead_id}|${day(r.next_follow_up_at)}`); out.push({ key: `lead:${r.lead_id}`, group: "Lead ที่ต้องติดตาม", text: `${r.lead_code} ${r.customer_name}${r._orphan ? " (ยังไม่มี Staff)" : ""} — ติดตาม${late(day(r.next_follow_up_at))}${tag(fl)}`, href: leadHref(r.lead_id), tone: fl || day(r.next_follow_up_at) < today ? "red" : "amber" }); }
   // Developer / Home Builder
   const myDevs = devs.filter((d) => d.developer_id && mine(d.staff)) as unknown as Dev[];
   const df = devFollowUps(myDevs, today);
@@ -217,8 +227,11 @@ export async function todosFor(email: string): Promise<Todo[]> {
   const myName = u ? staffNameOf(u).trim() : "";
   // อ่านเฉพาะ Lead / Developer ที่ฉันเป็น Staff (เดิมอ่านทั้งตารางทุกนาทีทุกคน — 1/12/2026) · ทุกอย่างพร้อมกัน
   const opt = (p: Promise<{ rows: Row[] }>) => p.then((t) => t.rows).catch(() => [] as Row[]);
-  const [leads, devs, cards, prodEmails, follows, waits, hols] = await Promise.all([
+  const positions = await positionsOf(me);
+  const wantsOrphans = positions.includes("ae_buy") || positions.includes("ae_sell");
+  const [leads, orphans, devs, cards, prodEmails, follows, waits, hols] = await Promise.all([
     myName ? readWhere("LEADS", { staff: myName }).then((t) => t.rows) : Promise.resolve([] as Row[]),
+    wantsOrphans ? readWhere("LEADS", { staff: "" }).then((t) => t.rows).catch(() => [] as Row[]) : Promise.resolve([] as Row[]),
     myName ? readWhere("DEVELOPERS", { staff: myName }).then((t) => t.rows) : Promise.resolve([] as Row[]),
     d1 ? import("./content-service").then((m) => m.getBoard()).then((b) => b.cards as unknown as Card[]).catch(() => [] as Card[]) : Promise.resolve([] as Card[]),
     d1 ? productionEmails() : Promise.resolve([] as string[]),
@@ -227,5 +240,5 @@ export async function todosFor(email: string): Promise<Todo[]> {
     d1 ? opt(readTab("PERF_HOLIDAYS")) : Promise.resolve([] as Row[]),
   ]);
   const isProduction = prodEmails.includes(me);
-  return todosOf({ me, myName, today, leads: leads.filter((r) => r.lead_id), devs, cards, isProduction, follows, waits, holidays: new Set(hols.map((h) => h.holiday_date).filter(Boolean)) });
+  return todosOf({ me, myName, today, leads: [...leads, ...orphans].filter((r) => r.lead_id), devs, cards, isProduction, follows, waits, holidays: new Set(hols.map((h) => h.holiday_date).filter(Boolean)), positions });
 }
