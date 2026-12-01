@@ -5,7 +5,8 @@ import { logError } from "./log";
 import { staffNameOf, parsePositions } from "./perf";
 import { followUps } from "./lead-insights";
 import { todayBkk } from "./leads";
-import { devFollowUps, kindOf, type Dev } from "./developers";
+import { bkkDay, devFollowUps, kindOf, type Dev } from "./developers";
+import { staleDayOf, TEAM_FREE_STAGES } from "./perf-admin";
 import { ART_DUTIES, ART_STAGE, cardHref, devHref, leadHref, NOTIF_COLUMNS, NOTIF_LIST_LIMIT, NOTIF_RETENTION_DAYS, NOTIF_TAB, recipients, type NotifInput, type NotifItem, type Todo } from "./notify";
 
 /**
@@ -162,24 +163,42 @@ export async function markRead(email: string, ids: unknown, all = false) {
 const DONE_REPORT = new Set(["รายงานเสร็จแล้ว", "ส่งให้ลูกค้าแล้ว"]);
 type Card = Row & { wait?: { planned_eff?: string; report_due_eff?: string }; members?: { email: string; duty: string }[] };
 
-export function todosOf(input: { me: string; myName: string; today: string; leads: Row[]; devs: Row[]; cards: Card[]; isProduction: boolean }): Todo[] {
+/**
+ * follows = ADMIN_FOLLOW_LOG (kind team) · waits = CONTENT_WAITS · holidays = วันหยุดบริษัท (2/12/2026)
+ * Admin office กด "ตามทีมแล้ว" → ไม่ส่งการแจ้งเตือนแยก (กันนับซ้ำบนกระดิ่ง) แต่เติมป้าย "Admin ตามแล้ว" ท้ายรายการเดิม และเปลี่ยนเป็นสีแดง
+ * การ์ดที่ฉันอยู่และค้างขั้นเกิน 3 วันทำการ (ไม่นับ IDEA / CONTENT PLANS / วันที่รอลูกค้า) ขึ้นเป็นงานที่ต้องทำด้วย
+ */
+export function todosOf(input: { me: string; myName: string; today: string; leads: Row[]; devs: Row[]; cards: Card[]; isProduction: boolean; follows?: Row[]; waits?: Row[]; holidays?: ReadonlySet<string> }): Todo[] {
   const { me, myName, today, leads, devs, cards, isProduction } = input, out: Todo[] = [];
+  const hol = input.holidays ?? new Set<string>();
+  const lastFollow = new Map<string, Row>();
+  for (const l of input.follows ?? []) if (l.kind === "team" && l.ref) { const x = lastFollow.get(l.ref); if (!x || String(l.done_at) > String(x.done_at)) lastFollow.set(l.ref, l); }
+  const dm = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+  const tag = (l: Row | undefined) => (l ? ` · Admin ตามแล้ว ${dm(l.done_day)}` : "");
+  const contentFollow = (cardId: string, since: string) => [...lastFollow.values()].filter((l) => l.ref.startsWith(`content|${cardId}|`) && String(l.done_at) >= since).sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)))[0];
   const mine = (staff: string | undefined) => !!myName && String(staff ?? "").trim() === myName;
   const late = (d: string) => { const n = daysBetween(d, today); return n === 0 ? "วันนี้" : `เลยมา ${n} วัน`; };
   // Lead
   const f = followUps(leads.filter((r) => mine(r.staff)) as never, today);
-  for (const r of [...f.overdue, ...f.today] as unknown as Row[]) out.push({ key: `lead:${r.lead_id}`, group: "Lead ที่ต้องติดตาม", text: `${r.lead_code} ${r.customer_name} — ติดตาม${late(day(r.next_follow_up_at))}`, href: leadHref(r.lead_id), tone: day(r.next_follow_up_at) < today ? "red" : "amber" });
+  for (const r of [...f.overdue, ...f.today] as unknown as Row[]) { const fl = lastFollow.get(`lead|${r.lead_id}|${day(r.next_follow_up_at)}`); out.push({ key: `lead:${r.lead_id}`, group: "Lead ที่ต้องติดตาม", text: `${r.lead_code} ${r.customer_name} — ติดตาม${late(day(r.next_follow_up_at))}${tag(fl)}`, href: leadHref(r.lead_id), tone: fl || day(r.next_follow_up_at) < today ? "red" : "amber" }); }
   // Developer / Home Builder
   const myDevs = devs.filter((d) => d.developer_id && mine(d.staff)) as unknown as Dev[];
   const df = devFollowUps(myDevs, today);
-  for (const d of [...df.overdue, ...df.stale, ...df.today] as unknown as Row[]) out.push({ key: `dev:${d.developer_id}`, group: "Developer / Home Builder ที่ต้องติดต่อ", text: `${d.dev_code} ${d.company_name || d.project_main} — ติดต่อ${late(day(d.next_follow_up_at))}`, href: devHref(d.developer_id, kindOf(d)), tone: day(d.next_follow_up_at) < today ? "red" : "amber" });
+  for (const d of [...df.overdue, ...df.stale, ...df.today] as unknown as Row[]) { const fl = lastFollow.get(`${kindOf(d)}|${d.developer_id}|${day(d.next_follow_up_at)}`); out.push({ key: `dev:${d.developer_id}`, group: "Developer / Home Builder ที่ต้องติดต่อ", text: `${d.dev_code} ${d.company_name || d.project_main} — ติดต่อ${late(day(d.next_follow_up_at))}${tag(fl)}`, href: devHref(d.developer_id, kindOf(d)), tone: fl || day(d.next_follow_up_at) < today ? "red" : "amber" }); }
   for (const d of myDevs as unknown as Row[]) if (d.status === "ใกล้หมดสัญญา") out.push({ key: `devexp:${d.developer_id}`, group: "Developer / Home Builder ที่ต้องติดต่อ", text: `${d.dev_code} ${d.company_name || d.project_main} — ใกล้หมดสัญญา`, href: devHref(d.developer_id, kindOf(d)), tone: "amber" });
   // Content: การ์ดที่ฉันอยู่
   for (const c of cards) {
     const inCard = (c.members ?? []).some((m) => norm(m.email) === me);
     if (inCard && !c.published_at && STAGE_PROD.has(c.stage)) {
       const p = c.wait?.planned_eff || c.planned_date || "";
-      if (p && p <= today) out.push({ key: `card:${c.card_id}`, group: "Content", text: `${c.card_code} ${c.title} — วันลง${late(p)} (${c.stage})`, href: cardHref(c.card_id), tone: p < today ? "red" : "amber" });
+      if (p && p <= today) { const fl = contentFollow(c.card_id, c.stage_at ?? ""); out.push({ key: `card:${c.card_id}`, group: "Content", text: `${c.card_code} ${c.title} — วันลง${late(p)} (${c.stage})${tag(fl)}`, href: cardHref(c.card_id), tone: fl || p < today ? "red" : "amber" }); }
+    }
+    // การ์ดค้างขั้นเกิน 3 วันทำการ (ถ้ายังไม่ขึ้นเพราะเลยวันลง) — เกณฑ์เดียวกับหน้า งานต้องตาม
+    if (inCard && !c.archived_at && c.stage_at && !TEAM_FREE_STAGES.has(c.stage) && !out.some((x) => x.key === `card:${c.card_id}`)) {
+      const start = bkkDay(c.stage_at), waited = new Set<string>();
+      for (const w of input.waits ?? []) if (w.card_id === c.card_id) { let d = bkkDay(w.started_at); const stop = w.ended_at ? bkkDay(w.ended_at) : today; for (let i = 0; d && d < stop && i < 400; i++) { waited.add(d); d = addDays(d, 1); } }
+      const od = staleDayOf(start, waited, hol);
+      if (od <= today) out.push({ key: `stale:${c.card_id}`, group: "Content", text: `${c.card_code} ${c.title} — ค้างขั้น ${c.stage} เกิน 3 วันทำการ${tag(contentFollow(c.card_id, c.stage_at))}`, href: cardHref(c.card_id), tone: "red" });
     }
     const r = c.wait?.report_due_eff || c.report_due_date || "";
     if (inCard && r && !c.report_sent_at && !DONE_REPORT.has(c.stage) && r <= addDays(today, 1)) out.push({ key: `report:${c.card_id}`, group: "Content", text: `${c.card_code} ${c.title} — ครบกำหนดรายงาน${r > today ? "พรุ่งนี้" : late(r)}`, href: cardHref(c.card_id), tone: r < today ? "red" : "amber" });
@@ -197,12 +216,16 @@ export async function todosFor(email: string): Promise<Todo[]> {
   const u = us.find((x) => norm(x.email) === me);
   const myName = u ? staffNameOf(u).trim() : "";
   // อ่านเฉพาะ Lead / Developer ที่ฉันเป็น Staff (เดิมอ่านทั้งตารางทุกนาทีทุกคน — 1/12/2026) · ทุกอย่างพร้อมกัน
-  const [leads, devs, cards, prodEmails] = await Promise.all([
+  const opt = (p: Promise<{ rows: Row[] }>) => p.then((t) => t.rows).catch(() => [] as Row[]);
+  const [leads, devs, cards, prodEmails, follows, waits, hols] = await Promise.all([
     myName ? readWhere("LEADS", { staff: myName }).then((t) => t.rows) : Promise.resolve([] as Row[]),
     myName ? readWhere("DEVELOPERS", { staff: myName }).then((t) => t.rows) : Promise.resolve([] as Row[]),
     d1 ? import("./content-service").then((m) => m.getBoard()).then((b) => b.cards as unknown as Card[]).catch(() => [] as Card[]) : Promise.resolve([] as Card[]),
     d1 ? productionEmails() : Promise.resolve([] as string[]),
+    d1 ? opt(readWhere("ADMIN_FOLLOW_LOG", { kind: "team" })) : Promise.resolve([] as Row[]),
+    d1 ? opt(readTab("CONTENT_WAITS")) : Promise.resolve([] as Row[]),
+    d1 ? opt(readTab("PERF_HOLIDAYS")) : Promise.resolve([] as Row[]),
   ]);
   const isProduction = prodEmails.includes(me);
-  return todosOf({ me, myName, today, leads: leads.filter((r) => r.lead_id), devs, cards, isProduction });
+  return todosOf({ me, myName, today, leads: leads.filter((r) => r.lead_id), devs, cards, isProduction, follows, waits, holidays: new Set(hols.map((h) => h.holiday_date).filter(Boolean)) });
 }

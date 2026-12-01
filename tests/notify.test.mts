@@ -139,6 +139,17 @@ await t("งานที่ต้องทำ: Lead เลยกำหนด/ว
   assert.deepEqual(todos.map((x) => x.key), ["lead:1", "devexp:d1", "card:c1", "report:c2"]);
   assert.match(todos[0].text, /เลยมา 2 วัน$/); assert.equal(todos[0].tone, "red"); assert.match(todos[3].text, /ครบกำหนดรายงานพรุ่งนี้$/);
 });
+await t("Admin office ตามทีมแล้ว = ป้ายในงานที่ต้องทำ (ไม่แจ้งเตือนซ้ำ) · การ์ดที่ฉันอยู่ค้างขั้นเกิน 3 วันทำการขึ้นงานที่ต้องทำ · CONTENT PLANS ไม่นับ", () => {
+  const due = addDays(today, -2), at = (d: string) => `${d}T03:00:00.000Z`, old = addDays(today, -10);
+  const todos = NS.todosOf({ me: AE, myName: "เอ", today, isProduction: false,
+    leads: [{ lead_id: "1", lead_code: "LD-1", customer_name: "ก", staff: "เอ", next_follow_up_at: due, status: "New" }],
+    devs: [],
+    cards: [{ card_id: "s1", card_code: "CT-9", title: "ค้าง", stage: "REVIEW", stage_at: at(old), members: [{ email: AE, duty: "Writer" }] },
+      { card_id: "s2", card_code: "CT-10", title: "แผน", stage: "CONTENT PLANS", stage_at: at(old), members: [{ email: AE, duty: "Writer" }] }] as never,
+    follows: [{ kind: "team", ref: `lead|1|${due}`, done_day: addDays(today, -1), done_at: at(addDays(today, -1)) }, { kind: "team", ref: `content|s1|${at(old)}`, done_day: today, done_at: at(today) }] });
+  assert.deepEqual(todos.map((x) => x.key), ["lead:1", "stale:s1"]);
+  assert.match(todos[0].text, /Admin ตามแล้ว/); assert.match(todos[1].text, /ค้างขั้น REVIEW เกิน 3 วันทำการ · Admin ตามแล้ว/);
+});
 await t("ผู้ร่วมงาน / รับงาน เฉพาะคนทำงาน (Super Admin / Admin / AE / Production): เพิ่ม Marketing / Observer ไม่ได้ · กดรับงานไม่ได้ · คนเดิมที่อยู่ในการ์ดคงไว้ได้", async () => {
   const MK = "mk@example.com", OB = "ob@example.com";
   await saveUser({ email: MK, display_name: "มาร์เก็ต", role: "marketing" }, ADMIN); await saveUser({ email: OB, display_name: "ผู้สังเกต", role: "observer" }, ADMIN);

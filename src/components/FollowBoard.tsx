@@ -12,7 +12,7 @@ type Data = { today: string; items: Item[] };
 const SECTIONS = [
   { kind: "dunning", title: "ทวงชำระ", hint: "เอกสารครบกำหนดแล้วยังค้างชำระ · ทวงภายใน 1 วันทำการหลังวันครบกำหนด", button: "ทวงแล้ว", since: "ครบกำหนด", owner: "ผู้ขาย" },
   { kind: "customer", title: "การ์ดที่รอลูกค้า", hint: "ตามลูกค้าภายใน 3 วันทำการนับจากวันที่เริ่มรอ (ลูกค้าตอบเองทันเวลา = ผ่าน)", button: "ตามลูกค้าแล้ว", since: "เริ่มรอ", owner: "ลูกค้า" },
-  { kind: "team", title: "งานของทีมที่เลยกำหนด", hint: "Lead / Developer / Home Builder เลยวันติดต่อ · การ์ด Content ค้างขั้นเกิน 3 วันทำการ (ไม่นับ IDEA / CONTENT PLANS) · ตามภายใน 1 วันทำการ — ระบบแจ้งเตือนเจ้าของงานให้", button: "ตามทีมแล้ว", since: "เลยกำหนดตั้งแต่", owner: "เจ้าของงาน" },
+  { kind: "team", title: "งานของทีมที่เลยกำหนด", hint: "Lead / Developer / Home Builder เลยวันติดต่อ · การ์ด Content ค้างขั้นเกิน 3 วันทำการ (ไม่นับ IDEA / CONTENT PLANS) · ตามภายใน 1 วันทำการ — เจ้าของงานเห็นป้าย Admin ตามแล้ว ในกระดิ่ง (งานที่ต้องทำ)", button: "ตามทีมแล้ว", since: "เลยกำหนดตั้งแต่", owner: "เจ้าของงาน" },
 ] as const;
 const baht = (n: number) => `฿${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
@@ -34,7 +34,7 @@ export function FollowBoard() {
     try {
       const r = await fetch("/api/follow", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: it.kind, ref: it.ref, note }) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
-      setMsg({ type: "ok", text: `บันทึกแล้ว: ${it.code}${j.notified ? ` · แจ้งเตือน ${j.notified} คน` : ""}` });
+      void j; setMsg({ type: "ok", text: `บันทึกแล้ว: ${it.code}${it.kind === "team" ? " · เจ้าของงานเห็นป้าย Admin ตามแล้ว ในกระดิ่ง (งานที่ต้องทำ)" : ""}` });
       setOpen(null); setNote(""); await load();
     } catch (e) { setMsg({ type: "error", text: e instanceof Error ? e.message : "บันทึกไม่ได้" }); }
     finally { setBusy(false); }

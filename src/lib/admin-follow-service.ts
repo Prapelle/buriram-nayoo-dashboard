@@ -1,13 +1,12 @@
 /**
  * หน้า "งานต้องตาม" ของ Admin office (2/12/2026)
  * - รายการ: ทวงชำระ (เอกสารครบกำหนดแล้วยังค้าง) · การ์ดที่รอลูกค้า · งานของทีมที่เลยกำหนด — คำนวณสดจากข้อมูลจริง (perf-admin.ts)
- * - กด "ทวงแล้ว / ตามลูกค้าแล้ว / ตามทีมแล้ว" = บันทึก ADMIN_FOLLOW_LOG (ใช้คิดคะแนน Admin office) · ตามทีม = แจ้งเตือนเจ้าของงานด้วย
+ * - กด "ทวงแล้ว / ตามลูกค้าแล้ว / ตามทีมแล้ว" = บันทึก ADMIN_FOLLOW_LOG (ใช้คิดคะแนน Admin office) · ตามทีม = ป้าย "Admin ตามแล้ว" ในงานที่ต้องทำของเจ้าของงาน
  * - เห็น/กดได้: Super Admin · Admin · ผู้ที่มีตำแหน่ง Admin office
  */
 import { writeAudit } from "./audit";
 import { ADMIN_FOLLOW_COLUMNS, parsePositions, PerfError } from "./perf";
 import { followList, type FollowItem } from "./perf-admin";
-import { emailsOfStaff, notify } from "./notify-service";
 import { appendRows, readTabs, toRow } from "./sheets";
 import { normRole } from "./roles";
 
@@ -53,21 +52,13 @@ export async function markFollow(input: { kind?: unknown; ref?: unknown; note?: 
   if (!FOLLOW_KINDS.includes(kind) || !ref) throw new PerfError(422, "รายการไม่ถูกต้อง", "VALIDATION");
   if (note.length > 300) throw new PerfError(422, "หมายเหตุยาวไม่เกิน 300 ตัวอักษร", "VALIDATION", { note: "ยาวเกิน" });
   if (!(await canAct(actor.email, actor.role))) throw new PerfError(403, "เฉพาะ Admin office / Admin", "FORBIDDEN");
-  const { t, items } = await current();
+  const { items } = await current();
   const it = items.find((x) => x.kind === kind && x.ref === ref);
   if (!it) throw new PerfError(404, "รายการนี้ไม่ต้องตามแล้ว (อาจเคลียร์ไปแล้ว) — โหลดหน้าใหม่", "NOT_FOUND");
   const now = new Date().toISOString(), today = todayBkk();
   const row = { log_id: crypto.randomUUID(), kind, ref, item_code: it.code, title: it.title.slice(0, 200), note, done_by: norm(actor.email), done_at: now, done_day: today };
   await appendRows("ADMIN_FOLLOW_LOG", [toRow(ADMIN_FOLLOW_COLUMNS, row)]);
   await writeAudit(actor.email, "admin_follow", kind, ref, `${{ dunning: "ทวงชำระ", customer: "ตามลูกค้า", team: "ตามทีม" }[kind]} ${it.code} ${it.title}${note ? ` · ${note}` : ""}`.slice(0, 900));
-  // ตามทีม → แจ้งเตือนเจ้าของงาน (Staff ของ Lead / Developer · ผู้ร่วมงานในการ์ด Content)
-  let notified = 0;
-  if (kind === "team") {
-    const users = t.APP_USERS.filter((u) => u.email && String(u.active).toUpperCase() === "TRUE");
-    const to = ref.startsWith("content|")
-      ? t.CONTENT_MEMBERS.filter((m) => m.card_id === ref.split("|")[1]).map((m) => norm(m.email))
-      : it.owner.split(",").flatMap((s) => emailsOfStaff(users, s.trim()));
-    notified = await notify([...new Set(to)].map((e) => ({ to: e, kind: "followup" as const, title: `Admin ตามงาน: ${it.code} ${it.title}`.slice(0, 300), body: note || `เลยกำหนดตั้งแต่ ${it.since}`, href: it.href, ref_type: "admin_follow", ref_id: ref })), actor.email);
-  }
-  return { ok: true, day: today, notified };
+  // ตามทีม: ไม่ส่งการแจ้งเตือนแยก (2/12/2026) — งานนี้อยู่ใน "งานที่ต้องทำ" ของเจ้าของงานอยู่แล้ว ระบบเติมป้าย "Admin ตามแล้ว" ให้ (notify-service todosOf)
+  return { ok: true, day: today };
 }
