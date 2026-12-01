@@ -28,6 +28,8 @@ const REPORT_OPEN = new Set(["รอครบเพื่อทำรายง�
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const nextDay = (d: string) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 const monthEnd = (m: string) => { const x = new Date(m + "-01T00:00:00Z"); x.setUTCMonth(x.getUTCMonth() + 1); x.setUTCDate(0); return x.toISOString().slice(0, 10); };
+/** วันทำการแรกตั้งแต่วันนี้ (วันนี้เป็นวันทำการ = วันนี้ · อาทิตย์/วันหยุด = วันทำการถัดไป) */
+const firstWorkday = (d: string, hol: ReadonlySet<string>) => (isWorkday(d, hol) ? d : addWorkdays(d, 1, hol));
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : null);
 
 /** วันแรกที่การ์ดถือว่า "ค้างขั้น" = วันถัดจากวันทำการ (ที่ไม่ได้รอลูกค้า) วันที่ 4 นับจากวันเข้าขั้น */
@@ -190,7 +192,7 @@ export function computeAdmin(inp: AdminInput): AdminResult {
   const team = logIndex(inp.logs, "team").first;
   let tn = 0, td = 0;
   for (const it of teamItems(inp)) {
-    if (it.clearedDay && it.clearedDay <= it.deadline) continue;
+    if (it.clearedDay && it.clearedDay <= firstWorkday(it.overdueDay, hol)) continue; // เจ้าของงานเคลียร์เองภายในวันแรกที่เลยกำหนด = ไม่นับ (ตกลง 1/12/2026)
     const log = team.get(it.ref), ok = !!log && log.done_day <= it.deadline;
     if (!judge(it.deadline, ok)) continue;
     td++; if (ok) tn++;

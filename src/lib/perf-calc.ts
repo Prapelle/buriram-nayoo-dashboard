@@ -193,7 +193,7 @@ export function computeMonth(inp: CalcInput): CalcResult {
   }
 
   // ── Production: การ์ดไม่ค้างขั้นเกิน 3 วันทำการ (ไม่รวมวันที่รอลูกค้า) ──
-  const CONTENT_FREE = new Set(["IDEA", "SCHEDULED", "PUBLISHED", "รอครบเพื่อทำรายงาน", "ส่งให้ลูกค้าแล้ว"]); // ขั้นที่รอนานโดยออกแบบ ไม่วัด
+  const CONTENT_FREE = new Set(["IDEA", "CONTENT PLANS", "SCHEDULED", "PUBLISHED", "รอครบเพื่อทำรายงาน", "ส่งให้ลูกค้าแล้ว"]); // ขั้นที่รอนานโดยออกแบบ ไม่วัด · CONTENT PLANS ไม่นับเวลา (ผู้ใช้กำหนด 2/12/2026)
   const waitedDays = (cardId: string): Set<string> => {
     const out = new Set<string>();
     for (const w of waitsOf.get(cardId) ?? []) { let dday = w.started_day; const stop = w.ended_day || today; for (let i = 0; dday && dday < stop && i < 400; i++) { out.add(dday); const x = new Date(dday + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); dday = x.toISOString().slice(0, 10); } }

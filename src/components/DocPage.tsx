@@ -1,4 +1,5 @@
 "use client";
+import { FollowButton } from "@/components/FollowButton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -185,6 +186,7 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
       {doc && (
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
           <h2 className="font-semibold">การชำระเงิน — ยอดที่ต้องชำระ ฿{money(payable)}{Number(doc.wht) > 0 ? ` (รวม ฿${money(doc.total)} หัก ณ ที่จ่าย ฿${money(doc.wht)})` : ""} · ชำระแล้ว ฿{money(paid)} · คงเหลือ ฿{money(remain)}</h2>
+          <FollowButton kind="dunning" label="ทวงแล้ว" match={(x) => x.ref.startsWith(`${doc.root_id || doc.doc_id}|`)} />
           {d!.payments.length > 0 && <ul className="space-y-1.5 text-sm text-slate-700">{d!.payments.map((p) => { const rc = d!.chain.find((c) => c.doc_id === p.receipt_doc_id); return <li key={p.payment_id}>{thaiDate(p.paid_at)} · ฿{money(p.amount)} · {p.method}{p.ref ? ` · ${p.ref}` : ""} <span className="text-xs text-slate-400">({p.confirmed_by})</span>{" "}
             {rc ? <Link className={`${btn.secondary} !h-8 !px-3`} href={`/account/${rc.doc_id}`}>🧾 ใบเสร็จ {rc.doc_no}</Link> : canPay && <button type="button" disabled={busy} onClick={() => issueRc(p.payment_id)} className={`${btn.primary} !h-8 !px-3`}>🧾 ออกใบเสร็จ</button>}</li>; })}</ul>}
           {canPay && !cancelled && remain > 0 ? (

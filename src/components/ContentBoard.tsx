@@ -1,4 +1,5 @@
 "use client";
+import { FollowButton } from "@/components/FollowButton";
 import { ART_DUTIES, ART_STAGE } from "@/lib/notify";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { Skeleton } from "@/components/Skeleton";
@@ -415,6 +416,7 @@ function CardDialog({ board, card, initialDate = "", canDelete, onClose, onDone 
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={card.wait.alert ? "font-semibold text-red-700" : "text-amber-800"}>⏳ รอ {card.wait.open.kind} ตั้งแต่ {dmy(card.wait.open.since)} · {card.wait.open.days} วันทำการ</span>
                   <button type="button" disabled={saving || !isMember} onClick={() => void waitAct(false)} className={btn.primary}>ลูกค้าตอบแล้ว</button>
+                  <FollowButton kind="customer" label="ตามลูกค้าแล้ว" match={(x) => x.href.endsWith(`card=${encodeURIComponent(card.card_id)}`)} />
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">

@@ -66,16 +66,17 @@ await t("C2 ตามทีม: Lead เลยกำหนด / เจ้าข�
   const followups = [
     { kind: "lead", item_id: "L4", due_day: "2026-12-02", done_day: "2026-12-03", staff: "Jar" }, // เคลียร์วันถัดไป = ไม่นับ
     { kind: "lead", item_id: "L5", due_day: "2026-12-02", done_day: "2026-12-08", staff: "Jar" }, // เคลียร์ช้า ไม่มีใครตาม
+    { kind: "lead", item_id: "L6", due_day: "2026-12-02", done_day: "2026-12-04", staff: "Jar" }, // เคลียร์วันที่ 2 ที่เลยกำหนด (เกินวันแรก) ไม่มีใครตาม = นับ ✗
   ];
   const cards = [{ card_id: "k1", card_code: "CT-1", title: "โพสต์", stage: "ART WORK / VIDEO" }, { card_id: "k2", card_code: "CT-2", title: "แผน", stage: "CONTENT PLANS" }];
   const history = [{ card_id: "k1", to_stage: "ART WORK / VIDEO", at: at("2026-12-01") }, { card_id: "k2", to_stage: "CONTENT PLANS", at: at("2026-12-01") }];
   const items = A.teamItems({ ...base, leads, followups, cards, history });
-  assert.deepEqual(items.map((i) => i.ref).sort(), ["content|k1|" + at("2026-12-01"), "lead|L1|2026-12-02", "lead|L2|2026-12-02", "lead|L4|2026-12-02", "lead|L5|2026-12-02"].sort());
+  assert.deepEqual(items.map((i) => i.ref).sort(), ["content|k1|" + at("2026-12-01"), "lead|L1|2026-12-02", "lead|L2|2026-12-02", "lead|L4|2026-12-02", "lead|L5|2026-12-02", "lead|L6|2026-12-02"].sort());
   const k1 = items.find((i) => i.kind === "content")!;
   assert.equal(k1.overdueDay, "2026-12-05"); // เข้าขั้น อ. 1/12 → วันทำการที่ 4 = ศ. 4/12 → ค้างตั้งแต่ ส. 5/12
   const r = A.computeAdmin({ ...base, leads, followups, cards, history, logs: [log("team", "lead|L1|2026-12-02", "2026-12-03"), log("team", k1.ref, "2026-12-07")] });
-  // L1 ✓ · L2 ✗ · L5 ✗ · k1 ✓ (ส. 5/12 → หมดเวลา จ. 7/12) · L4 ไม่นับ
-  assert.equal(r.detail["admin_office.team_follow"], "2/4 รายการ");
+  // L1 ✓ · L2 ✗ · L5 ✗ · L6 ✗ · k1 ✓ (ส. 5/12 → หมดเวลา จ. 7/12) · L4 ไม่นับ (เคลียร์วันแรกที่เลยกำหนด)
+  assert.equal(r.detail["admin_office.team_follow"], "2/5 รายการ");
 });
 
 await t("ไม่มีรายการ = ไม่คิดคะแนน (null) แทนที่จะเป็น 0", () => {
@@ -138,5 +139,12 @@ await t("บันทึกงาน: ตรวจข้อมูล · ย้�
   assert.ok(W.canEditWork(r, "A@x.com", "2026-12-10"));
   assert.ok(!W.canEditWork(r, "b@x.com", "2026-12-10"));
   assert.ok(!W.canEditWork(r, "a@x.com", "2026-12-11"));
+});
+await t("Production บริหารข้อมูล: ช่อง CONTENT PLANS ไม่นับเวลา (2/12/2026)", () => {
+  const dev = { devs: [], products: [], logs: [], contacts: [] };
+  const run = (stage: string) => C.computeMonth({ month: "2026-12", today: "2026-12-20", users: [{ email: "p@x.com", name: "ป", positions: ["production"] }], leadLogs: [], developers: dev, homeBuilders: dev,
+    cards: [{ card_id: "k", stage }], members: [{ card_id: "k", email: "p@x.com" }], history: [{ card_id: "k", to_stage: stage, at: at("2026-12-01") }] }).actuals["p@x.com"]["production.data_mgmt"];
+  assert.equal(run("CONTENT PLANS"), null); // ค้าง 19 วันก็ไม่นับ
+  assert.equal(run("REVIEW"), 0);
 });
 console.log("perf-admin: ผ่านทั้งหมด");
