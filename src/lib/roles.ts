@@ -61,7 +61,6 @@ export const NAV: NavItem[] = [
   { href: "/work/leads", label: "Leads", roles: SALES, group: "ฝ่ายขาย", icon: "users", system: "work" },
   { href: "/work/seller-leads", label: "คนต้องการขาย", roles: SALES, group: "ฝ่ายขาย", icon: "board", system: "work" },
   { href: "/work/buyer-leads", label: "คนต้องการซื้อ", roles: SALES, group: "ฝ่ายขาย", icon: "board", system: "work" },
-  { href: "/follow-up", label: "งานต้องตาม", roles: ALL, icon: "board", system: "shared" }, // Admin office (2/12/2026) — คนที่ไม่มีตำแหน่ง Admin office เปิดแล้วเห็นข้อความแจ้ง
   { href: "/lead-report", label: "รายงาน Lead", roles: ALL, group: "รายงาน", icon: "report", system: "shared", hideIn: ["account", "production"] }, // ไม่แสดงในระบบบัญชี / Production (5/11/2026)
   { href: "/work/developers", label: "Developer", roles: SALES, group: "Project", icon: "building", system: "work" },
   { href: "/work/sale-developer", label: "Sale developer", roles: SALES, group: "Project", icon: "board", system: "work" },
@@ -83,6 +82,7 @@ export const NAV: NavItem[] = [
     { href: "/settings/import-guide", label: "คู่มือนำเข้าข้อมูล", roles: ALL, icon: "book", system: "dashboard" },
     { href: "/settings/metrics", label: "คำอธิบายตัวเลข", roles: MKT, icon: "info", system: "shared" },
     { href: "/settings/production-notes", label: "Production note", roles: ALL, icon: "book", system: "shared" }, // ทุกคนดู · Admin+ แก้ · รหัสผ่านต้องใส่รหัสเปิดดู (24/11/2026)
+    { href: "/follow-up", label: "งานต้องตาม", roles: ALL, icon: "board", system: "shared" }, // Admin office (2/12/2026) — คนที่ไม่มีตำแหน่ง Admin office เปิดแล้วเห็นข้อความแจ้ง · ย้ายเข้ากลุ่มตั้งค่า 2/12/2026
     { href: "/staff-performance", label: "ประสิทธิภาพรายคน", roles: ALL, icon: "target", system: "shared" }, // ผลงานเทียบเป้ารายเดือน (5/11/2026) — Admin เห็นทุกคน / AE, Production เห็นของตัวเอง · ย้ายเข้ากลุ่มตั้งค่า 2/12/2026
     { href: "/settings/performance", label: "ตั้งเป้าประสิทธิภาพรายคน", roles: SUPER, icon: "target", system: "shared" }, // ตำแหน่ง / เป้ารายคน / วันหยุด (5/11/2026)
   ] },

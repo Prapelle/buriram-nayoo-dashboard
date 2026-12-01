@@ -176,9 +176,9 @@ assert.equal(csvSafe(5), 5); ok("ข้อความที่ขึ้นต�
 {
   const { navFor } = await import("../src/lib/roles");
   const kids = (r: "super_admin" | "admin" | "marketing" | "ae" | "observer") => navFor(r).find((n) => n.label === "ตั้งค่า");
-  assert.deepEqual(kids("super_admin")!.children!.map((c) => c.href), ["/settings", "/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/staff-performance", "/settings/performance"]); assert.equal(kids("super_admin")!.href, "/settings");
-  assert.deepEqual(kids("admin")!.children!.map((c) => c.href), ["/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/staff-performance"]);
-  for (const r of ["marketing", "ae", "observer"] as const) assert.deepEqual(kids(r)!.children!.map((c) => c.href), ["/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/staff-performance"], r);
+  assert.deepEqual(kids("super_admin")!.children!.map((c) => c.href), ["/settings", "/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/follow-up", "/staff-performance", "/settings/performance"]); assert.equal(kids("super_admin")!.href, "/settings");
+  assert.deepEqual(kids("admin")!.children!.map((c) => c.href), ["/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/follow-up", "/staff-performance"]);
+  for (const r of ["marketing", "ae", "observer"] as const) assert.deepEqual(kids(r)!.children!.map((c) => c.href), ["/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/follow-up", "/staff-performance"], r);
   ok("เมนู ตั้งค่า: Super Admin เห็นทั้งหมด · Role อื่นเห็น เป้าหมาย / คู่มือนำเข้า / คำอธิบายตัวเลข (ไม่เห็น ตั้งค่าระบบ / ตั้งเป้ารายคน)");
 }
 console.log(`\nผ่านทั้งหมด ${pass} รายการ`);
