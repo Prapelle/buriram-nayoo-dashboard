@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Note } from "@/components/Note";
 import { fetchDashboardData } from "@/lib/dashboard-data";
 import { channelLabel } from "@/lib/dashboard";
-import { leadsInRange, loanRejectReasons, lostReasons, LOST_REASONS, sideRows, staffPerformance, staffRow, type Side } from "@/lib/lead-insights";
+import { conditionBreakdown, leadsInRange, loanRejectReasons, lostReasons, LOST_REASONS, sideRows, staffPerformance, staffRow, type Side } from "@/lib/lead-insights";
 
 // รายงาน Lead (30/10/2026 · แยก 2 แท็บ 31/10/2026): คนต้องการซื้อ / คนต้องการขาย — ผลงานรายพนักงาน + เหตุผลที่ไม่สำเร็จ — ตัวเลขรวมเท่านั้น (ไม่มีชื่อ/เบอร์ลูกค้า) ทุก Role เปิดได้
 export const dynamic = "force-dynamic";
@@ -29,6 +29,7 @@ export default async function LeadReportPage({ searchParams }: { searchParams: P
   const lost = lostReasons(rows);
   const reasons = LOST_REASONS.map((x) => x.key as string).filter((k) => lost.byReason.some((b) => b.reason === k));
   const loan = side === "buyer" ? loanRejectReasons(rows) : [];
+  const cond = side === "buyer" ? conditionBreakdown(rows, side) : [];
   const inp = "h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm";
   const th = "px-2 py-1.5 text-right font-medium";
   const buyer = side === "buyer";
@@ -82,6 +83,21 @@ export default async function LeadReportPage({ searchParams }: { searchParams: P
           ? <>Qualified = Call Status รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน · Walk in = เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน · %Conversion = ซื้อสำเร็จ ÷ Lead ที่รับ × 100 · — = ยังไม่มี (หารด้วย 0 ไม่ได้)</>
           : <>Qualified ของคนต้องการขาย = สถานะ เซ็นสัญญา / สัญญาเปิด / ขายแล้ว · %Conversion = ขายแล้ว ÷ Lead ที่รับ × 100 · — = ยังไม่มี (หารด้วย 0 ไม่ได้)</>}</Note>
       </article>
+
+      {buyer && rows.length > 0 && (
+        <article className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+          <h2 className="font-semibold">แยกตาม สนใจทรัพย์ — มือ 1 / มือ 2</h2>
+          <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
+            <thead><tr className="border-b text-xs text-slate-500"><th className="px-2 py-1.5 text-left font-medium">สนใจทรัพย์</th><th className={th}>Lead ที่รับ</th><th className={th}>% ของทั้งหมด</th><th className={th}>{qLabel}</th><th className={th}>% Qualified</th><th className={th}>Walk in</th><th className={th}>{wonLabel}</th><th className={th}>%Conversion</th></tr></thead>
+            <tbody>{cond.map((s) => (
+              <tr key={s.staff} className="border-b border-slate-100 tabular-nums">
+                <td className="px-2 py-1.5">{s.staff}</td><td className="px-2 text-right">{n(s.leads)}</td><td className="px-2 text-right">{n(total.leads ? Math.round((s.leads / total.leads) * 1000) / 10 : null, "%")}</td>
+                <td className="px-2 text-right">{n(s.qualified)}</td><td className="px-2 text-right">{n(s.qualifiedPct, "%")}</td><td className="px-2 text-right">{n(s.walkIn)}</td><td className="px-2 text-right">{n(s.won)}</td><td className="px-2 text-right">{n(s.conversionPct, "%")}</td>
+              </tr>))}</tbody>
+          </table></div>
+          <Note className="" href="/settings/metrics/lead-report">จากช่อง สนใจทรัพย์ ในฟอร์ม Lead (คนต้องการซื้อ / เช่า / สร้าง) · ไม่ระบุ = Lead ที่ยังไม่ได้เลือก · นิยาม Qualified / Walk in เหมือนตารางด้านบน</Note>
+        </article>
+      )}
 
       <article className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
         <h2 className="font-semibold">เหตุผลที่ไม่สำเร็จ <span className="font-normal text-slate-500">— {lost.lost.toLocaleString("en-US")} จาก {lost.total.toLocaleString("en-US")} Lead{lost.total ? ` (${Math.round((lost.lost / lost.total) * 1000) / 10}%)` : ""}</span></h2>

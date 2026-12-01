@@ -1,7 +1,7 @@
 "use client";
 import { lineHref, telHref } from "@/lib/contact-links";
 import { propSideSell, type LeadProperty } from "@/lib/lead-properties";
-import { areaLabel, leadStatusOf, statusFieldOf, type Lead } from "@/lib/leads";
+import { areaLabel, conditionLabel, conditionText, leadStatusOf, statusFieldOf, type Lead } from "@/lib/leads";
 import { thDate } from "@/lib/thdate";
 
 const dmy = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? thDate(iso) : "");
@@ -16,7 +16,7 @@ export function LeadDetails({ lead: v, properties = [] }: { lead: Lead; properti
           ["วันที่รับ Lead", dmy(v.received_at)], ["ช่องทาง", v.source_channel], ["ชื่อลูกค้า", v.customer_name],
           ["เบอร์โทร", v.phone ? <a href={telHref(v.phone)} className="text-sky-700 underline">{v.phone}</a> : ""],
           ["Line", v.line_id ? <a href={lineHref(v.line_id)} target="_blank" rel="noreferrer" className="text-sky-700 underline">{v.line_id}</a> : ""],
-          ["ความต้องการ", v.need], [statusLabel(v.need), leadStatusOf(v)], ["ประเภททรัพย์", v.property_type], ["สภาพทรัพย์", v.property_condition],
+          ["ความต้องการ", v.need], [statusLabel(v.need), leadStatusOf(v)], ["ประเภททรัพย์", v.property_type], [conditionLabel(v.need), conditionText(v.property_condition, v.need)],
           ["ช่วงราคา", v.price_range], ["Call Status", v.call_status], ["Staff", v.staff], ["พื้นที่", areaLabel(v.area)],
           ["ความสนใจ", v.interest], ["Campaign", v.campaign_name],
           ["ติดต่อล่าสุด", dmy(v.last_contacted_at)], ["ติดตามครั้งถัดไป", dmy(v.next_follow_up_at)], ["ขั้น Pipeline (คำนวณ)", v.status], ["สร้างโดย", `${v.created_by} · ${dmy(v.created_at)}`], ["แก้ไขล่าสุด", `${v.updated_by} · ${dmy(v.updated_at)}`],

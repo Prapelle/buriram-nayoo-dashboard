@@ -19,6 +19,7 @@ export function areaLabel(v: unknown): string {
 export const AREA_SUGGEST = ["บุรีรัมย์", "สุรินทร์", "หลายจังหวัด"];
 import { CALL_DEFAULT, isContactedCall, normCall, QUALIFIED_CALL, NEEDS, BUY_NEEDS, SELL_NEEDS, BUY_STATUS, SELL_STATUS, CALL_STATUS, PROPERTY_TYPES, CONDITIONS, PRICE_RANGES } from "./lead-options";
 export { NEEDS, BUY_NEEDS, SELL_NEEDS, BUY_STATUS, SELL_STATUS, CALL_STATUS, PROPERTY_TYPES, CONDITIONS, PRICE_RANGES };
+export { conditionLabel, conditionOptions, conditionText } from "./lead-options";
 
 /** ช่องสถานะที่ใช้กับ Need นั้น */
 export const statusFieldOf = (need: string): "buy_status" | "sell_status" | "" => (BUY_NEEDS.includes(need) ? "buy_status" : SELL_NEEDS.includes(need) ? "sell_status" : "");

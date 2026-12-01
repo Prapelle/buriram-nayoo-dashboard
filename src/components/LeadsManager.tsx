@@ -15,7 +15,7 @@ import { LeadDetails } from "@/components/LeadDetails";
 import { useLeadImport } from "@/components/LeadImport";
 import { nayooUrlError, propDefault, propSideSell, propStatusesFor, type LeadProperty } from "@/lib/lead-properties";
 import {
-  areaLabel, BUY_STATUS, CALL_STATUS, CONDITIONS, EDITABLE, NEEDS, PRICE_RANGES, PROPERTY_TYPES, SELL_NEEDS, SELL_STATUS,
+  areaLabel, BUY_STATUS, CALL_STATUS, conditionLabel, conditionOptions, EDITABLE, NEEDS, PRICE_RANGES, PROPERTY_TYPES, SELL_NEEDS, SELL_STATUS,
   filterLeads, leadStatusOf, statusFieldOf, statusOptionsOf, todayBkk, type DupMatch, type Lead,
 } from "@/lib/leads";
 
@@ -244,7 +244,7 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
                 {select("need", "ความต้องการ", pair(NEEDS), { required: true, onChange: changeNeed })}
                 {select("property_type", "ประเภททรัพย์", pair(PROPERTY_TYPES))}
                 {select("price_range", "ช่วงราคา", pair(PRICE_RANGES))}
-                {(isSell || !need || form.property_condition) && select("property_condition", "สภาพทรัพย์", pair(CONDITIONS))}
+                {select("property_condition", conditionLabel(need), conditionOptions(need))}
                 {(isBuy || !need || form.interest) && field("interest", "ความสนใจ", { placeholder: "เช่น ทาวน์โฮมใกล้โรงเรียน" })}
                 {field("area", "พื้นที่ (กรอกเองหรือเลือกจากรายการ)", { list: "area-list" })}
                 <datalist id="area-list">{data.areas.map((o) => <option key={o} value={o} />)}</datalist>

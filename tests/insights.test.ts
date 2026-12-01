@@ -1,7 +1,8 @@
 // 30/10/2026 — ติดตามลูกค้า · ผลงานรายพนักงาน · เหตุผลที่ไม่สำเร็จ · Checklist ข้อมูลประจำเดือน · เป้าหมายรายเดือน
 // รัน: npx tsx tests/insights.test.ts (ไม่ต้องใช้ไฟล์จริง)
 import assert from "node:assert/strict";
-import { followUps, isClosedLead, leadsInRange, loanRejectReasons, lostReasons, staffPerformance, staffRow } from "../src/lib/lead-insights";
+import { conditionBreakdown, followUps, isClosedLead, leadsInRange, loanRejectReasons, lostReasons, staffPerformance, staffRow } from "../src/lib/lead-insights";
+import { conditionLabel, conditionText } from "../src/lib/lead-options";
 import { buildChecklist, monthWindow } from "../src/lib/data-checklist";
 import { progressMonth, targetProgress } from "../src/lib/target-progress";
 import { TargetError, validateTarget } from "../src/lib/targets";
@@ -99,5 +100,14 @@ const p = targetProgress(td, "2026-10", TODAY, "admin")!;
 assert.equal(p.spend, 30000); assert.equal(p.spendPct, 50); assert.equal(p.leads, 2); assert.equal(p.leadPct, 20); assert.equal(p.current, true); assert.equal(p.elapsedPct, Math.round((30 / 31) * 1000) / 10);
 assert.equal(targetProgress(td, "2026-09", TODAY, "admin"), null); assert.equal(targetProgress(td, "2026-08", TODAY, "admin"), null);
 ok("ต.ค. 69: ค่าโฆษณา 30,000 / งบ 60,000 = 50% · Lead 2 / 10 = 20% · ผ่านไป 96.8% ของเดือน · เดือนที่ไม่ได้ตั้งเป้า = ไม่แสดง · ตัวกรองเดือนเต็มพอดีใช้เดือนนั้น");
+
+{ // สนใจทรัพย์ มือ 1 / มือ 2 (2/12/2026)
+  const L = (property_condition: string, call_status: string) => ({ need: "ซื้อ", property_condition, call_status });
+  const b = conditionBreakdown([L("มือ 1", "เข้าชมแล้ว"), L("มือ 1", "รอติดต่อ"), L("มือ 2", "ซื้อสำเร็จ"), L("1 และ 2", "รอติดต่อ"), L("", "รอติดต่อ"), L("แปลก", "รอติดต่อ")], "buyer");
+  assert.deepEqual(b.map((x) => [x.staff, x.leads, x.qualified, x.won]), [["มือ 1", 2, 1, 0], ["มือ 2", 1, 1, 1], ["ทั้งสองแบบ", 1, 0, 0], ["ไม่ระบุ", 2, 0, 0]]);
+  assert.equal(conditionLabel("ซื้อ"), "สนใจทรัพย์"); assert.equal(conditionLabel("ขาย"), "สภาพทรัพย์");
+  assert.equal(conditionText("1 และ 2", "เช่า"), "ทั้งสองแบบ"); assert.equal(conditionText("1 และ 2", "ขาย"), "1 และ 2");
+  ok("รายงาน Lead แยก สนใจทรัพย์: มือ 1 / มือ 2 / ทั้งสองแบบ / ไม่ระบุ (ค่าแปลกนับเป็นไม่ระบุ) · ชื่อหัวข้อฝั่งซื้อ = สนใจทรัพย์ ฝั่งขาย = สภาพทรัพย์");
+}
 
 console.log(`\nผ่านทั้งหมด ${pass} รายการ`);

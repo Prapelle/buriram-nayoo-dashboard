@@ -37,5 +37,12 @@ export const isQualifiedLead = (r: LeadLike) => (isSellerLead(r) ? SELL_QUALIFIE
 export const isWalkIn = (r: LeadLike) => !isSellerLead(r) && isSiteVisitCall(r.call_status);
 export const PROPERTY_TYPES = ["บ้านเดี่ยว", "อาคารพาณิชย์", "ที่ดิน", "ทาวโฮม", "ทรัพย์ลงทุน", "คอนโด"];
 export const CONDITIONS = ["มือ 1", "มือ 2", "1 และ 2"];
+/**
+ * ช่อง property_condition (2/12/2026): คนต้องการขาย = "สภาพทรัพย์" · คนต้องการซื้อ / เช่า / สร้าง = "สนใจทรัพย์" (มือ 1 / มือ 2 / ทั้งสองแบบ)
+ * เก็บค่าเดียวกัน (1 และ 2 แสดงเป็น "ทั้งสองแบบ" ฝั่งซื้อ) — ข้อมูลเดิม / นำเข้า CSV ใช้ต่อได้
+ */
+export const conditionLabel = (need: string) => (need && !SELL_NEEDS.includes(need) ? "สนใจทรัพย์" : "สภาพทรัพย์");
+export const conditionText = (v: string, need: string) => (v === "1 และ 2" && need && !SELL_NEEDS.includes(need) ? "ทั้งสองแบบ" : v);
+export const conditionOptions = (need: string): [string, string][] => CONDITIONS.map((c) => [c, conditionText(c, need)]);
 export const PRICE_RANGES = ["ต่ำกว่าล้าน", "1–1.5 m", "1.5–2.5 m", "2.5–3.5 m", "3.5–5 m", "5 up"];
 

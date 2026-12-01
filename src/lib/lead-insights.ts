@@ -57,6 +57,12 @@ export function staffPerformance(rows: LeadRow[], side: Side): StaffRow[] {
   const out = [...m].map(([staff, list]) => staffRow(staff, list, side));
   return out.sort((a, b) => b.leads - a.leads || a.staff.localeCompare(b.staff));
 }
+/** รายงาน Lead ฝั่งผู้ซื้อ แยกตาม สนใจทรัพย์ (2/12/2026): มือ 1 / มือ 2 / ทั้งสองแบบ / ไม่ระบุ (แถวที่ไม่มี Lead ไม่แสดง) */
+export const CONDITION_GROUPS: [string, string][] = [["มือ 1", "มือ 1"], ["มือ 2", "มือ 2"], ["1 และ 2", "ทั้งสองแบบ"], ["", "ไม่ระบุ"]];
+export function conditionBreakdown(rows: LeadRow[], side: Side): StaffRow[] {
+  const known = new Set(CONDITION_GROUPS.map(([v]) => v).filter(Boolean));
+  return CONDITION_GROUPS.map(([v, label]) => staffRow(label, rows.filter((r) => (v ? r.property_condition === v : !known.has(String(r.property_condition ?? "")))), side)).filter((x) => x.leads);
+}
 export function staffRow(staff: string, list: LeadRow[], side: Side): StaffRow {
   const q = list.filter((r) => isQualifiedLead(r)).length;
   const won = list.filter((r) => (side === "seller" ? r.sell_status === SELL_SOLD : normCall(r.call_status) === "ซื้อสำเร็จ")).length;
