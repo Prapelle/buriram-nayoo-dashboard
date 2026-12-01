@@ -45,15 +45,19 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   let progress: Progress | null = null, lists: Checklist[] = [], fu: { overdue: number; today: number; stale: number } | null = null;
   const today = todayBkk();
   try {
-    const [data, salesDates] = await Promise.all([
+    const [data, salesDates, fbPostSpans] = await Promise.all([
       fetchDashboardData(role),
       // Checklist ของ Admin รวมยอดขาย FlowAccount (วันที่เอกสารเท่านั้น) · แท็บยังไม่มี = ข้าม
       !isMktViewer(role) ? readColumns("SALES_TRANSACTIONS", { only: ["invoice_date"] }).then((t) => t.rows.map((r) => String(r.invoice_date ?? "").slice(0, 10))).catch(() => undefined) : Promise.resolve(undefined),
+      // Checklist: ช่วงวันที่ของไฟล์ Facebook Page รายวันที่นำเข้าแล้ว (วันที่ยังไม่มีโพสต์ไม่ถือว่าขาด)
+      role !== "ae" ? readColumns("IMPORT_BATCHES", { only: ["report_type", "status", "report_start", "report_end"] })
+        .then((t) => t.rows.filter((r) => r.report_type === "fb_page" && r.status === "success" && r.report_start && r.report_end && r.report_start < r.report_end)
+          .map((r) => [String(r.report_start).slice(0, 10), String(r.report_end).slice(0, 10)] as [string, string])).catch(() => [] as [string, string][]) : Promise.resolve([] as [string, string][]),
     ]);
     progress = targetProgress(data, progressMonth(f.from, f.to, today), today, role);
     if (role !== "ae") {
       const prevMonth = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
-      lists = [buildChecklist(data, prevMonth, today, { salesDates }), buildChecklist(data, today.slice(0, 7), today, { salesDates })].filter((x): x is Checklist => !!x);
+      lists = [buildChecklist(data, prevMonth, today, { salesDates, fbPostSpans }), buildChecklist(data, today.slice(0, 7), today, { salesDates, fbPostSpans })].filter((x): x is Checklist => !!x);
     }
     if (!isMktViewer(role)) { const x = followUps(data.leads, today); fu = { overdue: x.overdue.length, today: x.today.length, stale: x.stale.length }; }
     ({ dash, prevRange, note: cmpNote } = computeDashboardCompared(data, f, role, mode));

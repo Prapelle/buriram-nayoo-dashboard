@@ -35,11 +35,16 @@ function ranged(rows: Row[], from: string, to: string): { status: CheckStatus; d
   return gaps.length ? { status: "บางส่วน", detail: `ขาด ${fmt(gaps)}` } : { status: "ครบ", detail: `ครอบคลุม ${dmyS(from)}–${dmyS(to)}` };
 }
 
-export function buildChecklist(d: DashData, month: string, today: string, opts: { salesDates?: string[] } = {}): Checklist | null {
+/**
+ * opts.fbPostSpans = ช่วงวันที่ของไฟล์ Facebook Page รายวันที่นำเข้าสำเร็จ (จาก IMPORT_BATCHES) — วันที่อยู่ในไฟล์แต่ยังไม่มีโพสต์
+ * ระบบไม่เก็บแถว (ยอดเป็น 0 ทั้งหมด) จึงนับว่า "มีข้อมูลแล้ว" ด้วย ไม่ขึ้นว่าขาด (1/12/2026)
+ */
+export function buildChecklist(d: DashData, month: string, today: string, opts: { salesDates?: string[]; fbPostSpans?: Span[] } = {}): Checklist | null {
   const w = monthWindow(month, today); if (!w) return null;
   const { from, to } = w;
   const G = "/settings/import-guide/";
   const fbDays = new Set(d.posts.filter((r) => scopeOf(r) === "daily").map(metricDateOf));
+  for (const [a, b] of opts.fbPostSpans ?? []) for (let x = a < from ? from : a; x <= b && x <= to; x = addDays(x, 1)) fbDays.add(x);
   const pg = (metric: string) => new Set((d.fbPage ?? []).filter((r) => r.metric === metric).map((r) => String(r.metric_date).slice(0, 10)));
   const web = d.web ?? [];
   const ga4 = web.filter((r) => ["ga4_snapshot", "ga4", "manual"].includes(r.source) && r.granularity === "period");

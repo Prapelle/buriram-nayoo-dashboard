@@ -19,6 +19,7 @@ echo "== content-archive (คลังงาน Content)"; npx tsx tests/content
 echo "== d1-cache (ความเร็ว D1)"; npx tsx tests/d1-cache.test.mts
 echo "== callstatus-kpi"; npx tsx tests/callstatus-kpi.test.ts
 echo "== gads-campaign-v2 (Google Ads Campaign report รูปแบบใหม่)"; npx tsx tests/gads-campaign-v2.test.ts
+echo "== fb-coverage (วันที่ยังไม่มีโพสต์ไม่ขึ้นว่าขาด)"; npx tsx tests/fb-coverage.test.ts
 echo "== insights";    npx tsx tests/insights.test.ts
 echo "== developers";  npx tsx tests/developers.test.ts
 echo "== thdate";      npx tsx tests/thdate.test.ts

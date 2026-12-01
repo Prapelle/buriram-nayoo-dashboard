@@ -176,6 +176,8 @@ export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Exi
   const planned: Planned[] = [];
   const recs: { n: number; rec: Rec; baseKey: string }[] = [];
   let prePublishZero = 0;
+  /** วันที่ของแถวที่ข้าม (ก่อนวันเผยแพร่ ไม่มีสถิติ) — ไฟล์ยังครอบคลุมวันนั้น ใช้คิดช่วงวันที่ของไฟล์ (1/12/2026) */
+  const skippedDays: string[] = [];
   let summaryRows = 0;
   const blankIdx = (spec.summaryRowWhenBlank ?? []).map((k) => { const fl = spec.fields.find((x) => x.key === k); return fl ? colOf(idx, fl) : undefined; }).filter((i): i is number => i !== undefined);
   const totalPrefix = spec.summaryRowPrefix?.toLowerCase();
@@ -211,7 +213,7 @@ export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Exi
     // Facebook ใส่แถวของทุกวันในช่วงที่ส่งออก แม้วันก่อนโพสต์ถูกเผยแพร่: ข้ามเฉพาะแถวที่ "ก่อนวันเผยแพร่ และไม่มีสถิติเลย" (มีค่าใดค่าหนึ่งจะเก็บไว้)
     if (spec.metricDate && rec.metric_scope === "daily" && String(rec.metric_date) < String(rec.publish_time).slice(0, 10)
       && FB_METRIC_COLS.every((c) => rec[c] === undefined || rec[c] === "" || rec[c] === 0)) {
-      planned.push({ n: r.n, status: "skip" }); prePublishZero++;
+      planned.push({ n: r.n, status: "skip" }); prePublishZero++; skippedDays.push(String(rec.metric_date));
       continue;
     }
 
@@ -265,6 +267,9 @@ export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Exi
   planned.sort((x, y) => x.n - y.n);
 
   const mdates = spec.metricDate ? recs.map((x) => String(x.rec.metric_date ?? "")).filter(Boolean).sort() : [];
+  // ช่วงวันที่ของไฟล์รายวัน = ทุกวันที่อยู่ในไฟล์ รวมวันที่ข้ามเพราะยังไม่มีโพสต์ (ไม่งั้น "ขาด 1 พ.ย." ทั้งที่วันนั้นไม่มีโพสต์)
+  const dailyDates = spec.metricDate ? [...recs.filter((x) => x.rec.metric_scope === "daily").map((x) => String(x.rec.metric_date ?? "")), ...skippedDays].filter(Boolean).sort() : [];
+  const pdates = dailyDates.length ? dailyDates : mdates;
   let info: Plan["info"];
   if (spec.metricDate) {
     const ok = recs.map((x) => x.rec);
@@ -281,7 +286,7 @@ export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Exi
   const ends = [...recs.map((x) => String(x.rec.report_end ?? "")).filter(Boolean), ...days].sort();
   return {
     planned, counts, errors, warnings,
-    period: { start: starts[0] ?? mdates[0] ?? ctx.reportStart ?? "", end: ends[ends.length - 1] ?? mdates[mdates.length - 1] ?? ctx.reportEnd ?? "" },
+    period: { start: starts[0] ?? pdates[0] ?? ctx.reportStart ?? "", end: ends[ends.length - 1] ?? pdates[pdates.length - 1] ?? ctx.reportEnd ?? "" },
     info,
   };
 }
