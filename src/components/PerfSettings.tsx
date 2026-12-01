@@ -112,7 +112,7 @@ export function PerfSettings() {
             <div className="mb-1 text-xs font-semibold text-slate-600">{p.label}</div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{metricsOf(p.key).map((m) => (
               <label key={m.key} className="text-sm" title={m.how}>
-                <span className="mb-0.5 block text-xs text-slate-600">{m.label} <span className="text-slate-400">({UNIT[m.unit]})</span></span>
+                <span className="mb-0.5 block text-xs text-slate-600">{m.label} <span className="text-slate-400">({UNIT[m.unit]}){m.weight ? ` · น้ำหนัก ${m.weight}` : ""}</span></span>
                 <input inputMode="decimal" aria-label={`เป้าตั้งต้น ${p.label}: ${m.label}`} value={defShown(m.key)} onChange={(e) => setDefDraft({ ...(defDraft ?? Object.fromEntries(Object.entries(data.defaults).map(([a, b]) => [a, String(b)]))), [m.key]: e.target.value })}
                   className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm tabular-nums" />
               </label>
@@ -138,7 +138,7 @@ export function PerfSettings() {
                   <div className="mb-1 text-xs font-semibold text-slate-600">{positionLabel(p)}</div>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{metricsOf(p).map((m) => (
                     <label key={m.key} className="text-sm" title={m.how}>
-                      <span className="mb-0.5 block text-xs text-slate-600">{m.label} <span className="text-slate-400">({UNIT[m.unit]})</span></span>
+                      <span className="mb-0.5 block text-xs text-slate-600">{m.label} <span className="text-slate-400">({UNIT[m.unit]}){m.weight ? ` · น้ำหนัก ${m.weight}` : ""}</span></span>
                       <input inputMode="decimal" aria-label={`${u.name}: ${m.label}`} value={draft[tkey(u.email, m.key)] ?? ""} onChange={(e) => setDraft({ ...draft, [tkey(u.email, m.key)]: e.target.value })}
                         placeholder={data.defaults[m.key] !== undefined ? `ตั้งต้น ${data.defaults[m.key]}` : ""} className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm tabular-nums" />
                       <span className="block text-[11px] leading-tight text-slate-400">{m.how}</span>

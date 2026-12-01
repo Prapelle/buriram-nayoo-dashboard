@@ -12,6 +12,7 @@ import {
 } from "./perf";
 import { validateWaitKinds, waitKindsOf, WAIT_KINDS_KEY } from "./content";
 import { buildReport, computeMonth, type DevData } from "./perf-calc";
+import { teamDataAvg } from "./perf-admin";
 import { listDevelopers } from "./developers-service";
 import { normRole } from "./roles";
 import { appendRows, atomicWrite, deleteWhere, readTabs, toRow, updateById } from "./sheets";
@@ -44,6 +45,7 @@ type Tab = { headers: string[]; rows: Record<string, string>[] };
 const norm = (e: unknown) => String(e ?? "").trim().toLowerCase();
 const isActive = (v: unknown) => String(v ?? "").toUpperCase() === "TRUE";
 const monthNowBkk = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 7);
+const prevMonth = (m: string) => { const d = new Date(m + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); };
 
 async function load(): Promise<Record<string, Tab>> {
   try {
@@ -185,9 +187,21 @@ export async function getPerfReport(monthRaw: string | undefined, viewer: { emai
   try { t = await readTabs(["LEAD_STATUS_LOG", "CONTENT_CARDS", "CONTENT_MEMBERS", "CONTENT_HISTORY", "CONTENT_WAITS", "PERF_HOLIDAYS"]); }
   catch { throw new PerfError(409, "ฐานข้อมูล D1 ยังไม่พร้อม — ตารางประวัติอยู่บน D1", "DB_NOT_READY"); }
   const opt = async (name: string): Promise<Row[]> => { try { return (await readTabs([name]))[name]?.rows ?? []; } catch { return []; } };
-  const [developers, homeBuilders, leads, followups, accDocs, accLines] = await Promise.all([devData("developer"), devData("home_builder"), opt("LEADS"), opt("FOLLOWUP_LOG"), opt("ACC_DOCS"), opt("ACC_LINES")]);
+  const [developers, homeBuilders, leads, followups, accDocs, accLines, accPayments, adminLogs] = await Promise.all([devData("developer"), devData("home_builder"), opt("LEADS"), opt("FOLLOWUP_LOG"), opt("ACC_DOCS"), opt("ACC_LINES"), opt("ACC_PAYMENTS"), opt("ADMIN_FOLLOW_LOG")]);
   const users = settings.users.map((u) => ({ email: u.email, name: u.name, positions: u.positions }));
-  const calc = computeMonth({ month: settings.month, users, leadLogs: t.LEAD_STATUS_LOG.rows, leads, followups, accDocs, accLines, developers, homeBuilders, cards: t.CONTENT_CARDS.rows, members: t.CONTENT_MEMBERS.rows, history: t.CONTENT_HISTORY.rows, waits: t.CONTENT_WAITS.rows, holidays: t.PERF_HOLIDAYS.rows.map((h) => h.holiday_date).filter(Boolean) });
+  const base = { users, leadLogs: t.LEAD_STATUS_LOG.rows, leads, followups, accDocs, accLines, accPayments, adminLogs, developers, homeBuilders, cards: t.CONTENT_CARDS.rows, members: t.CONTENT_MEMBERS.rows, history: t.CONTENT_HISTORY.rows, waits: t.CONTENT_WAITS.rows, holidays: t.PERF_HOLIDAYS.rows.map((h) => h.holiday_date).filter(Boolean) };
+  const calc = computeMonth({ month: settings.month, ...base });
+  // Admin office: บริหารข้อมูลของทีมดีขึ้นจากเดือนก่อน (คำนวณเดือนก่อนเพิ่มเฉพาะเมื่อมีคนตำแหน่งนี้)
+  const admins = users.filter((u) => u.positions.includes("admin_office")).map((u) => u.email);
+  let teamAvg: number | null = null, teamDetail: string | undefined;
+  if (admins.length) {
+    const pm = prevMonth(settings.month);
+    teamAvg = teamDataAvg(calc.actuals, users);
+    const prev = teamDataAvg(computeMonth({ month: pm, ...base }).actuals, users);
+    const diff = teamAvg !== null && prev !== null ? Math.round((teamAvg - prev) * 10) / 10 : null;
+    for (const e of admins) calc.actuals[e]["admin_office.team_improve"] = diff;
+    teamDetail = `ทีมเฉลี่ย ${teamAvg ?? "—"}% · เดือนก่อน ${prev ?? "—"}%`;
+  }
   const all = viewer.role === "super_admin" || viewer.role === "admin";
   const me = norm(viewer.email);
   // เป้าที่ใช้จริง: เป้ารายคนของเดือน (ถ้ามี) ทับ เป้าตั้งต้นต่อตำแหน่ง
@@ -196,6 +210,6 @@ export async function getPerfReport(monthRaw: string | undefined, viewer: { emai
   for (const u of users) for (const pos of u.positions) for (const m of METRICS.filter((x) => x.position === pos)) {
     const dv = settings.defaults[m.key]; if (dv !== undefined && !personal.has(`${norm(u.email)}|${m.key}`)) effective.push({ user_email: u.email, metric_key: m.key, value: dv });
   }
-  const people = buildReport(users, calc.actuals, effective).filter((p) => all || norm(p.email) === me);
+  const people = buildReport(users, calc.actuals, effective, { detail: calc.detail, teamAvg, teamDetail }).filter((p) => all || norm(p.email) === me);
   return { month: settings.month, canSeeAll: all, people, unmatched: all ? calc.unmatched : [], duplicateNames: all ? settings.duplicateNames : [] };
 }

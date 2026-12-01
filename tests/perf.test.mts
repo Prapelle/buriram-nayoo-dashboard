@@ -163,7 +163,7 @@ const rej = async (p: Promise<unknown>, code: string) => { try { await p; } catc
 const S = async (m = "2026-11") => PS.getPerfSettings(m);
 
 await t("getPerfSettings: ผู้ใช้ที่ใช้งานอยู่ + รายการตำแหน่ง/ตัวชี้วัด · เตือนชื่อที่แสดงซ้ำ", async () => {
-  const s = await S(); assert.ok(s.users.some((u) => u.email === "ae1@example.com")); assert.equal(s.positions.length, 5); assert.ok(s.metrics.length > 10);
+  const s = await S(); assert.ok(s.users.some((u) => u.email === "ae1@example.com")); assert.equal(s.positions.length, 6); // + Admin office (2/12/2026) assert.ok(s.metrics.length > 10);
   assert.deepEqual(s.duplicateNames, ["สมชาย"]);
 });
 await t("savePositions: ตำแหน่งแปลก → 422 · ผู้ใช้ไม่มี → 404 · บันทึกแล้วอ่านกลับได้ · บันทึกซ้ำ = แทนที่ (ไม่เพิ่มแถว)", async () => {

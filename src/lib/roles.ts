@@ -62,6 +62,7 @@ export const NAV: NavItem[] = [
   { href: "/work/seller-leads", label: "คนต้องการขาย", roles: SALES, group: "ฝ่ายขาย", icon: "board", system: "work" },
   { href: "/work/buyer-leads", label: "คนต้องการซื้อ", roles: SALES, group: "ฝ่ายขาย", icon: "board", system: "work" },
   { href: "/staff-performance", label: "ประสิทธิภาพรายคน", roles: ALL, icon: "target", system: "shared" }, // ผลงานเทียบเป้ารายเดือน (5/11/2026) — Admin เห็นทุกคน / AE, Production เห็นของตัวเอง
+  { href: "/follow-up", label: "งานต้องตาม", roles: ALL, icon: "board", system: "shared" }, // Admin office (2/12/2026) — คนที่ไม่มีตำแหน่ง Admin office เปิดแล้วเห็นข้อความแจ้ง
   { href: "/lead-report", label: "รายงาน Lead", roles: ALL, group: "รายงาน", icon: "report", system: "shared", hideIn: ["account", "production"] }, // ไม่แสดงในระบบบัญชี / Production (5/11/2026)
   { href: "/work/developers", label: "Developer", roles: SALES, group: "Project", icon: "building", system: "work" },
   { href: "/work/sale-developer", label: "Sale developer", roles: SALES, group: "Project", icon: "board", system: "work" },

@@ -44,6 +44,9 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/notifications/route.ts": { GET: VIEW, POST: VIEW }, // การแจ้งเตือน (20/11/2026): ทุก Role · เห็น/อ่านเฉพาะของตัวเอง
   "src/app/api/perf/report/route.ts": VIEW, // Admin เห็นทุกคน · Role อื่นเห็นของตัวเอง (กรองฝั่ง Server)
   "src/app/api/perf/settings/route.ts": ["super_admin"], // ประสิทธิภาพรายคน: ตำแหน่ง / เป้า / วันหยุด (5/11/2026)
+  // Admin office (2/12/2026): งานต้องตาม — ทุก Role เปิดได้ แต่ service ยอมเฉพาะ Admin / ตำแหน่ง Admin office · บันทึกงานจิปาถะ: ทุก Role ยกเว้น Observer บันทึก
+  "src/app/api/follow/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
+  "src/app/api/worklog/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
 };
 assert.deepEqual(routes.filter((r) => !(r in EXPECT)), [], "พบ API Route ใหม่ที่ยังไม่ได้กำหนดสิทธิ์ในเทสต์นี้ — ต้องตรวจสอบก่อน");
 for (const r of routes) {

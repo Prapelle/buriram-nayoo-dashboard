@@ -4,9 +4,10 @@ import { Notice, type Msg } from "@/components/Toast";
 import { DateInput } from "@/components/DateInput";
 import { useCallback, useEffect, useState } from "react";
 import { thMonth } from "@/lib/thdate";
+import { WorkLogList } from "@/components/WorkLog";
 
-type Line = { key: string; label: string; unit: "count" | "baht" | "percent"; how: string; actual: number | null; target: number | null; pct: number | null };
-type Person = { email: string; name: string; positions: { key: string; label: string; metrics: Line[] }[]; overall: number | null };
+type Line = { key: string; label: string; unit: "count" | "baht" | "percent"; how: string; actual: number | null; target: number | null; pct: number | null; weight?: number; detail?: string };
+type Person = { email: string; name: string; positions: { key: string; label: string; metrics: Line[]; score?: number | null }[]; overall: number | null };
 type Report = {
   month: string; canSeeAll: boolean; people: Person[]; duplicateNames: string[];
   unmatched: { name: string; reason: "no_user" | "ambiguous" | "no_member" | "no_holder" | "many_holders"; source: string; count: number }[];
@@ -69,13 +70,14 @@ export function PerfReport() {
             </div>
             {p.positions.map((pos) => (
               <div key={pos.key}>
-                {p.positions.length > 1 && <div className="mb-1 text-xs font-semibold text-slate-600">{pos.label}</div>}
+                {(p.positions.length > 1 || pos.metrics.some((m) => m.weight)) && <div className="mb-1 flex justify-between text-xs font-semibold text-slate-600"><span>{pos.label}</span>{pos.metrics.some((m) => m.weight) && <span className="tabular-nums">คะแนนถ่วงน้ำหนัก {pos.score == null ? "—" : `${pos.score}%`}</span>}</div>}
                 <div className="space-y-2.5">{pos.metrics.map((m) => (
                   <div key={m.key} title={m.how}>
                     <div className="mb-0.5 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                      <span>{m.label}</span>
-                      <span className="tabular-nums"><b>{num(m.actual, m.unit)}</b>{m.target !== null ? <> / {num(m.target, m.unit)} <span className="text-xs text-slate-500">({m.pct === null ? "—" : `${m.pct}%`})</span></> : <span className="text-xs text-slate-400"> · ยังไม่ตั้งเป้า</span>}</span>
+                      <span>{m.label}{m.weight ? <span className="ml-1 rounded bg-slate-100 px-1 text-[11px] text-slate-500">น้ำหนัก {m.weight}</span> : null}</span>
+                      <span className="tabular-nums"><b>{m.key.endsWith(".team_improve") && m.actual !== null && m.actual > 0 ? "+" : ""}{num(m.actual, m.unit)}</b>{m.target !== null ? <> / {m.key.endsWith(".report_overdue") ? `ไม่เกิน ${m.target}` : num(m.target, m.unit)} <span className="text-xs text-slate-500">(ได้ {m.pct === null ? "—" : `${m.pct}%`})</span></> : <span className="text-xs text-slate-400"> · ยังไม่ตั้งเป้า</span>}</span>
                     </div>
+                    {m.detail && <div className="-mt-0.5 mb-0.5 text-[11px] text-slate-500">{m.detail}</div>}
                     <Bar pct={m.pct} />
                   </div>
                 ))}</div>
@@ -84,6 +86,7 @@ export function PerfReport() {
           </section>
         ))}
       </>)}
+      <WorkLogList month={month} />
     </div>
   );
 }

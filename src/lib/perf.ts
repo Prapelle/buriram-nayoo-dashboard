@@ -20,6 +20,13 @@ export const PERF_POSITION_COLUMNS = ["user_email", "positions", "updated_by", "
 export const FOLLOWUP_COLUMNS = ["log_id", "kind", "item_id", "item_code", "staff", "due_day", "done_day", "done_by", "done_at"];
 /** วันหยุดบริษัท (ใช้นับวันทำการ: จันทร์–เสาร์ ตัดวันอาทิตย์ และวันในตารางนี้) */
 export const PERF_HOLIDAY_COLUMNS = ["holiday_date", "name", "created_by", "created_at"];
+/**
+ * ประวัติการตามงานของ Admin office (2/12/2026): หนึ่งแถว = กด "ทวงแล้ว" / "ตามลูกค้าแล้ว" / "ตามทีมแล้ว" หนึ่งครั้ง
+ * kind = dunning (ทวงชำระ) · customer (การ์ดรอลูกค้า) · team (งานของทีมที่เลยกำหนด) · ref = รหัสรายการ (ดู perf-admin.ts)
+ */
+export const ADMIN_FOLLOW_COLUMNS = ["log_id", "kind", "ref", "item_code", "title", "note", "done_by", "done_at", "done_day"];
+/** บันทึกงานจิปาถะ (2/12/2026) — ทุกตำแหน่งใช้ได้ · ไม่นำมาคิดคะแนน */
+export const WORK_LOG_COLUMNS = ["log_id", "user_email", "work_day", "category", "detail", "minutes", "created_at", "updated_at"];
 
 export const PERF_DEFS = [
   { name: "LEAD_STATUS_LOG", headers: LEAD_LOG_COLUMNS },
@@ -27,6 +34,8 @@ export const PERF_DEFS = [
   { name: "PERF_POSITIONS", headers: PERF_POSITION_COLUMNS },
   { name: "PERF_HOLIDAYS", headers: PERF_HOLIDAY_COLUMNS },
   { name: "FOLLOWUP_LOG", headers: FOLLOWUP_COLUMNS },
+  { name: "ADMIN_FOLLOW_LOG", headers: ADMIN_FOLLOW_COLUMNS },
+  { name: "WORK_LOG", headers: WORK_LOG_COLUMNS },
 ];
 export const PERF_TABS = PERF_DEFS.map((d) => d.name);
 
@@ -92,6 +101,7 @@ export const POSITIONS = [
   { key: "sale_developer", label: "Sale developer" },
   { key: "sale_home_builder", label: "Sale home builder" },
   { key: "production", label: "Production" },
+  { key: "admin_office", label: "Admin office" }, // 2/12/2026 — คนละเรื่องกับสิทธิ์ admin ของเว็บ
 ] as const;
 export type PositionKey = (typeof POSITIONS)[number]["key"];
 export const POSITION_KEYS: string[] = POSITIONS.map((p) => p.key);
@@ -125,8 +135,23 @@ export type MetricRule =
   | { kind: "content_done" }
   | { kind: "content_ontime" }
   | { kind: "report_sent" }
-  | { kind: "report_ontime" };
-export type Metric = { key: string; position: PositionKey; label: string; unit: MetricUnit; how: string; rule: MetricRule };
+  | { kind: "report_ontime" }
+  // Admin office (2/12/2026) — คิดทั้งออฟฟิศ: ทุกคนที่มีตำแหน่ง Admin office ได้ตัวเลขเดียวกัน
+  | { kind: "adm_receipt" }          // ยืนยันชำระ + ออกใบเสร็จ ภายใน 1 วันทำการหลังวันที่ลูกค้าโอน
+  | { kind: "adm_dunning" }          // ทวงถามภายใน 1 วันทำการหลังวันครบกำหนด
+  | { kind: "adm_report_ontime" }    // รายงานส่งลูกค้าทันเวลา (ทั้งออฟฟิศ)
+  | { kind: "adm_report_overdue" }   // รายงานค้างเกินกำหนด ณ สิ้นเดือน (ยิ่งน้อยยิ่งดี)
+  | { kind: "adm_customer_follow" }  // ตามลูกค้าเมื่อการ์ดรอลูกค้า ภายใน 3 วันทำการ
+  | { kind: "adm_team_follow" }      // ตามทีมเมื่องานเลยกำหนด ภายใน 1 วันทำการ
+  | { kind: "adm_team_improve" };    // คะแนนบริหารข้อมูลเฉลี่ยของทีมดีขึ้นจากเดือนก่อน
+/**
+ * weight = น้ำหนักในตำแหน่ง (ตำแหน่งที่มีน้ำหนัก คิดภาพรวมแบบถ่วงน้ำหนัก) · score = วิธีให้คะแนนพิเศษ
+ *   penalty: ยิ่งน้อยยิ่งดี — ไม่เกินเป้า = 100 · เกินเป้าหักฉบับละ PENALTY_PER_ITEM
+ *   improve: ดีขึ้นจากเดือนก่อน ÷ เป้า (จุด) · ทีมถึง TEAM_GOOD แล้ว = 100
+ */
+export type Metric = { key: string; position: PositionKey; label: string; unit: MetricUnit; how: string; rule: MetricRule; weight?: number; score?: "penalty" | "improve" };
+export const PENALTY_PER_ITEM = 25;
+export const TEAM_GOOD = 80;
 
 const devMetrics = (position: "sale_developer" | "sale_home_builder"): Metric[] => [
   { key: `${position}.calls`, position, label: "โทรหาลูกค้า", unit: "count", how: "จำนวนลูกค้าที่บันทึกการติดต่อแบบ โทร ในเดือนนั้น (นับ 1 ครั้งต่อลูกค้าต่อเดือน)", rule: { kind: "dev_contact", method: "โทร" } },
@@ -163,6 +188,14 @@ export const METRICS: Metric[] = [
   { key: "production.sales_ontime", position: "production", label: "ส่งงานขาย ทันเวลา (%)", unit: "percent", how: "การ์ดที่ติดแท็กงานขาย เสร็จและเผยแพร่ไม่เกินวันลง (วันลงเลื่อนตามวันที่รอลูกค้า) ÷ การ์ดงานขายที่เสร็จและมีวันลง", rule: { kind: "content_sales_ontime" } },
   { key: "production.reports", position: "production", label: "รายงานที่ส่งลูกค้า", unit: "count", how: "การ์ดงานขายที่ย้ายเป็น ส่งให้ลูกค้าแล้ว ในเดือนนี้ ผู้ร่วมงานทุกคนในการ์ดได้ครบ 1 งาน", rule: { kind: "report_sent" } },
   { key: "production.report_ontime", position: "production", label: "ส่งรายงานทันเวลา (%)", unit: "percent", how: "รายงานที่ส่งไม่เกินวันครบกำหนด ÷ รายงานที่ส่งทั้งหมดในเดือน (วันครบกำหนดเลื่อนตามวันทำการที่รอลูกค้า)", rule: { kind: "report_ontime" } },
+  // ── Admin office (2/12/2026) · น้ำหนักรวม 100: เอกสารบัญชี 50 · รายงานลูกค้า 30 · ติดตามงาน 20 ──
+  { key: "admin_office.receipt", position: "admin_office", weight: 30, label: "ยืนยันชำระ + ออกใบเสร็จทันเวลา (%)", unit: "percent", how: "การชำระที่กดยืนยัน (ระบบออกใบเสร็จให้) ภายใน 1 วันทำการหลังวันที่ลูกค้าโอน ÷ การชำระที่ยืนยันในเดือน", rule: { kind: "adm_receipt" } },
+  { key: "admin_office.dunning", position: "admin_office", weight: 20, label: "ทวงถามตามกำหนด (%)", unit: "percent", how: "เอกสารที่ครบกำหนดแล้วยังค้างชำระ ที่กด ทวงแล้ว (หน้า งานต้องตาม) หรือได้รับเงินภายใน 1 วันทำการหลังวันครบกำหนด ÷ เอกสารที่ครบกำหนดแล้วยังค้าง (นับในเดือนที่หมดเวลาทวง)", rule: { kind: "adm_dunning" } },
+  { key: "admin_office.report_ontime", position: "admin_office", weight: 20, label: "ส่งรายงานลูกค้าทันเวลา (%)", unit: "percent", how: "รายงานทั้งออฟฟิศที่ส่งไม่เกินวันครบกำหนด (เลื่อนตามวันทำการที่รอลูกค้า) ÷ รายงานที่ส่งในเดือน", rule: { kind: "adm_report_ontime" } },
+  { key: "admin_office.report_overdue", position: "admin_office", weight: 10, score: "penalty", label: "รายงานค้างเกินกำหนด ณ สิ้นเดือน (ฉบับ)", unit: "count", how: `รายงานที่เลยวันครบกำหนดแล้วยังไม่ส่ง ณ วันสุดท้ายของเดือน (เดือนปัจจุบัน = ณ วันนี้) · ไม่เกินเป้า = เต็ม · เกินเป้าหักฉบับละ ${PENALTY_PER_ITEM}%`, rule: { kind: "adm_report_overdue" } },
+  { key: "admin_office.customer_follow", position: "admin_office", weight: 5, label: "ตามลูกค้าเมื่อการ์ดรอลูกค้า (%)", unit: "percent", how: "ครั้งที่การ์ดเริ่มรอลูกค้า แล้วมีการกด ตามลูกค้าแล้ว หรือลูกค้าตอบภายใน 3 วันทำการ ÷ ครั้งที่เริ่มรอลูกค้า (นับในเดือนที่ครบ 3 วันทำการ)", rule: { kind: "adm_customer_follow" } },
+  { key: "admin_office.team_follow", position: "admin_office", weight: 10, label: "ตามทีมเมื่องานเลยกำหนด (%)", unit: "percent", how: "งานของทีมที่เลยกำหนด (Lead / Developer / Home Builder เลยวันติดต่อครั้งถัดไป · การ์ด Content ค้างขั้นเกิน 3 วันทำการ ไม่นับ IDEA / CONTENT PLANS) ที่กด ตามทีมแล้ว ภายใน 1 วันทำการ ÷ งานที่เลยกำหนด · เจ้าของงานเคลียร์เองภายในวันนั้น = ไม่นับ", rule: { kind: "adm_team_follow" } },
+  { key: "admin_office.team_improve", position: "admin_office", weight: 5, score: "improve", label: "บริหารข้อมูลของทีมดีขึ้น (จุด %)", unit: "percent", how: `คะแนนบริหารข้อมูลเฉลี่ยของทีม (AE / Sale / Production) เดือนนี้ − เดือนก่อน ÷ เป้า · ทีมเฉลี่ยถึง ${TEAM_GOOD}% แล้ว = เต็ม`, rule: { kind: "adm_team_improve" } },
 ];
 /**
  * เป้าตั้งต้นต่อตำแหน่ง (6/11/2026 ตามที่ผู้ใช้กำหนด) — Super Admin แก้ได้ที่ ตั้งค่า → ประสิทธิภาพรายคน
@@ -174,6 +207,8 @@ export const DEFAULT_TARGETS: Record<string, number> = {
   "ae_sell.intake": 15, "ae_sell.contract": 3, "ae_sell.open_contract": 12, "ae_sell.follow": 90, "ae_sell.data_mgmt": 80,
   "ae_buy.sold": 1, "ae_buy.commission": 60000, "ae_buy.visited": 15, "ae_buy.close_rate": 6.7, "ae_buy.follow": 90, "ae_buy.data_mgmt": 80,
   "production.done": 20, "production.ontime": 90, "production.data_mgmt": 80, "production.sales_ontime": 100,
+  "admin_office.receipt": 95, "admin_office.dunning": 90, "admin_office.report_ontime": 90, "admin_office.report_overdue": 0,
+  "admin_office.customer_follow": 80, "admin_office.team_follow": 90, "admin_office.team_improve": 10,
 };
 export const DEFAULT_TARGETS_KEY = "perf_default_targets";
 /** อ่านเป้าตั้งต้นที่ Super Admin แก้ (JSON ใน APP_CONFIG) ทับค่าในโค้ด · "" / null = ยกเลิกเป้าข้อนั้น */

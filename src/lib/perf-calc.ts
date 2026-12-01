@@ -9,7 +9,8 @@
 import { AUTO_STATUS, bkkDay, monthlyReport, type Dev, type DevProduct } from "./developers";
 import { isTrue, REPORT_STAGES } from "./content";
 import { addWorkdays, isWorkday, waitSummary, workdaysBetween, type WaitRow } from "./workdays";
-import { METRICS, metricsOf, positionLabel, type Metric } from "./perf";
+import { METRICS, metricsOf, PENALTY_PER_ITEM, positionLabel, TEAM_GOOD, type Metric } from "./perf";
+import { computeAdmin } from "./perf-admin";
 
 export type Row = Record<string, string>;
 export type CalcUser = { email: string; name: string; positions: string[] };
@@ -19,10 +20,11 @@ export type CalcInput = {
   cards: Row[]; members: Row[]; history: Row[];
   leads?: Row[]; followups?: Row[]; accDocs?: Row[]; accLines?: Row[]; // LEADS · FOLLOWUP_LOG · ACC_DOCS · ACC_LINES (6/11/2026)
   waits?: Row[]; holidays?: string[]; today?: string; // CONTENT_WAITS · วันหยุดบริษัท (YYYY-MM-DD) · วันนี้ (เวลาไทย) ใช้นับการรอที่ยังไม่จบ
+  accPayments?: Row[]; adminLogs?: Row[]; // ACC_PAYMENTS · ADMIN_FOLLOW_LOG (Admin office 2/12/2026)
 };
 /** ผลงานที่ระบบนับให้ใครไม่ได้ (ชื่อ Staff ไม่ตรงกับผู้ใช้ / ชื่อซ้ำหลายคน) — แสดงให้ Admin แก้ */
 export type Unmatched = { name: string; reason: "no_user" | "ambiguous" | "no_member" | "no_holder" | "many_holders"; source: string; count: number };
-export type CalcResult = { actuals: Record<string, Record<string, number | null>>; unmatched: Unmatched[] };
+export type CalcResult = { actuals: Record<string, Record<string, number | null>>; unmatched: Unmatched[]; detail?: Record<string, string> };
 
 const lc = (v: unknown) => String(v ?? "").trim().toLowerCase();
 const inMonth = (iso: unknown, month: string) => bkkDay(iso).slice(0, 7) === month;
@@ -237,27 +239,65 @@ export function computeMonth(inp: CalcInput): CalcResult {
     const r = m.rule; if (r.kind !== "lead_ratio") continue;
     for (const u of inp.users) { const n = actuals[u.email][r.num] ?? 0, d = actuals[u.email][r.den] ?? 0; actuals[u.email][m.key] = d ? Math.min(100, Math.round((n / d) * 1000) / 10) : null; }
   }
-  return { actuals, unmatched: [...unmatched.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "th")) };
+  // ── Admin office (2/12/2026): ตัวเลขทั้งออฟฟิศ ทุกคนที่มีตำแหน่งนี้ได้ชุดเดียวกัน ──
+  let detail: Record<string, string> | undefined;
+  const admins = holders("admin_office");
+  if (admins.length) {
+    const devs = [...inp.developers.devs, ...inp.homeBuilders.devs] as unknown as Row[];
+    const a = computeAdmin({ month, today, holidays: hol, docs: inp.accDocs ?? [], payments: inp.accPayments ?? [], cards: inp.cards, waits: inp.waits ?? [], history: inp.history, members: inp.members, leads: inp.leads ?? [], devs, followups: inp.followups ?? [], logs: inp.adminLogs ?? [] });
+    for (const e of admins) Object.assign(actuals[e], a.actuals);
+    detail = a.detail;
+  }
+  return { actuals, unmatched: [...unmatched.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "th")), detail };
 }
 
 // ── รวมเป็นรายงานรายคน: ทำได้ / เป้า / % ──
-export type MetricLine = { key: string; label: string; unit: Metric["unit"]; how: string; actual: number | null; target: number | null; pct: number | null };
-export type PersonReport = { email: string; name: string; positions: { key: string; label: string; metrics: MetricLine[] }[]; overall: number | null };
+export type MetricLine = { key: string; label: string; unit: Metric["unit"]; how: string; actual: number | null; target: number | null; pct: number | null; weight?: number; detail?: string };
+export type PersonReport = { email: string; name: string; positions: { key: string; label: string; metrics: MetricLine[]; score?: number | null }[]; overall: number | null };
 
 /** % ของเป้า = ทำได้ ÷ เป้า (ไม่มีเป้า/เป้า 0 = null) · ทำเกินเป้าแสดงเกิน 100 ได้ แต่ภาพรวมจำกัดตัวชี้วัดละไม่เกิน 100 */
 export const pctOf = (actual: number | null, target: number | null) => (target && target > 0 && actual !== null ? Math.round((actual / target) * 1000) / 10 : null);
 
-export function buildReport(users: CalcUser[], actuals: CalcResult["actuals"], targets: { user_email: string; metric_key: string; value: number }[]): PersonReport[] {
+/**
+ * คะแนนของตัวชี้วัด (2/12/2026): ปกติ = ทำได้ ÷ เป้า
+ * penalty (ยิ่งน้อยยิ่งดี): ไม่เกินเป้า = 100 · เกินเป้าหักฉบับละ PENALTY_PER_ITEM (เป้า 0 ใช้ได้)
+ * improve: ดีขึ้น (จุด) ÷ เป้า · ทีมเฉลี่ยถึง TEAM_GOOD แล้ว = 100 · ไม่มีข้อมูลเดือนก่อน = ไม่คิด
+ */
+export function scoreOf(m: Pick<Metric, "score">, actual: number | null, target: number | null, teamAvg?: number | null): number | null {
+  if (actual === null || target === null) return m.score === "improve" && teamAvg != null && teamAvg >= TEAM_GOOD && target !== null ? 100 : null;
+  if (m.score === "penalty") return actual <= target ? 100 : Math.max(0, 100 - PENALTY_PER_ITEM * (actual - target));
+  if (m.score === "improve") { if (teamAvg != null && teamAvg >= TEAM_GOOD) return 100; return target > 0 ? Math.max(0, Math.round((actual / target) * 1000) / 10) : null; }
+  return pctOf(actual, target);
+}
+const avg1 = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
+
+/**
+ * ภาพรวม: ตำแหน่งที่ไม่มีน้ำหนัก = ค่าเฉลี่ยของตัวชี้วัด (แบบเดิม) · ตำแหน่งที่มีน้ำหนัก (Admin office) = ถ่วงน้ำหนัก
+ * ข้อที่ไม่มีข้อมูล/ไม่ตั้งเป้า ไม่คิด และน้ำหนักกระจายให้ข้ออื่นตามสัดส่วน
+ * คนที่ไม่มีตำแหน่งที่มีน้ำหนักเลย คิดภาพรวมแบบเดิมทุกประการ · มี = เฉลี่ยคะแนนของแต่ละตำแหน่ง
+ */
+export function buildReport(users: CalcUser[], actuals: CalcResult["actuals"], targets: { user_email: string; metric_key: string; value: number }[], opts: { detail?: Record<string, string>; teamAvg?: number | null; teamDetail?: string } = {}): PersonReport[] {
   const tg = new Map(targets.map((t) => [`${lc(t.user_email)}|${t.metric_key}`, t.value]));
   return users.filter((u) => u.positions.length).map((u) => {
-    const positions = u.positions.map((p) => ({
-      key: p, label: positionLabel(p),
-      metrics: metricsOf(p).map((m): MetricLine => {
+    const positions = u.positions.map((p) => {
+      const metrics = metricsOf(p).map((m): MetricLine => {
         const actual = actuals[u.email]?.[m.key] ?? null, target = tg.get(`${lc(u.email)}|${m.key}`) ?? null;
-        return { key: m.key, label: m.label, unit: m.unit, how: m.how, actual, target, pct: pctOf(actual, target) };
-      }),
-    }));
-    const scored = positions.flatMap((p) => p.metrics).filter((m) => m.pct !== null).map((m) => Math.min(100, m.pct as number));
-    return { email: u.email, name: u.name, positions, overall: scored.length ? Math.round((scored.reduce((a, b) => a + b, 0) / scored.length) * 10) / 10 : null };
+        const detail = m.score === "improve" ? opts.teamDetail : opts.detail?.[m.key];
+        return { key: m.key, label: m.label, unit: m.unit, how: m.how, actual, target, pct: scoreOf(m, actual, target, opts.teamAvg), ...(m.weight ? { weight: m.weight } : {}), ...(detail ? { detail } : {}) };
+      });
+      const weighted = metrics.some((x) => x.weight);
+      let score: number | null;
+      if (weighted) {
+        const w = metrics.filter((x) => x.pct !== null && x.weight);
+        const sw = w.reduce((a, x) => a + (x.weight ?? 0), 0);
+        score = sw ? Math.round((w.reduce((a, x) => a + (x.weight ?? 0) * Math.min(100, x.pct as number), 0) / sw) * 10) / 10 : null;
+      } else score = avg1(metrics.filter((x) => x.pct !== null).map((x) => Math.min(100, x.pct as number)));
+      return { key: p, label: positionLabel(p), metrics, score, weighted };
+    });
+    const overall = positions.some((p) => p.weighted)
+      ? avg1(positions.map((p) => p.score).filter((x): x is number => x !== null))
+      : avg1(positions.flatMap((p) => p.metrics).filter((m) => m.pct !== null).map((m) => Math.min(100, m.pct as number)));
+    return { email: u.email, name: u.name, positions: positions.map(({ weighted: _w, ...p }) => p), overall };
   });
 }
+
