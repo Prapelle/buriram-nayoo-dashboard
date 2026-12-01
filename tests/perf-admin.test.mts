@@ -54,7 +54,7 @@ await t("C1 ตามลูกค้า: ภายใน 3 วันทำกา
     { wait_id: "w4", card_id: "c", started_at: at("2026-12-18"), ended_at: "" },                // ยังไม่ครบ 3 วันทำการ
   ];
   const r = A.computeAdmin({ ...base, waits, logs: [log("customer", "w2", "2026-12-03")] });
-  assert.equal(r.detail["admin_office.customer_follow"], "2/3 ครั้ง");
+  assert.equal(r.detail["admin_office.customer_follow"], "2/3 การรอลูกค้า");
 });
 
 await t("C2 ตามทีม: Lead เลยกำหนด / เจ้าของเคลียร์เองทัน = ไม่นับ / การ์ดค้างขั้น (ไม่นับ CONTENT PLANS)", () => {

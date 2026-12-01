@@ -184,7 +184,7 @@ export function computeAdmin(inp: AdminInput): AdminResult {
     if (!judge(deadline, ok)) continue;
     cd++; if (ok) cn++;
   }
-  set("admin_office.customer_follow", cn, cd, "ครั้ง");
+  set("admin_office.customer_follow", cn, cd, "การรอลูกค้า");
 
   // C2 ตามทีม: งานที่เลยกำหนด → ภายใน 1 วันทำการต้องกด ตามทีมแล้ว · เจ้าของงานเคลียร์เองภายในเวลานั้น = ไม่นับ
   const team = logIndex(inp.logs, "team").first;
