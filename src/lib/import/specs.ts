@@ -1,6 +1,6 @@
 import type { Kind } from "./normalize";
 
-export type Field = { src: string; key: string; kind: Kind; required?: boolean };
+export type Field = { src: string; key: string; kind: Kind; required?: boolean; /** ชื่อคอลัมน์อื่นที่ใช้แทนกันได้ (รายงานรุ่นใหม่ตั้งชื่อต่างกัน) */ alt?: string[] };
 export type Rec = Record<string, string | number>;
 
 export type Spec = {
@@ -10,6 +10,8 @@ export type Spec = {
   tab: string;
   /** header ที่ต้องมีครบ (ไม่สนตัวพิมพ์) ใช้ตรวจประเภทไฟล์ ตัวที่ signature ยาวกว่าชนะ */
   signature: string[];
+  /** signature ทางเลือก (รายงานรูปแบบอื่นของไฟล์ประเภทเดียวกัน) — ตรงชุดใดชุดหนึ่งก็นับว่าเป็นไฟล์ประเภทนี้ */
+  altSignatures?: string[][];
   fields: Field[];
   /** ช่วงวันที่: file = อ่านจากคอลัมน์ในไฟล์, user = ผู้ใช้ยืนยัน (เดาจากชื่อไฟล์), snapshot = ข้อมูลสะสม ใช้วันที่นำเข้า */
   period: "file" | "user" | "snapshot";
@@ -22,6 +24,8 @@ export type Spec = {
   maxLen?: Record<string, number>;
   /** แถวที่ช่องเหล่านี้ว่างทั้งหมด = แถวสรุปยอดรวมของรายงาน → ข้าม */
   summaryRowWhenBlank?: string[];
+  /** แถวที่ช่องแรกขึ้นต้นด้วยข้อความนี้ = แถวสรุปยอดรวม (เช่น Google Ads "Total: Campaigns") → ข้าม */
+  summaryRowPrefix?: string;
   /** ซ้ำกันในไฟล์ได้ (ใช้ลำดับที่ปรากฏแยกแยะ) แทนการตีเป็นข้อผิดพลาด */
   ambiguousDuplicates?: boolean;
   /** ใช้ map Area จาก AREA_MAPPINGS */
@@ -38,7 +42,7 @@ export type Spec = {
   previewKeys: string[];
 };
 
-const f = (src: string, key: string, kind: Kind, required = false): Field => ({ src, key, kind, required });
+const f = (src: string, key: string, kind: Kind, required = false, alt?: string[]): Field => (alt ? { src, key, kind, required, alt } : { src, key, kind, required });
 
 import { hour24 } from "./normalize";
 const withHour = (r: Rec) => { r.hour_24 = hour24(String(r.start_hour ?? "")); };
@@ -96,11 +100,14 @@ export const SPECS: Spec[] = [
   {
     id: "gads_campaigns", source: "google_ads", label: "Google Ads — Campaign Report (ยอดใช้จ่ายหลัก)", tab: "GOOGLE_ADS_CAMPAIGNS",
     signature: ["campaign name", "campaign group name", "campaign status", "cost", "clicks", "ctr"],
+    // รูปแบบใหม่ของ Google Ads (หน้า Campaigns → Download, 1/12/2026): ชื่อแคมเปญอยู่ในคอลัมน์ "Campaign" ไม่มี Campaign Group Name และมีแถว "Total: …" ท้ายไฟล์
+    altSignatures: [["campaign", "campaign status", "cost", "clicks", "ctr"]],
+    summaryRowPrefix: "total:",
     period: "user", keyFields: ["campaign_name", "campaign_group_name"],
     areaMap: { platform: "google_ads", key: "campaign_name" },
     previewKeys: ["campaign_name", "campaign_status", "cost_thb", "clicks", "ctr_pct"],
     fields: [
-      f("Campaign Name", "campaign_name", "text", true), f("Campaign Group Name", "campaign_group_name", "text"),
+      f("Campaign Name", "campaign_name", "text", true, ["Campaign"]), f("Campaign Group Name", "campaign_group_name", "text"),
       f("Campaign Status", "campaign_status", "text"), f("Cost", "cost_thb", "money"), f("Clicks", "clicks", "int"), f("CTR", "ctr_pct", "pct"),
     ],
   },

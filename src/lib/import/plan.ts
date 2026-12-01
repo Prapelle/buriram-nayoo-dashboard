@@ -1,6 +1,6 @@
 import { CsvError, parseTable, type Table } from "../csv";
 import { convert, detectSlashOrder, isIsoDate, parseMetricDate } from "./normalize";
-import { SPECS, type Rec, type Spec } from "./specs";
+import { SPECS, type Field, type Rec, type Spec } from "./specs";
 
 export type Ctx = {
   filename: string;
@@ -32,13 +32,24 @@ export class PlanError extends Error {
 
 const norm = (h: string) => h.trim().toLowerCase();
 
+/** signature ชุดแรก (หลัก แล้วจึงทางเลือก) ที่ header มีครบ */
+function matchedSignature(s: Spec, have: Set<string>): string[] | undefined {
+  return [s.signature, ...(s.altSignatures ?? [])].find((sig) => sig.every((h) => have.has(h)));
+}
+/** ตำแหน่งคอลัมน์ของ field: ชื่อหลักก่อน แล้วจึงชื่อทางเลือก */
+function colOf(idx: Map<string, number>, f: Field): number | undefined {
+  for (const n of [f.src, ...(f.alt ?? [])]) { const i = idx.get(norm(n)); if (i !== undefined) return i; }
+  return undefined;
+}
+
 /** ตรวจประเภทไฟล์จาก header signature: ต้องมีครบทุกคอลัมน์ใน signature และ signature ยาวสุดชนะ */
 export function detectSpec(headers: string[]): { spec?: Spec; ambiguous: Spec[] } {
   const have = new Set(headers.map(norm));
-  const hits = SPECS.filter((s) => s.signature.every((h) => have.has(h)));
+  const len = (s: Spec) => matchedSignature(s, have)?.length ?? 0;
+  const hits = SPECS.filter((s) => len(s) > 0);
   if (!hits.length) return { ambiguous: [] };
-  const max = Math.max(...hits.map((s) => s.signature.length));
-  const top = hits.filter((s) => s.signature.length === max);
+  const max = Math.max(...hits.map(len));
+  const top = hits.filter((s) => len(s) === max);
   return top.length === 1 ? { spec: top[0], ambiguous: [] } : { ambiguous: top };
 }
 
@@ -126,7 +137,7 @@ function metaInsightsLayout(t: Table): Table {
 export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Existing; areaMap: Map<string, string> }): Plan {
   const { spec, table, ctx, existing, areaMap } = a;
   const idx = new Map(table.headers.map((h, i) => [norm(h), i]));
-  const missing = spec.signature.filter((h) => !idx.has(h));
+  const missing = matchedSignature(spec, new Set(idx.keys())) ? [] : spec.signature.filter((h) => !idx.has(h));
   if (missing.length) throw new PlanError("MISSING_HEADERS", `ไฟล์ขาดคอลัมน์ที่จำเป็น: ${missing.join(", ")}`);
 
   if (spec.period === "user") {
@@ -142,10 +153,10 @@ export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Exi
     throw new PlanError("PERIOD_REQUIRED", "กรุณาระบุวันที่ส่งออกข้อมูล (snapshot)");
 
   const warnings: string[] = [];
-  const known = new Set(spec.fields.map((f) => norm(f.src)));
+  const known = new Set(spec.fields.flatMap((f) => [f.src, ...(f.alt ?? [])].map(norm)));
   const extra = table.headers.filter((h) => !known.has(norm(h)));
   if (extra.length) warnings.push(`คอลัมน์ที่ระบบยังไม่มีช่องเฉพาะ (เก็บไว้ใน raw_json): ${extra.join(", ")}`);
-  const notInFile = spec.fields.filter((f) => !idx.has(norm(f.src)));
+  const notInFile = spec.fields.filter((f) => colOf(idx, f) === undefined);
   if (notInFile.length) warnings.push(`ไม่พบคอลัมน์ในไฟล์ (เว้นว่างไว้): ${notInFile.map((f) => f.src).join(", ")}`);
 
   // ลำดับ วัน/เดือน ของคอลัมน์ Date ตรวจจากค่าทั้งไฟล์ (ไม่เดาทีละแถว)
@@ -153,7 +164,7 @@ export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Exi
   let dateAmbiguous = false;
   const labelField = spec.metricDate ? spec.fields.find((x) => x.key === spec.metricDate!.labelKey) : undefined;
   if (spec.metricDate && labelField) {
-    const li = idx.get(norm(labelField.src));
+    const li = colOf(idx, labelField);
     const vals = li === undefined ? [] : table.records.map((r) => (r.cells[li] ?? "").trim());
     const o = detectSlashOrder(vals);
     if (o.conflict) throw new PlanError("DATE_FORMAT_CONFLICT", "คอลัมน์ Date มีทั้งรูปแบบ วัน/เดือน และ เดือน/วัน ในไฟล์เดียวกัน ตีความไม่ได้ กรุณาส่งออกไฟล์ใหม่");
@@ -166,18 +177,20 @@ export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Exi
   const recs: { n: number; rec: Rec; baseKey: string }[] = [];
   let prePublishZero = 0;
   let summaryRows = 0;
-  const blankIdx = (spec.summaryRowWhenBlank ?? []).map((k) => idx.get(norm(spec.fields.find((x) => x.key === k)?.src ?? ""))).filter((i): i is number => i !== undefined);
+  const blankIdx = (spec.summaryRowWhenBlank ?? []).map((k) => { const fl = spec.fields.find((x) => x.key === k); return fl ? colOf(idx, fl) : undefined; }).filter((i): i is number => i !== undefined);
+  const totalPrefix = spec.summaryRowPrefix?.toLowerCase();
 
   for (const r of table.records) {
     // แถวสรุปยอดรวมของรายงาน (ชื่อทุกช่องว่าง แต่มีตัวเลขรวม) — ไม่นำเข้า ไม่งั้นยอดซ้ำ
     if (blankIdx.length && blankIdx.every((i) => !(r.cells[i] ?? "").trim()) && r.cells.some((c) => c.trim())) { summaryRows++; continue; }
+    if (totalPrefix && (r.cells.find((c) => c.trim() !== "") ?? "").trim().toLowerCase().startsWith(totalPrefix)) { summaryRows++; continue; }
     const before = errors.length;
     if (r.cells.length > table.headers.length && r.cells.slice(table.headers.length).some((c) => c.trim() !== "")) {
       errors.push({ row: r.n, column: "(ทั้งแถว)", raw: "", code: "COLUMN_COUNT", message: `จำนวนคอลัมน์เกิน header (${r.cells.length} > ${table.headers.length}) ไฟล์อาจมี comma ที่ไม่อยู่ในเครื่องหมายคำพูด` });
     }
     const rec: Rec = {};
     for (const f of spec.fields) {
-      const i = idx.get(norm(f.src));
+      const i = colOf(idx, f);
       const raw = i === undefined ? "" : (r.cells[i] ?? "");
       const c = convert(f.kind, raw);
       if ("err" in c) { errors.push({ row: r.n, column: f.src, raw: raw.slice(0, 200), code: c.code, message: c.err }); continue; }
@@ -232,7 +245,7 @@ export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Exi
     warnings.push(`พบชื่อโฆษณาซ้ำในชุดโฆษณาเดียวกัน ${ambiguousGroups} กลุ่ม (ไม่มี Ad ID) ระบบแยกแยะด้วยลำดับในไฟล์ หากส่งออกใหม่แล้วลำดับเปลี่ยน แถวกลุ่มนี้อาจถูกจับคู่สลับกัน`);
 
   const cmpKeys = compareKeys(spec);
-  if (summaryRows) warnings.push(`ข้าม ${summaryRows} แถวสรุปยอดรวมของรายงาน (ไม่มีชื่อโฆษณา) — ไม่นำเข้าเพื่อไม่ให้ยอดซ้ำ`);
+  if (summaryRows) warnings.push(`ข้าม ${summaryRows} แถวสรุปยอดรวมของรายงาน (เช่น แถว Total หรือแถวที่ไม่มีชื่อโฆษณา) — ไม่นำเข้าเพื่อไม่ให้ยอดซ้ำ`);
   const counts = { total: table.records.length - summaryRows, insert: 0, update: 0, skip: prePublishZero, invalid: planned.filter((x) => x.status === "invalid").length };
   for (const { n, rec, baseKey } of recs) {
     const occ = (seen.get(baseKey) ?? 0) + 1;
