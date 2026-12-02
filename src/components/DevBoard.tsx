@@ -1,4 +1,5 @@
 "use client";
+import { devNeedsNext, suggestNext } from "@/lib/next-contact";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { Skeleton } from "@/components/Skeleton";
 import { Notice } from "@/components/Toast";
@@ -49,10 +50,17 @@ export function DevBoard({ kind = "developer", readOnly = false }: { kind?: DevK
     // เข้าพบแล้ว → ถามวิธี (โทร / Line / เจอหน้า) · ยกเลิก = ไม่ย้าย
     let method: string | undefined;
     if (to === "เข้าพบแล้ว") { const m = await ask({ title: `${d.company_name || d.project_main}: เข้าพบแล้ว`, label: "สถานะการเข้าพบ", options: CONTACT_METHODS, initial: d.last_contact_method || CONTACT_METHODS[0] }); if (m === null) return; method = m; }
+    // ยังไม่ปิดงาน → ต้องเลือกวันติดต่อครั้งถัดไป (เสนอ +3 วันทำการ) · ยกเลิก = ไม่ย้าย (2/12/2026)
+    let next_follow_up_at: string | undefined;
+    if (devNeedsNext(to)) {
+      const t0 = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), cur = (d.next_follow_up_at ?? "").slice(0, 10);
+      const x = await ask({ title: `${d.company_name || d.project_main}: ${d.status || DEV_DEFAULT} → ${to}`, label: "ติดต่อครั้งถัดไป", initial: cur > t0 ? cur : suggestNext(t0), date: { min: t0, hint: "ระบบเสนออีก 3 วันทำการ เปลี่ยนได้" }, confirm: "ย้ายสถานะ" });
+      if (x === null) return; next_follow_up_at = x;
+    }
     setBusy((b) => new Set(b).add(id)); setMsg(null);
     setAll((rs) => rs.map((x) => (x.developer_id === id ? { ...x, status: to } : x)));
     try {
-      const r = await fetch("/api/developers", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ developer_id: id, status: to, updated_at_seen: d.updated_at, method }) });
+      const r = await fetch("/api/developers", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ developer_id: id, status: to, updated_at_seen: d.updated_at, method, next_follow_up_at }) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error ?? "เปลี่ยนสถานะไม่สำเร็จ");
       setAll((rs) => rs.map((x) => (x.developer_id === id ? j.dev : x)));
       const name = d.company_name || d.project_main;

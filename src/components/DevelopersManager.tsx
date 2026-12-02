@@ -8,6 +8,7 @@ import { lineHref, telHref } from "@/lib/contact-links";
 import { DateInput } from "@/components/DateInput";
 import { thDate, thDateTime, thMonth, thDayMonth } from "@/lib/thdate";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { devNeedsNext, suggestNext } from "@/lib/next-contact";
 import { parseCsv, readTextFile, toCsv } from "@/lib/csv";
 import { readXlsx } from "@/lib/xlsx";
 import {
@@ -101,6 +102,14 @@ export function DevelopersManager({ kind = "developer", canDelete = true, readOn
     catch (e) { setMsg({ type: "error", text: e instanceof Error ? e.message : "บันทึกไม่สำเร็จ" }); } finally { setBusy(false); }
   }
 
+  // สร้างใหม่ / ย้าย Status (ยังไม่ปิดงาน) → เสนอวันติดต่อครั้งถัดไป = อีก 3 วันทำการ ถ้ายังว่างหรือเป็นวันที่ผ่านไปแล้ว (2/12/2026)
+  useEffect(() => {
+    if (!form) return;
+    const moved = !editing || (editing.status ?? "") !== (form.status ?? "");
+    const t0 = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    if (moved && devNeedsNext(form.status ?? "") && (!form.next_follow_up_at || form.next_follow_up_at < t0)) setForm((p) => (p ? { ...p, next_follow_up_at: suggestNext(t0) } : p));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form?.status, editing]);
   const openForm = (d: Dev | null) => { setForm(d ? { ...emptyForm(), ...Object.fromEntries(DEV_EDITABLE.map((k) => [k, d[k] ?? ""])) } : emptyForm()); setEditing(d); setErrors({}); setDups(null); setDelAsk(false); setMsg(null); setViewId(""); window.scrollTo({ top: 0, behavior: "smooth" }); };
   async function save(opts: { confirmDuplicate?: boolean } = {}) {
     if (!form) return; setBusy(true); setErrors({}); setMsg(null);

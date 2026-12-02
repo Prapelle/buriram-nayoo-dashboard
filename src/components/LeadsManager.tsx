@@ -7,6 +7,7 @@ import { useAsk } from "@/components/AskDialog";
 import { DateInput } from "@/components/DateInput";
 import { thDate, thDateTime, thMonth, thDayMonth } from "@/lib/thdate";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { leadNeedsNext, suggestNext } from "@/lib/next-contact";
 import { CHANNELS } from "@/lib/dashboard";
 import { CALL_DEFAULT, normCall } from "@/lib/lead-options";
 import { CLOSED_BUY, CLOSED_CALL, CLOSED_SELL, followUps, STALE_DAYS } from "@/lib/lead-insights";
@@ -168,6 +169,14 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
   const inp = (k: string) => `w-full rounded-md border px-2 py-1.5 text-sm ${errors[k] ? "border-red-500" : "border-slate-300"}`;
   const err = (k: string) => errors[k] && <span role="alert" className="mt-0.5 block text-xs text-red-600">{errors[k]}</span>;
   const set = (k: string, v: string) => setForm((p) => ({ ...p!, [k]: v }));
+  // สร้างใหม่ / ย้ายสถานะ (ยังไม่ปิดงาน) → เสนอวันติดต่อครั้งถัดไป = อีก 3 วันทำการ ถ้ายังว่างหรือเป็นวันที่ผ่านไปแล้ว (2/12/2026)
+  useEffect(() => {
+    if (!form) return;
+    const moved = !editing || (["need", "sell_status", "call_status", "buy_status"] as const).some((k) => (editing[k] ?? "") !== (form[k] ?? ""));
+    const today = todayBkk();
+    if (moved && leadNeedsNext(form) && (!form.next_follow_up_at || form.next_follow_up_at < today)) setForm((p) => (p ? { ...p, next_follow_up_at: suggestNext(today) } : p));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form?.need, form?.sell_status, form?.call_status, form?.buy_status, editing]);
   const field = (k: string, label: string, props: { type?: string; required?: boolean; area?: boolean; list?: string; placeholder?: string; mode?: "tel" | "text" } = {}) => (
     <label key={k} className="text-sm"><span className="mb-1 block text-xs text-slate-600">{label}{props.required && " *"}</span>
       {props.area ? <textarea rows={2} value={form![k]} placeholder={props.placeholder} onChange={(e) => set(k, e.target.value)} className={inp(k)} />

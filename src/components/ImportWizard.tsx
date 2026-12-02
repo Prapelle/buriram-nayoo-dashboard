@@ -21,6 +21,7 @@ type Plan = {
   ctx: { reportStart?: string; reportEnd?: string; comparisonStart?: string; comparisonEnd?: string; area: string; snapshotDate?: string };
   period: { start: string; end: string };
   counts: Counts; warnings: string[]; errors: Err[];
+  missing?: { column: string; impact: string; empty: boolean }[];
   fileDuplicate: { batchId: string; uploadedAt: string; uploadedBy: string } | null;
   previewColumns: string[];
   preview: { n: number; status: string; values: Record<string, string | number> | null }[];
@@ -60,6 +61,7 @@ export function ImportWizard({ role = "admin" }: { role?: Role }) {
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ counts: Counts; errors: Err[] } | null>(null);
   const [override, setOverride] = useState(false);
+  const [ackMissing, setAckMissing] = useState(false); // ยืนยันนำเข้าแม้ขาดคอลัมน์สำคัญ (2/12/2026)
   const [history, setHistory] = useState<{ state: "idle" | "loading" | "ok" | "error"; rows: Batch[]; error?: string }>({ state: "idle", rows: [] });
   const [histOpen, setHistOpen] = useState(false); // ประวัติโหลดเมื่อกดเปิดเท่านั้น (1/11/2026)
   const [drag, setDrag] = useState(false);
@@ -107,7 +109,7 @@ export function ImportWizard({ role = "admin" }: { role?: Role }) {
 
   async function runPlan(f = file, over: Parameters<typeof payload>[1] = {}, first = false) {
     if (!f) return;
-    setState("loading"); setError(""); setResult(null); setOverride(false);
+    setState("loading"); setError(""); setResult(null); setOverride(false); setAckMissing(false);
     try {
       const p: Plan = await call("/api/import/plan", payload(f, first ? { specId: "", reportStart: "", reportEnd: "", comparisonStart: "", comparisonEnd: "", snapshotDate: "" } : over));
       setPlan(p);
@@ -165,7 +167,7 @@ export function ImportWizard({ role = "admin" }: { role?: Role }) {
         if (busy && attempt < 5) { items[i].reason = `ระบบ / Google ไม่ว่าง รอแล้วลองใหม่ (${attempt + 1}/5)`; show(); await sleep(15_000 * (attempt + 1)); continue; }
         if (r?.ok) { Object.assign(items[i], { status: "ok", label: j.spec?.label, period: j.period ? `${dmy(j.period.start)}–${dmy(j.period.end)}` : "", counts: j.counts, errors: j.errors, reason: undefined }); }
         else {
-          const why: Record<string, string> = { DUPLICATE_FILE: "เคยนำเข้าแล้ว", PERIOD_REQUIRED: "ไม่มีช่วงวันที่ในชื่อไฟล์ — นำเข้าทีละไฟล์แล้วเลือกช่วงเอง", UNKNOWN_TYPE: "ไม่รู้จักประเภทไฟล์ / ไฟล์ไม่มีข้อมูล", NOTHING_TO_IMPORT: "ไม่มีแถวที่ถูกต้อง", EMPTY_FILE: "ไฟล์ว่าง" };
+          const why: Record<string, string> = { MISSING_COLUMNS: "ไฟล์ขาดคอลัมน์สำคัญ — ส่งออกใหม่ให้ครบ หรือนำเข้าทีละไฟล์เพื่อดูรายละเอียดและยืนยัน", DUPLICATE_FILE: "เคยนำเข้าแล้ว", PERIOD_REQUIRED: "ไม่มีช่วงวันที่ในชื่อไฟล์ — นำเข้าทีละไฟล์แล้วเลือกช่วงเอง", UNKNOWN_TYPE: "ไม่รู้จักประเภทไฟล์ / ไฟล์ไม่มีข้อมูล", NOTHING_TO_IMPORT: "ไม่มีแถวที่ถูกต้อง", EMPTY_FILE: "ไฟล์ว่าง" };
           const skip = j.code && why[j.code];
           Object.assign(items[i], { status: skip ? "skip" : "fail", reason: skip ? (j.code === "UNKNOWN_TYPE" && /ไม่แน่ชัด/.test(j.error ?? "") ? j.error : why[j.code!])
             : `${(j.error ?? `HTTP ${r?.status ?? "เชื่อมต่อไม่ได้"}`).slice(0, 200)} — ลองนำเข้าไฟล์นี้อีกครั้ง (ไม่นับซ้ำ)` });
@@ -181,12 +183,12 @@ export function ImportWizard({ role = "admin" }: { role?: Role }) {
     const csv = toCsv([["ไฟล์", "ผล", "ประเภท", "ช่วงรายงาน", "เพิ่ม", "อัปเดต", "ข้าม", "ไม่ถูกต้อง", "เหตุผล"], ...items.map((x) => [x.name, { ok: "นำเข้าแล้ว", skip: "ข้าม", fail: "ผิดพลาด", wait: "ยังไม่ทำ", run: "กำลังทำ" }[x.status], x.label ?? "", x.period ?? "", x.counts?.insert ?? "", x.counts?.update ?? "", x.counts?.skip ?? "", x.counts?.invalid ?? "", x.reason ?? ""])]);
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" })); a.download = "import_all_summary.csv"; a.click(); URL.revokeObjectURL(a.href);
   }
-  function nextInQueue() { const [n, ...rest] = queue; if (!n) return; setQueue(rest); setResult(null); setOverride(false); if (input.current) input.current.value = ""; pickOne(n); }
+  function nextInQueue() { const [n, ...rest] = queue; if (!n) return; setQueue(rest); setResult(null); setOverride(false); setAckMissing(false); if (input.current) input.current.value = ""; pickOne(n); }
 
   async function commit() {
     setState("committing"); setError("");
     try {
-      const r = await call("/api/import/commit", { ...payload(), overrideDuplicate: override });
+      const r = await call("/api/import/commit", { ...payload(), overrideDuplicate: override, allowMissing: ackMissing });
       setResult(r); setState("done"); if (histOpen) loadHistory();
     } catch (e) { setError(e instanceof Error ? e.message : "เกิดข้อผิดพลาด"); setState("error"); }
   }
@@ -198,7 +200,7 @@ export function ImportWizard({ role = "admin" }: { role?: Role }) {
     a.download = `import_errors_${file?.name ?? "file"}.csv`; a.click(); URL.revokeObjectURL(a.href);
   }
 
-  function reset() { setFile(null); setPlan(null); setSpecId(""); setState("idle"); setError(""); setResult(null); setOverride(false); if (input.current) input.current.value = ""; }
+  function reset() { setFile(null); setPlan(null); setSpecId(""); setState("idle"); setError(""); setResult(null); setOverride(false); setAckMissing(false); if (input.current) input.current.value = ""; }
 
   // ปุ่มเลือกช่วงเร็ว: เดือนก่อน / เดือนนี้ (ถึงเมื่อวาน) ตามเวลาไทย
   const quick = (() => {
@@ -211,7 +213,7 @@ export function ImportWizard({ role = "admin" }: { role?: Role }) {
   const committing = state === "committing";
   const locked = state === "committing" || state === "done";
   const setP = (k: keyof typeof period, v: string) => { setPeriod({ ...period, [k]: v }); runPlan(file, { [k]: v } as Partial<typeof period>); };
-  const blocked = !!plan?.fileDuplicate && !override;
+  const blocked = (!!plan?.fileDuplicate && !override) || (!!plan?.missing?.length && !ackMissing);
   const canCommit = state === "ready" && plan && !plan.periodError && plan.counts.insert + plan.counts.update + plan.counts.skip > 0 && !blocked;
   const dateInput = "h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm";
 
@@ -305,6 +307,14 @@ export function ImportWizard({ role = "admin" }: { role?: Role }) {
               <div role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
                 ไฟล์นี้ (เนื้อหาเหมือนกัน ประเภทและช่วงเวลาเดียวกัน) เคยนำเข้าสำเร็จแล้วเมื่อ {dmyTime(plan.fileDuplicate.uploadedAt)} โดย {plan.fileDuplicate.uploadedBy}
                 <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} /> ยืนยันนำเข้าซ้ำ (เฉพาะ Admin — ตัวเลขจะไม่ถูกบวกซ้ำ เพราะระบบอัปเดตตามคีย์ข้อมูล)</label>
+              </div>
+            )}
+            {!!plan.missing?.length && (
+              <div role="alert" className="space-y-2 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+                <p className="font-semibold">⛔ ไฟล์นี้ขาดคอลัมน์สำคัญ {plan.missing.length} คอลัมน์ — ตัวเลขบางส่วนในแดชบอร์ดจะใช้ไม่ได้</p>
+                <ul className="list-disc space-y-0.5 pl-5">{plan.missing.map((m) => <li key={m.column}><b>{m.column}</b>{m.empty ? " (มีคอลัมน์แต่ว่างทุกแถว)" : ""} — {m.impact}</li>)}</ul>
+                <p className="text-xs">แนะนำ: กลับไปส่งออกจาก Ads Manager ใหม่โดยเลือกคอลัมน์ให้ครบ (ใช้ชุดคอลัมน์เดียวกับไฟล์ที่เคยนำเข้าได้ครบ) แล้วนำเข้าไฟล์ใหม่แทน</p>
+                <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={ackMissing} disabled={locked} onChange={(e) => setAckMissing(e.target.checked)} /> เข้าใจแล้ว นำเข้าทั้งที่ขาดคอลัมน์</label>
               </div>
             )}
             {plan.warnings.map((w, i) => <p key={i} className="rounded-md bg-amber-50 p-2 text-sm text-amber-900">⚠ {w}</p>)}

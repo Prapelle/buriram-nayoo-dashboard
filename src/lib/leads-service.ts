@@ -1,3 +1,4 @@
+import { leadNeedsNext, resolveNext } from "./next-contact";
 import { normRole } from "./roles";
 import { canonChannel } from "./dashboard";
 import { casWrite, dedupeCode } from "./row-guard";
@@ -131,6 +132,13 @@ export async function saveLead(input: Record<string, unknown>, actor: string, ro
   // คุยกับลูกค้าได้แล้ว (Qualified / ไม่สนใจ) → contactable TRUE · ติดต่อไม่ได้ → FALSE
   recIn.contactable = contactableFor(recIn.call_status, recIn.contactable);
   v.rec = recIn;
+  // สร้าง Lead ใหม่ / ย้ายสถานะ (ยังไม่ปิดงาน) ต้องใส่วันติดต่อครั้งถัดไป (2/12/2026)
+  const statusMoved = !prev || (["need", "sell_status", "call_status", "buy_status"] as const).some((k) => (prev![k] ?? "") !== (recIn[k] ?? ""));
+  if (statusMoved && leadNeedsNext(recIn)) {
+    const nx = resolveNext(recIn.next_follow_up_at, today);
+    if (!nx.ok) throw new LeadError(422, nx.error, "VALIDATION", { fields: { next_follow_up_at: nx.error } });
+    recIn.next_follow_up_at = nx.value;
+  }
   const stamps = stampStatus(prev, v.rec, today);
   if (!prev) {
     const rec: Lead = {
@@ -274,7 +282,7 @@ async function writeLead(headers: string[], id: string, updatedAt: string, rec: 
 export type StatusField = "sell_status" | "call_status";
 
 /** เปลี่ยนสถานะช่องเดียว (ลากวางบนหน้า Seller Leads = sell_status / Buyer Leads = call_status): ตรวจข้อมูลเก่า, คำนวณขั้น Pipeline และ contactable ใหม่, บันทึก Audit */
-export async function changeLeadStatus(leadId: string, field: StatusField, value: string, updatedAtSeen: string, actor: string, lostReason?: string) {
+export async function changeLeadStatus(leadId: string, field: StatusField, value: string, updatedAtSeen: string, actor: string, lostReason?: string, nextFollowUp?: string) {
   if (!leadId) throw new LeadError(400, "ไม่ระบุ Lead", "BAD_REQUEST");
   const label = field === "sell_status" ? "Sell Status" : "Call Status";
   if (!(field === "sell_status" ? SELL_STATUS : CALL_STATUS).includes(value)) throw new LeadError(422, `${label} ไม่ถูกต้อง`, "VALIDATION", { fields: { [field]: `${label} ไม่ถูกต้อง` } });
@@ -299,6 +307,12 @@ export async function changeLeadStatus(leadId: string, field: StatusField, value
     rec.lost_reason = why;
   }
   if (field === "call_status") rec.contactable = contactableFor(value, prev.contactable);
+  // ย้ายสถานะ (ยังไม่ปิดงาน) ต้องใส่วันติดต่อครั้งถัดไป (2/12/2026)
+  if (leadNeedsNext(rec)) {
+    const nx = resolveNext(nextFollowUp ?? (prev.next_follow_up_at && prev.next_follow_up_at >= todayBkk() ? prev.next_follow_up_at : ""), todayBkk());
+    if (!nx.ok) throw new LeadError(422, nx.error, "VALIDATION", { fields: { next_follow_up_at: nx.error } });
+    rec.next_follow_up_at = nx.value;
+  }
   rec.status = pipelineOf(rec);
   Object.assign(rec, stampStatus(prev, rec, todayBkk()), { updated_by: actor, updated_at: new Date().toISOString() });
   await writeLead(tab.headers, leadId, prev.updated_at, rec);

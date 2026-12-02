@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * const [ask, dialog] = useAsk(); const v = await ask({ title, label, initial }); // null = ยกเลิก
  * หรือแบบตัวเลือก: await ask({ title, label, options: ["โทร", "Line", "เจอหน้า"] })
  */
-type Q = { title: string; label: string; initial?: string; options?: string[]; confirm?: string };
+type Q = { title: string; label: string; initial?: string; options?: string[]; confirm?: string; date?: { min?: string; hint?: string } };
 export function useAsk(): [(q: Q) => Promise<string | null>, React.ReactNode] {
   const [q, setQ] = useState<(Q & { resolve: (v: string | null) => void }) | null>(null);
   const [v, setV] = useState("");
@@ -23,7 +23,11 @@ export function useAsk(): [(q: Q) => Promise<string | null>, React.ReactNode] {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={() => done(null)}>
       <div role="dialog" aria-modal="true" aria-label={q.title} onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-3 rounded-xl bg-white p-5 shadow-xl">
         <h2 className="text-base font-semibold">{q.title}</h2>
-        {q.options ? (
+        {q.date ? (
+          <label className="block text-sm"><span className="mb-1 block text-slate-600">{q.label} *</span>
+            <input type="date" autoFocus value={v} min={q.date.min} onChange={(e) => setV(e.target.value)} className="h-11 w-full rounded-lg border border-slate-300 px-2.5 text-sm" />
+            {q.date.hint && <span className="mt-1 block text-xs text-slate-500">{q.date.hint}</span>}</label>
+        ) : q.options ? (
           <fieldset className="space-y-1.5"><legend className="mb-1 text-sm text-slate-600">{q.label}</legend>
             <div className="flex flex-wrap gap-2">{q.options.map((o) => (
               <label key={o} className={`flex h-11 cursor-pointer items-center gap-2 rounded-lg border px-4 text-sm ${v === o ? "border-brand-600 bg-brand-50 font-semibold text-brand-800" : "border-slate-300"}`}>
@@ -35,7 +39,7 @@ export function useAsk(): [(q: Q) => Promise<string | null>, React.ReactNode] {
         )}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={() => done(null)} className="h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm">ยกเลิก</button>
-          <button type="button" disabled={!v.trim()} onClick={() => done(v.trim())} className="h-10 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white disabled:opacity-40">{q.confirm ?? "บันทึก"}</button>
+          <button type="button" disabled={!v.trim() || (!!q.date?.min && v < q.date.min)} onClick={() => done(v.trim())} className="h-10 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white disabled:opacity-40">{q.confirm ?? "บันทึก"}</button>
         </div>
       </div>
     </div>

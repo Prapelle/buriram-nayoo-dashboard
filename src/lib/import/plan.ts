@@ -18,6 +18,8 @@ export type Plan = {
   counts: { total: number; insert: number; update: number; skip: number; invalid: number };
   errors: ImportErr[];
   warnings: string[];
+  /** คอลัมน์สำคัญที่ไม่มีในไฟล์ / ว่างทุกแถว (spec.important) */
+  missing: { column: string; impact: string; empty: boolean }[];
   period: { start: string; end: string };
   /** สรุปของไฟล์ Facebook Page (ระดับ โพสต์ × วันที่ของสถิติ) */
   info?: { metric?: { daily: number; lifetime: number; posts: number; from: string; to: string; order: "MDY" | "DMY"; ambiguous: boolean; prePublishZero: number } };
@@ -157,7 +159,9 @@ export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Exi
   const extra = table.headers.filter((h) => !known.has(norm(h)));
   if (extra.length) warnings.push(`คอลัมน์ที่ระบบยังไม่มีช่องเฉพาะ (เก็บไว้ใน raw_json): ${extra.join(", ")}`);
   const notInFile = spec.fields.filter((f) => colOf(idx, f) === undefined);
-  if (notInFile.length) warnings.push(`ไม่พบคอลัมน์ในไฟล์ (เว้นว่างไว้): ${notInFile.map((f) => f.src).join(", ")}`);
+  const important = spec.important ?? {};
+  const optionalMissing = notInFile.filter((f) => !(f.key in important)); // คอลัมน์สำคัญแสดงแยกในกล่องสีแดง (missing)
+  if (optionalMissing.length) warnings.push(`ไม่พบคอลัมน์ในไฟล์ (เว้นว่างไว้): ${optionalMissing.map((f) => f.src).join(", ")}`);
 
   // ลำดับ วัน/เดือน ของคอลัมน์ Date ตรวจจากค่าทั้งไฟล์ (ไม่เดาทีละแถว)
   let dateOrder: "MDY" | "DMY" = "MDY";
@@ -284,8 +288,15 @@ export function buildPlan(a: { spec: Spec; table: Table; ctx: Ctx; existing: Exi
   const days = spec.dayKey ? recs.map((x) => String(x.rec[spec.dayKey!] ?? "")).filter(Boolean).sort() : [];
   const starts = [...recs.map((x) => String(x.rec.report_start ?? "")).filter(Boolean), ...days].sort();
   const ends = [...recs.map((x) => String(x.rec.report_end ?? "")).filter(Boolean), ...days].sort();
+  // คอลัมน์สำคัญ: ไม่มีในไฟล์ หรือมีแต่ว่างทุกแถวที่นำเข้า
+  const goodRecs = planned.filter((x) => x.rec && x.status !== "invalid").map((x) => x.rec!);
+  const missingCols = spec.fields.filter((f) => f.key in important).flatMap((f) => {
+    if (colOf(idx, f) === undefined) return [{ column: f.src, impact: important[f.key], empty: false }];
+    if (goodRecs.length && goodRecs.every((r) => String(r[f.key] ?? "").trim() === "")) return [{ column: f.src, impact: important[f.key], empty: true }];
+    return [];
+  });
   return {
-    planned, counts, errors, warnings,
+    planned, counts, errors, warnings, missing: missingCols,
     period: { start: starts[0] ?? pdates[0] ?? ctx.reportStart ?? "", end: ends[ends.length - 1] ?? pdates[pdates.length - 1] ?? ctx.reportEnd ?? "" },
     info,
   };

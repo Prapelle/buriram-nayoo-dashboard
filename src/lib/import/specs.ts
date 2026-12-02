@@ -40,6 +40,11 @@ export type Spec = {
   /** ช่วงวันที่ของไฟล์ = วันแรก–วันสุดท้ายของ field นี้ (ข้อมูลรายวัน) */
   dayKey?: string;
   previewKeys: string[];
+  /**
+   * คอลัมน์สำคัญ (2/12/2026): ไฟล์ไม่มีคอลัมน์นี้ หรือมีแต่ว่างทุกแถว → เตือนก่อนยืนยัน พร้อมบอกว่ากระทบตัวเลขอะไร
+   * นำเข้าทีละไฟล์ต้องติ๊กยืนยัน · นำเข้าทั้งหมด (หลายไฟล์) ข้ามไฟล์นั้นให้ไปนำเข้าทีละไฟล์
+   */
+  important?: Record<string, string>;
 };
 
 const f = (src: string, key: string, kind: Kind, required = false, alt?: string[]): Field => (alt ? { src, key, kind, required, alt } : { src, key, kind, required });
@@ -79,6 +84,16 @@ export const SPECS: Spec[] = [
     period: "file", keyFields: ["ad_set_name", "ad_name"], ambiguousDuplicates: true, summaryRowWhenBlank: ["ad_name", "ad_set_name"],
     areaMap: { platform: "meta_ads", key: "ad_set_name" },
     previewKeys: ["ad_set_name", "ad_name", "ad_delivery", "results", "result_indicator", "amount_spent_thb"],
+    important: {
+      result_indicator: "แยกไม่ได้ว่าผลลัพธ์เป็นลีด / คลิก / การมีส่วนร่วม → Cost per lead และหน้า Results แยกตาม Action ใช้ไม่ได้",
+      results: "ไม่มีจำนวนผลลัพธ์ → Cost per result และ CPL คำนวณไม่ได้",
+      clicks_all: "ไม่มีจำนวนคลิก → CTR / CPC คำนวณไม่ได้",
+      impressions: "ไม่มี Impressions → CPM / CTR คำนวณไม่ได้",
+      reach: "ไม่มี Reach → ความถี่ (Frequency) คำนวณไม่ได้",
+      campaign_name: "แยกตามแคมเปญไม่ได้",
+      ad_delivery: "ไม่รู้สถานะแอด (กำลังรัน / หยุด / ไม่ได้แสดง)",
+      quality_ranking: "ไม่มีคะแนนคุณภาพแอดจาก Meta (Quality / Engagement / Conversion ranking)",
+    },
     fields: [
       f("Reporting starts", "report_start", "date", true), f("Reporting ends", "report_end", "date", true),
       f("Ad name", "ad_name", "text", true), f("Ad delivery", "ad_delivery", "text"),

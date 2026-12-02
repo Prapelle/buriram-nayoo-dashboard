@@ -13,6 +13,7 @@ import type { LeadProperty } from "@/lib/lead-properties";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BUY_NEEDS, CALL_DEFAULT, CALL_STATUS, normCall, SELL_DEFAULT, SELL_NEEDS, SELL_STATUS } from "@/lib/lead-options";
 import { filterLeads, leadStatusOf, todayBkk, type Lead } from "@/lib/leads";
+import { leadNeedsNext, suggestNext } from "@/lib/next-contact";
 
 /** บอร์ด Kanban ของ Lead: seller = คอลัมน์ตาม Sell Status (Need = ขาย) · buyer = คอลัมน์ตาม Call Status (Need = ซื้อ/เช่า/สร้าง) */
 const CFG = {
@@ -90,10 +91,17 @@ export function StatusBoard({ kind, readOnly = false }: { kind: "seller" | "buye
       const why = await ask({ title: `${row.customer_name}: กู้ไม่ผ่าน`, label: "สาเหตุที่กู้ไม่ผ่าน", initial: row.lost_reason ?? "" });
       if (why === null) return; lost_reason = why;
     }
+    // ยังไม่ปิดงาน → ต้องเลือกวันติดต่อครั้งถัดไป (เสนอ +3 วันทำการ) · ยกเลิก = ไม่ย้าย (2/12/2026)
+    let next_follow_up_at: string | undefined;
+    if (leadNeedsNext({ ...row, [cfg.field]: to })) {
+      const t0 = todayBkk(), cur = (row.next_follow_up_at ?? "").slice(0, 10);
+      const d = await ask({ title: `${row.customer_name}: ${colOf(row) === OTHER ? "" : `${colOf(row)} → `}${to}`, label: "ติดต่อครั้งถัดไป", initial: cur > t0 ? cur : suggestNext(t0), date: { min: t0, hint: "ระบบเสนออีก 3 วันทำการ เปลี่ยนได้" }, confirm: "ย้ายสถานะ" });
+      if (d === null) return; next_follow_up_at = d;
+    }
     setBusy((b) => new Set(b).add(id)); setMsg(null);
     setAll((rs) => rs.map((r) => (r.lead_id === id ? { ...r, [cfg.field]: to } : r))); // แสดงผลทันที
     try {
-      const r = await fetch("/api/leads", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ lead_id: id, field: cfg.field, value: to, updated_at_seen: before.updated_at, lost_reason }) });
+      const r = await fetch("/api/leads", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ lead_id: id, field: cfg.field, value: to, updated_at_seen: before.updated_at, lost_reason, next_follow_up_at }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? "เปลี่ยนสถานะไม่สำเร็จ");
       setAll((rs) => rs.map((x) => (x.lead_id === id ? (j.lead as Lead) : x)));

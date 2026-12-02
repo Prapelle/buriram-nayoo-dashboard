@@ -4,6 +4,7 @@
  * - การเปลี่ยน Status อัตโนมัติ (สิ้นเดือน / ตาม Product) ทำตอนเปิดรายการ · log อัตโนมัติมีรหัสคงที่ → เปิดพร้อมกันหลายคนไม่บันทึกซ้ำ
  * - ไม่ลบ log · ตรวจข้อมูลเก่าก่อนแก้ (updated_at) · เตือนชื่อบริษัท/โครงการ/เบอร์/Line ซ้ำ (ไม่ merge อัตโนมัติ) · บันทึก Audit Log
  */
+import { devNeedsNext, resolveNext } from "./next-contact";
 import { notifyDev } from "./notify-service";
 import { writeAudit } from "./audit";
 import { checkStaff, followupRow, mergeStaff, staffUserNames } from "./perf";
@@ -128,7 +129,7 @@ function checkManualStatus(to: string, products: DevProduct[], developerId: stri
     throw new DevError(409, "โครงการนี้มี Product ที่ใช้อยู่ — Status เปลี่ยนเองตามวันหมดอายุของ Product", "HAS_ACTIVE_PRODUCT");
 }
 
-export async function saveDeveloper(input: Record<string, unknown>, actor: string, kind: DevKind = "developer") {
+export async function saveDeveloper(input: Record<string, unknown>, actor: string, kind: DevKind = "developer", opts: { requireNext?: boolean } = {}) {
   const v = validateDev(input, kind);
   if (!v.ok) throw new DevError(422, "ข้อมูลไม่ถูกต้อง กรุณาตรวจช่องที่ระบุ", "VALIDATION", { fields: v.errors });
   const t = await load();
@@ -158,6 +159,12 @@ export async function saveDeveloper(input: Record<string, unknown>, actor: strin
   const statusChanged = (prev?.status || "") !== v.rec.status && !(prev && AUTO_STATUS.includes(prev.status) && AUTO_STATUS.includes(v.rec.status));
   if (prev ? statusChanged : v.rec.status !== DEV_DEFAULT) checkManualStatus(v.rec.status, t.DEVELOPER_PRODUCTS.rows, id);
   if (prev && !statusChanged) v.rec.status = prev.status; // ไม่ทับ Status ที่ระบบเพิ่งเปลี่ยน
+  // สร้างใหม่ / ย้าย Status (ยังไม่ปิดงาน) ต้องใส่วันติดต่อครั้งถัดไป (2/12/2026)
+  if (opts.requireNext !== false && (prev ? statusChanged : true) && devNeedsNext(v.rec.status)) {
+    const nx = resolveNext(v.rec.next_follow_up_at, todayBkk());
+    if (!nx.ok) throw new DevError(422, nx.error, "VALIDATION", { fields: { next_follow_up_at: nx.error } });
+    v.rec.next_follow_up_at = nx.value;
+  }
   const met = v.rec.status === "เข้าพบแล้ว" && (prev ? statusChanged : true);
   if (met) contactReady(t, v.rec.last_contact_method); // ย้ายมา เข้าพบแล้ว ต้องเลือกวิธี (โทร / Line / เจอหน้า)
   if (!prev) {
@@ -188,7 +195,7 @@ export async function saveDeveloper(input: Record<string, unknown>, actor: strin
 }
 
 /** เปลี่ยน Status จากบอร์ด Sale developer (ลากการ์ด / เมนู) */
-export async function changeDevStatus(id: string, to: string, updatedAtSeen: string, actor: string, method?: string) {
+export async function changeDevStatus(id: string, to: string, updatedAtSeen: string, actor: string, method?: string, nextFollowUp?: string) {
   if (!id) throw new DevError(400, "ไม่ระบุรายการ", "BAD_REQUEST");
   const t = await load();
   const i = t.DEVELOPERS.rows.findIndex((r) => r.developer_id === id);
@@ -198,9 +205,14 @@ export async function changeDevStatus(id: string, to: string, updatedAtSeen: str
   if ((prev.status || DEV_DEFAULT) === to) return { changed: false, dev: prev };
   checkManualStatus(to, t.DEVELOPER_PRODUCTS.rows, id);
   if (to === "เข้าพบแล้ว") contactReady(t, String(method ?? ""));
+  // ย้าย Status (ยังไม่ปิดงาน) ต้องใส่วันติดต่อครั้งถัดไป (2/12/2026)
+  const needNext = devNeedsNext(to);
+  const nx = needNext ? resolveNext(nextFollowUp ?? (prev.next_follow_up_at && prev.next_follow_up_at >= todayBkk() ? prev.next_follow_up_at : ""), todayBkk()) : null;
+  if (nx && !nx.ok) throw new DevError(422, nx.error, "VALIDATION", { fields: { next_follow_up_at: nx.error } });
   const now = new Date().toISOString();
   const rec: Dev = { ...prev, updated_by: actor, updated_at: now };
   applyStatus(rec, to, now);
+  if (nx?.ok) rec.next_follow_up_at = nx.value; // ใช้วันที่ผู้ใช้เลือก (ไม่ใช้ค่าอัตโนมัติ +30 วัน)
   if (to === "เข้าพบแล้ว") rec.last_contact_method = String(method);
   await writeRow("DEVELOPERS", t.DEVELOPERS.headers, "developer_id", id, prev.updated_at, rec);
   await writeLogs(t, [manualLog(rec, prev.status || DEV_DEFAULT, to, actor, now)]);

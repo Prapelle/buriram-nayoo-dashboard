@@ -44,13 +44,14 @@ export const GUIDES: Guide[] = [
     steps: [
       <>เปิด <B>Ads Manager</B> → เมนู <B>Ads Reporting</B> (รายงานโฆษณา)</>,
       <>ตั้งช่วงวันที่เป็นเดือนที่ต้องการ</>,
-      <>สร้าง/เปิดรายงานแบบตาราง ระดับ <B>โฆษณา (Ad)</B> ให้มีคอลัมน์ <B>Ad set name, Ad name, Amount spent (THB), Results, Result indicator, Impressions, Reach</B> (และ Reporting starts / Reporting ends)</>,
+      <>สร้าง/เปิดรายงานแบบตาราง ระดับ <B>โฆษณา (Ad)</B> ให้มีคอลัมน์ <B>Ad set name, Ad name, Amount spent (THB), Results, Result indicator, Impressions, Reach</B> (และ Reporting starts / Reporting ends) · ควรมีเพิ่ม <B>Campaign name, Clicks (all), Ad delivery, Quality ranking</B> — บันทึกชุดคอลัมน์นี้เป็นรายงานใน Ads Manager แล้วใช้ซ้ำทุกเดือน</>,
       <>Export → <B>CSV</B></>,
     ],
     files: [<>ไฟล์ CSV หนึ่งไฟล์ต่อช่วงวันที่ — ระบบอ่านช่วงวันที่จากคอลัมน์ Reporting starts / ends</>],
     tips: [
       <>ตั้งภาษา Ads Manager เป็น <B>English</B> ก่อน Export — ระบบตรวจประเภทไฟล์จากชื่อคอลัมน์ภาษาอังกฤษ</>,
       <>ใช้ช่วงวันที่ไม่ทับกัน (เช่น ทีละเดือน) เพื่อไม่ให้ค่าโฆษณาซ้อนกัน</>,
+      <>ถ้าไฟล์ขาดคอลัมน์สำคัญ (หรือมีแต่ว่างทุกแถว) หน้าพรีวิวจะขึ้นกล่องสีแดงบอกว่าขาดอะไรและกระทบตัวเลขไหน — ควร Export ใหม่ให้ครบ ถ้าจำเป็นต้องนำเข้าไฟล์นั้นจริง ๆ ต้องติ๊ก “เข้าใจแล้ว นำเข้าทั้งที่ขาดคอลัมน์” ก่อน · ปุ่ม นำเข้าทั้งหมด (หลายไฟล์) จะข้ามไฟล์ที่ขาดคอลัมน์ให้ไปนำเข้าทีละไฟล์</>,
     ],
   },
   {

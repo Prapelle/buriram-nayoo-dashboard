@@ -15,6 +15,7 @@ export type ImportInput = {
   area?: string;
   snapshotDate?: string;
   overrideDuplicate?: boolean;
+  allowMissing?: boolean; // ยืนยันนำเข้าแม้ขาดคอลัมน์สำคัญ (2/12/2026)
 };
 
 export class HttpError extends Error {
@@ -105,7 +106,7 @@ async function prepare(input: ImportInput) {
     if (e instanceof PlanError && (e.code === "PERIOD_REQUIRED" || e.code === "PERIOD_INVALID")) {
       // ยังไม่มีช่วงวันที่ที่ถูกต้อง: ไม่ถือเป็น error ให้ผู้ใช้กรอกต่อในหน้าจอได้
       periodError = e.message;
-      plan = { planned: [], counts: { total: table.records.length, insert: 0, update: 0, skip: 0, invalid: 0 }, errors: [], warnings: [], period: { start: "", end: "" } };
+      plan = { planned: [], counts: { total: table.records.length, insert: 0, update: 0, skip: 0, invalid: 0 }, errors: [], warnings: [], missing: [], period: { start: "", end: "" } };
     } else if (e instanceof PlanError) throw new HttpError(422, e.message, e.code);
     else throw e;
   }
@@ -122,7 +123,7 @@ function summarize(p: Awaited<ReturnType<typeof prepare>>) {
   return {
     spec: { id: spec.id, label: spec.label, tab: spec.tab, source: spec.source, period: spec.period, comparison: !!spec.comparison },
     detected: p.detected, ctx: p.ctx, sha256: p.sha256, period: plan.period, periodError: p.periodError, info: plan.info,
-    counts: plan.counts, warnings: plan.warnings, errors: plan.errors.slice(0, 1000),
+    counts: plan.counts, warnings: plan.warnings, missing: plan.missing, errors: plan.errors.slice(0, 1000),
     fileDuplicate: p.fileDuplicate,
     previewColumns: spec.previewKeys,
     preview: plan.planned.slice(0, 20).map((x) => ({ n: x.n, status: x.status, values: x.rec ? Object.fromEntries(spec.previewKeys.map((k) => [k, x.rec![k] ?? ""])) : null })),
@@ -141,6 +142,9 @@ export async function runCommit(input: ImportInput, actor: string, role: Role) {
   }
   if (plan.counts.insert + plan.counts.update + plan.counts.skip === 0)
     throw new HttpError(422, "ไม่มีแถวที่ถูกต้องให้นำเข้า", "NOTHING_TO_IMPORT");
+  // คอลัมน์สำคัญหาย (2/12/2026): ต้องยืนยันก่อน — นำเข้าทั้งหมด (ไม่ได้ยืนยัน) จะได้ code นี้และข้ามไฟล์
+  if (plan.missing.length && input.allowMissing !== true)
+    throw new HttpError(422, `ไฟล์ขาดคอลัมน์สำคัญ: ${plan.missing.map((m) => m.column).join(", ")} — ส่งออกใหม่ให้ครบ หรือนำเข้าทีละไฟล์แล้วติ๊กยืนยัน`, "MISSING_COLUMNS");
 
   const now = new Date().toISOString();
   const batchId = crypto.randomUUID();

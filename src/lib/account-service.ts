@@ -504,7 +504,7 @@ export async function saveCustomer(input: Record<string, unknown>, actor: string
   let dev;
   try {
     // แก้ไข: ส่งค่าเดิมของทุกช่องไปด้วย (หน้านี้แก้แค่ชื่อ/ผู้ติดต่อ/เบอร์) ไม่ให้ช่องอื่นของ Developer ถูกล้าง
-    dev = (await saveDeveloper({ ...base, company_name: v.rec.company_name, contact_name: v.rec.contact_name, phone: v.rec.phone, ...(id ? { developer_id: id, updated_at_seen: String(input.updated_at_seen ?? "") } : { project_main: kind === "developer" ? v.rec.company_name : "" }), confirmDuplicate: input.confirmDuplicate === true }, actor, kind)).dev;
+    dev = (await saveDeveloper({ ...base, company_name: v.rec.company_name, contact_name: v.rec.contact_name, phone: v.rec.phone, ...(id ? { developer_id: id, updated_at_seen: String(input.updated_at_seen ?? "") } : { project_main: kind === "developer" ? v.rec.company_name : "" }), confirmDuplicate: input.confirmDuplicate === true }, actor, kind, { requireNext: false })).dev; // สร้างลูกค้าจากหน้าเอกสารบัญชี: ไม่บังคับวันติดต่อครั้งถัดไป
   } catch (e) { return sheetErr(e); }
   // ข้อมูลที่ใช้ในเอกสารเก็บตามที่กรอกตรง ๆ (ช่องว่าง = ล้างค่า ต่างจากการจำอัตโนมัติจากเอกสาร)
   if (!t[PROFILE_TAB].headers.includes("developer_id")) throw new AccError(409, "บันทึกชื่อ/ผู้ติดต่อ/เบอร์แล้ว แต่ยังเก็บที่อยู่และเลขผู้เสียภาษีไม่ได้ — ให้ Super Admin กด เตรียม Google Sheet แล้วบันทึกอีกครั้ง", "SHEET_NOT_READY");

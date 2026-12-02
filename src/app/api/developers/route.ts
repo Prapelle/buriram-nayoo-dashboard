@@ -46,8 +46,8 @@ export async function PATCH(req: Request) {
   const g = await requireRole(["admin", "ae"]);
   if (!g.ok) return g.res;
   try {
-    const b = (await req.json()) as { developer_id?: string; status?: string; updated_at_seen?: string; method?: string };
-    return NextResponse.json(await changeDevStatus(String(b.developer_id ?? ""), String(b.status ?? ""), String(b.updated_at_seen ?? ""), g.email, b.method === undefined ? undefined : String(b.method)));
+    const b = (await req.json()) as { developer_id?: string; status?: string; updated_at_seen?: string; method?: string; next_follow_up_at?: string };
+    return NextResponse.json(await changeDevStatus(String(b.developer_id ?? ""), String(b.status ?? ""), String(b.updated_at_seen ?? ""), g.email, b.method === undefined ? undefined : String(b.method), b.next_follow_up_at === undefined ? undefined : String(b.next_follow_up_at)));
   } catch (e) { return fail(e); }
 }
 
