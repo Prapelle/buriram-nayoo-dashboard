@@ -16,6 +16,7 @@ echo "== prod-notes (Production note)"; npx tsx tests/prod-notes.test.mts
 echo "== content-comments (ความคิดเห็นในการ์ด)"; npx tsx tests/content-comments.test.mts
 echo "== crc-sync (แท็ก CRC + ส่งโพสต์ไป CRC)"; npx tsx tests/crc-sync.test.mts
 echo "== content-archive (คลังงาน Content)"; npx tsx tests/content-archive.test.mts
+echo "== meta-sync (ดึงข้อมูล Meta อัตโนมัติ)"; npx tsx tests/meta-sync.test.mts
 echo "== d1-cache (ความเร็ว D1)"; npx tsx tests/d1-cache.test.mts
 echo "== callstatus-kpi"; npx tsx tests/callstatus-kpi.test.ts
 echo "== gads-campaign-v2 (Google Ads Campaign report รูปแบบใหม่)"; npx tsx tests/gads-campaign-v2.test.ts

@@ -174,6 +174,11 @@
 - `data_dictionary.csv` อธิบายชนิดและรูปแบบของทุกคอลัมน์ · ไฟล์กลุ่ม **สรุป** (`marketing_monthly_summary`, `marketing_performance_kpis`) เป็นตัวเลขที่สรุปแล้ว **ห้ามนำไปบวกกับไฟล์ต้นฉบับ**
 - การส่งออกข้อมูลลูกค้า/การเงินถูกบันทึกใน Audit Log
 
+### 4.10 ดึงข้อมูล Facebook อัตโนมัติ (2/12/2026)
+- `worker.ts` = จุดเริ่มของ Worker (OpenNext + `scheduled`) · Cron `0 1 1 * *` → POST `/api/cron/meta-sync` ภายใน Worker พร้อม `x-cron-key` = HMAC(AUTH_SECRET, "nayoo-cron") (`src/lib/cron-key.ts`)
+- `src/lib/meta-sync.ts`: Graph API → สร้าง CSV รูปแบบเดียวกับไฟล์ส่งออก Meta → `runCommit` ของระบบนำเข้าเดิม (กันซ้ำ / ประวัติ / ลบทั้งชุด) · ส่วนไหนล้มไม่กระทบส่วนอื่น · ผลล่าสุดใน APP_CONFIG `meta_sync_last` + Audit `meta_sync`
+- ตั้งค่า: `META_ACCESS_TOKEN` (Secret, System User token) · `META_AD_ACCOUNT_ID` · `META_PAGE_ID` · ขั้นตอนใน SETUP.md · หน้า ตั้งค่าระบบ มีปุ่มทดสอบ / ดึงเอง (Super Admin, `/api/admin/meta-sync`)
+
 ### 4.9 คลังงาน Content (30/11/2026)
 - บอร์ด / ปฏิทิน โหลดเฉพาะการ์ดที่ไม่อยู่ในคลัง (D1 `WHERE archived_at = ''` + ผู้ร่วมงาน/ช่วงรอของการ์ดเหล่านั้น) — การ์ดสะสมเยอะบอร์ดไม่ช้าลง
 - ย้ายเข้าคลังอัตโนมัติ (ตอนเปิดบอร์ด ไม่เกินชั่วโมงละครั้ง · คำสั่งเดียว · บันทึก Audit): งานทั่วไป / CRC อยู่ PUBLISHED · งานขายอยู่ "ส่งให้ลูกค้าแล้ว" นานเกิน 90 วัน (`ARCHIVE_DAYS`)

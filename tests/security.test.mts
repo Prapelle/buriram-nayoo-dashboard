@@ -16,6 +16,7 @@ const routes = files.map(norm).filter((f) => /\/api\/.*route\.ts$/.test(f));
 const VIEW = ["admin", "ae", "marketing", "production", "observer"];
 const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/auth/[...nextauth]/route.ts": "public", // Auth.js จัดการเอง (login/callback)
+  "src/app/api/cron/meta-sync/route.ts": "public", // Cron ของ Worker เอง: ยืนยันด้วย x-cron-key (HMAC ของ AUTH_SECRET) — ตรวจด้านล่าง
   "src/app/api/init/route.ts": ["super_admin"], "src/app/api/admin/d1/route.ts": ["super_admin"], "src/app/api/health/route.ts": ["super_admin"], "src/app/api/users/route.ts": ["super_admin"], // ตั้งค่าระบบ: Super Admin เท่านั้น
   "src/app/api/website/route.ts": { GET: VIEW, POST: ["admin"] }, // ทุก Role ดูได้ (11/11/2026)
   "src/app/api/import/plan/route.ts": ["admin"], "src/app/api/import/commit/route.ts": ["admin"], "src/app/api/import/history/route.ts": { GET: VIEW, POST: ["super_admin"] }, // POST = ลบข้อมูลรายงานที่นำเข้า (5/11/2026)
@@ -35,6 +36,8 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/content/comments/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"], PATCH: ["admin", "ae", "marketing", "production"], DELETE: ["admin", "ae", "marketing", "production"] },
   "src/app/api/content/comments/file/route.ts": { GET: VIEW },
   // คลังงาน (30/11/2026): ทุก Role ดู · ย้ายเข้าคลัง / นำกลับ = คนแก้บอร์ด
+  // ดึงข้อมูล Meta อัตโนมัติ (2/12/2026): Super Admin ดูสถานะ / ทดสอบ / ดึงเอง
+  "src/app/api/admin/meta-sync/route.ts": { GET: ["super_admin"], POST: ["super_admin"] },
   "src/app/api/content/archive/route.ts": { GET: VIEW, POST: ["admin", "ae", "production"] },
   // Production note (24/11/2026): ทุก Role ดูรายการ / ปลดล็อก / เปิดดูรหัสผ่าน (ต้องใส่รหัสเปิดดู) · Admin ขึ้นไปแก้ · Super Admin ตั้งรหัสเปิดดู
   "src/app/api/prod-notes/route.ts": { GET: VIEW, POST: ["admin"] },
@@ -48,6 +51,7 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/follow/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
   "src/app/api/worklog/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
 };
+assert.match(read("src/app/api/cron/meta-sync/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");
 assert.deepEqual(routes.filter((r) => !(r in EXPECT)), [], "พบ API Route ใหม่ที่ยังไม่ได้กำหนดสิทธิ์ในเทสต์นี้ — ต้องตรวจสอบก่อน");
 for (const r of routes) {
   const exp = EXPECT[r]; if (exp === "public") continue;

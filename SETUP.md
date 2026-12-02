@@ -167,3 +167,26 @@ Commit โค้ดใหม่ขึ้น GitHub → Cloudflare build แล�
 - เลือกลูกค้า + ช่วงวันที่เผยแพร่ → ได้ตารางสรุป Content งานขายที่เผยแพร่แล้ว พร้อม Views / Reach / Reactions / Comments / Shares / Link clicks และยอดรวม (ติ๊กเลือกเฉพาะบางการ์ดได้)
 - 🖨 พิมพ์ / บันทึก PDF จากเบราว์เซอร์ (ซ่อนเมนูให้อัตโนมัติ) · ⬇ CSV (เปิดใน Excel ภาษาไทยได้)
 - ใส่ลิงก์ไฟล์รายงาน (Drive) แล้วกด "รายงานเสร็จแล้ว" / "ส่งให้ลูกค้าแล้ว" — ย้ายการ์ดตามกติกาเดิม (วันที่ส่งบันทึกอัตโนมัติ) การ์ดที่ย้ายไม่ได้ถูกข้ามพร้อมเหตุผล
+
+## ดึงข้อมูล Facebook อัตโนมัติ (2/12/2026)
+ทุกวันที่ 1 เวลา 08:00 น. (Cron `0 1 1 * *` ใน `wrangler.jsonc` → `worker.ts`) ระบบดึงข้อมูลเดือนที่แล้วจาก Meta Graph API แล้วนำเข้าเหมือนนำเข้า CSV:
+Facebook Ads ระดับแอด → `META_ADS` · โพสต์เพจที่ลงในเดือนนั้น (ยอดสะสม ณ วันที่ดึง) → `FB_PAGE_POSTS` · ผู้ชมเพจรายวัน → `FB_PAGE_INSIGHTS`
+ดูผล / ทดสอบ / ดึงเอง: ตั้งค่า → ตั้งค่าระบบ → "ดึงข้อมูล Facebook อัตโนมัติ" (Super Admin) · ทุกรอบอยู่ใน ประวัติการนำเข้า (ลบทั้งชุดได้)
+
+### สร้างรหัสเชื่อมต่อ (ทำครั้งเดียว · ต้องเป็น Admin ของ Meta Business ที่ดูแลเพจและบัญชีโฆษณา)
+1. https://developers.facebook.com/apps → Create app → ประเภท **Business** → เลือก Business portfolio ของ NAYOO
+2. ในแอป: Add product → **Marketing API** (สำหรับ ads_read)
+3. https://business.facebook.com/settings → Users → **System users** → Add → ชื่อ `nayoo-dashboard` บทบาท **Admin**
+4. ที่ System user นั้น → **Assign assets**: เพจ NAYOO (สิทธิ์ดูข้อมูล/Insights) + บัญชีโฆษณา (สิทธิ์ดูผลงาน) · Apps → เพิ่มแอปจากข้อ 1
+5. **Generate new token** → เลือกแอปจากข้อ 1 · วันหมดอายุ **Never** · สิทธิ์: `ads_read`, `pages_read_engagement`, `read_insights`, `pages_show_list`, `business_management` → คัดลอก token
+6. หา ID: บัญชีโฆษณา = ตัวเลขใน Ads Manager (`act=` ใน URL) · เพจ = Page settings → About → Page ID
+7. Cloudflare → Workers & Pages → **buriram-nayoo-dashboard** → Settings → Variables and Secrets:
+   | ชื่อ | ชนิด | ค่า |
+   |---|---|---|
+   | `META_ACCESS_TOKEN` | Secret | token จากข้อ 5 |
+   | `META_AD_ACCOUNT_ID` | Text | ตัวเลขบัญชีโฆษณา (ใส่ `act_` หรือไม่ก็ได้) |
+   | `META_PAGE_ID` | Text | ตัวเลข Page ID |
+   | `META_GRAPH_VERSION` | Text (ไม่บังคับ) | ค่าเริ่ม `v25.0` |
+8. Deploy → เปิด ตั้งค่าระบบ → กด **ทดสอบการเชื่อมต่อ** (ต้องเห็นชื่อบัญชีโฆษณาและชื่อเพจ) → กด **ดึงข้อมูลตอนนี้** เพื่อลองเดือนที่แล้ว
+
+หมายเหตุ: token ห้ามใส่ในโค้ด · token เสีย/ถูกถอนสิทธิ์ → หน้าตั้งค่าระบบแจ้ง "หมดอายุหรือไม่ถูกต้อง" ให้สร้างใหม่ (ข้อ 5) · Meta เลิกตัวชี้วัด Reach แบบเก่า (post_impressions_unique) ปี 2026 จึงใช้ "Unique viewers" (post_total_media_view_unique) แทน — ตัวเลขอาจต่างจากไฟล์ส่งออกเก่าเล็กน้อย

@@ -1,0 +1,218 @@
+/**
+ * ดึงข้อมูล Facebook Ads + Facebook Page จาก Meta Graph API อัตโนมัติ (2/12/2026)
+ * - ทำงานทุกวันที่ 1 ของเดือน (Cron ใน worker.ts) ดึงข้อมูล "เดือนที่แล้ว" · Super Admin กดดึงเองได้ที่ ตั้งค่าระบบ
+ * - แปลงเป็นไฟล์รูปแบบเดียวกับที่ส่งออกจาก Meta แล้วนำเข้าผ่านระบบนำเข้า CSV เดิม (กันซ้ำ / ประวัติการนำเข้า / ลบทั้งชุดได้)
+ *   · Facebook Ads (ระดับแอด ทั้งเดือน) → META_ADS
+ *   · โพสต์เพจที่ลงในเดือนนั้น (ยอดสะสม Lifetime ณ วันที่ดึง) → FB_PAGE_POSTS
+ *   · ผู้ชมเพจรายวัน (Viewers) → FB_PAGE_INSIGHTS
+ * - ตั้งค่า (Cloudflare → Worker → Variables and Secrets): META_ACCESS_TOKEN (Secret: System User token)
+ *   · META_AD_ACCOUNT_ID (เช่น act_1234567890) · META_PAGE_ID (ตัวเลข ID เพจ) · META_GRAPH_VERSION (ไม่บังคับ ค่าเริ่ม v25.0)
+ */
+import { appendRows, readTab, toRow, updateById } from "./sheets";
+import { runCommit, HttpError } from "./import/service";
+import { writeAudit } from "./audit";
+import { logError } from "./log";
+
+export const META_ACTOR = "meta-sync";
+const LAST_KEY = "meta_sync_last";
+export class MetaError extends Error { constructor(message: string, public code = "META") { super(message); } }
+
+type Fetcher = (url: string) => Promise<Response>;
+let fetcher: Fetcher = (u) => fetch(u);
+export function setMetaFetchForTest(f: Fetcher | null) { fetcher = f ?? ((u) => fetch(u)); }
+
+export function metaConfig() {
+  const token = (process.env.META_ACCESS_TOKEN ?? "").trim();
+  const acct = (process.env.META_AD_ACCOUNT_ID ?? "").trim().replace(/^(?!act_)/, "act_");
+  const page = (process.env.META_PAGE_ID ?? "").trim();
+  const ver = (process.env.META_GRAPH_VERSION ?? "v25.0").trim();
+  return { token, ads: token && /^act_\d+$/.test(acct) ? acct : "", page: token && /^\d+$/.test(page) ? page : "", ver: /^v\d+\.\d+$/.test(ver) ? ver : "v25.0", ready: !!token };
+}
+
+type Json = Record<string, unknown>;
+async function graph(path: string, params: Record<string, string>, token: string, ver: string): Promise<Json> {
+  const u = new URL(`https://graph.facebook.com/${ver}/${path.replace(/^\//, "")}`);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  u.searchParams.set("access_token", token);
+  return getUrl(u.toString());
+}
+async function getUrl(url: string): Promise<Json> {
+  let r: Response;
+  try { r = await fetcher(url); } catch (e) { throw new MetaError(`เชื่อมต่อ Meta ไม่ได้: ${e instanceof Error ? e.message : e}`, "NETWORK"); }
+  const j = (await r.json().catch(() => ({}))) as Json;
+  if (!r.ok || j.error) {
+    const err = (j.error ?? {}) as { message?: string; code?: number; error_subcode?: number };
+    const msg = String(err.message ?? `HTTP ${r.status}`);
+    if (err.code === 190) throw new MetaError(`รหัสเชื่อมต่อ Meta หมดอายุหรือไม่ถูกต้อง — สร้าง System User token ใหม่ (${msg})`, "TOKEN");
+    if (err.code === 10 || err.code === 200) throw new MetaError(`รหัสเชื่อมต่อไม่มีสิทธิ์พอ — ตรวจสิทธิ์ ads_read / pages_read_engagement / read_insights และการมอบหมายเพจ/บัญชีโฆษณาให้ System User (${msg})`, "PERMISSION");
+    throw new MetaError(`Meta ตอบผิดพลาด: ${msg}`, "API");
+  }
+  return j;
+}
+/** อ่านทุกหน้า (paging.next) · กันวนไม่จบด้วยเพดาน */
+async function allPages(first: Json, max = 40): Promise<Json[]> {
+  const out: Json[] = []; let cur: Json | null = first;
+  for (let i = 0; cur && i < max; i++) {
+    out.push(...((cur.data as Json[]) ?? []));
+    const next: string | undefined = (cur.paging as { next?: string } | undefined)?.next;
+    cur = next ? await getUrl(next) : null;
+  }
+  return out;
+}
+
+// ---------- ช่วงเวลา (เวลาไทย) ----------
+export function monthRange(month: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new MetaError("เดือนต้องเป็นรูปแบบ YYYY-MM", "BAD_MONTH");
+  const [y, m] = month.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { start: `${month}-01`, end: `${month}-${String(last).padStart(2, "0")}`, sinceUnix: Date.UTC(y, m - 1, 1) / 1000 - 7 * 3600, untilUnix: Date.UTC(y, m, 1) / 1000 - 7 * 3600 };
+}
+export function previousMonth(now = new Date()) {
+  const bkk = new Date(now.getTime() + 7 * 3600_000), y = bkk.getUTCFullYear(), m = bkk.getUTCMonth(); // m = เดือนนี้ (0-11)
+  return m === 0 ? `${y - 1}-12` : `${y}-${String(m).padStart(2, "0")}`;
+}
+const bkkParts = (iso: string) => { const d = new Date(Date.parse(iso) + 7 * 3600_000); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes() }; };
+const p2 = (n: number) => String(n).padStart(2, "0");
+/** รูปแบบเดียวกับไฟล์ส่งออกของ Meta: MM/DD/YYYY HH:mm (เวลาไทย) */
+export const mdyTime = (iso: string) => { const t = bkkParts(iso); return `${p2(t.mo)}/${p2(t.d)}/${t.y} ${p2(t.h)}:${p2(t.mi)}`; };
+
+// ---------- CSV ----------
+const cell = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+export const toCsv = (headers: string[], rows: (string | number | null | undefined)[][]) => [headers, ...rows].map((r) => r.map(cell).join(",")).join("\n");
+
+// ---------- Facebook Ads ----------
+type ResultVal = { indicator?: string; values?: { value?: string | number }[] };
+const firstResult = (v: unknown) => { const r = (Array.isArray(v) ? v[0] : undefined) as ResultVal | undefined; return { indicator: r?.indicator ?? "", value: r?.values?.[0]?.value ?? "" }; };
+const money = (minor: unknown) => (minor === undefined || minor === null || minor === "" ? "" : String(Number(minor) / 100));
+export const ADS_HEADERS = ["Reporting starts", "Reporting ends", "Campaign name", "Ad set name", "Ad name", "Account name", "Ad delivery", "Attribution setting", "Results", "Result indicator", "Cost per results",
+  "Ad set budget", "Ad set budget type", "Amount spent (THB)", "Impressions", "Reach", "Clicks (all)", "CPC (all)", "Ends", "Bid type", "Quality ranking", "Engagement rate ranking", "Conversion rate ranking"];
+export async function fetchAdsCsv(month: string, cfg = metaConfig()) {
+  const r = monthRange(month);
+  const insights = await allPages(await graph(`${cfg.ads}/insights`, {
+    level: "ad", time_range: JSON.stringify({ since: r.start, until: r.end }), limit: "500",
+    fields: "ad_id,ad_name,adset_name,campaign_name,account_name,spend,impressions,reach,clicks,cpc,quality_ranking,engagement_rate_ranking,conversion_rate_ranking,results,cost_per_result,attribution_setting,date_start,date_stop",
+  }, cfg.token, cfg.ver));
+  const ads = new Map<string, Json>();
+  if (insights.length) for (const a of await allPages(await graph(`${cfg.ads}/ads`, { fields: "id,effective_status,adset{daily_budget,lifetime_budget,end_time,bid_strategy}", limit: "500", effective_status: JSON.stringify(["ACTIVE", "PAUSED", "ARCHIVED", "CAMPAIGN_PAUSED", "ADSET_PAUSED", "DISAPPROVED", "WITH_ISSUES", "IN_PROCESS", "PENDING_REVIEW"]) }, cfg.token, cfg.ver))) ads.set(String(a.id), a);
+  const rows = insights.filter((x) => Number(x.spend ?? 0) > 0 || Number(x.impressions ?? 0) > 0).map((x) => {
+    const a = ads.get(String(x.ad_id)), set = (a?.adset ?? {}) as Json, res = firstResult(x.results), cpr = firstResult(x.cost_per_result);
+    const daily = set.daily_budget, life = set.lifetime_budget;
+    return [r.start, r.end, x.campaign_name, x.adset_name, x.ad_name, x.account_name, String(a?.effective_status ?? "").toLowerCase(), Array.isArray(x.attribution_setting) ? "" : x.attribution_setting,
+      res.value, res.indicator, cpr.value, daily ? money(daily) : life ? money(life) : "", daily ? "Daily" : life ? "Lifetime" : "",
+      x.spend, x.impressions, x.reach, x.clicks, x.cpc, set.end_time ? String(set.end_time).slice(0, 10) : "Ongoing", set.bid_strategy ?? "",
+      x.quality_ranking, x.engagement_rate_ranking, x.conversion_rate_ranking] as (string | number)[];
+  });
+  return { csv: toCsv(ADS_HEADERS, rows), rows: rows.length, start: r.start, end: r.end };
+}
+
+// ---------- Facebook Page ----------
+async function pageToken(cfg: ReturnType<typeof metaConfig>) {
+  const p = await graph(cfg.page, { fields: "name,access_token" }, cfg.token, cfg.ver);
+  return { name: String(p.name ?? ""), token: String(p.access_token ?? "") || cfg.token };
+}
+export const POST_HEADERS = ["Post ID", "Page ID", "Page name", "Title", "Description", "Publish time", "Permalink", "Post type", "Date", "Views", "Reach", "Reactions, Comments and Shares", "Reactions", "Comments", "Shares", "Total clicks", "Link Clicks", "Other Clicks"];
+/** ตัวชี้วัดโพสต์ (ชื่อใหม่หลัง Meta เลิก post_impressions_* ปี 2026) — ตัวไหนใช้ไม่ได้จะข้ามไป */
+export const POST_METRICS = ["post_media_view", "post_total_media_view_unique", "post_clicks_by_type"];
+const POST_TYPE: Record<string, string> = { added_photos: "Photo", added_video: "Video", shared_story: "Link", mobile_status_update: "Text", created_event: "Event", published_story: "Text" };
+export async function fetchPostsCsv(month: string, cfg = metaConfig()) {
+  const r = monthRange(month), pg = await pageToken(cfg);
+  const posts = await allPages(await graph(`${cfg.page}/posts`, {
+    since: String(r.sinceUnix), until: String(r.untilUnix), limit: "100",
+    fields: "id,created_time,message,permalink_url,status_type,shares,comments.summary(true).limit(0),reactions.summary(true).limit(0)",
+  }, pg.token, cfg.ver));
+  // ตัวชี้วัดของแต่ละโพสต์ (ทีละ 25 โพสต์) · ถ้ามีตัวชี้วัดที่ Meta ไม่รู้จัก → ลองทีละตัว แล้วใช้เฉพาะที่ได้
+  let metrics = [...POST_METRICS]; const skipped: string[] = [];
+  const ins = new Map<string, Record<string, unknown>>();
+  const load = async (ids: string[], ms: string[]) => graph("", { ids: ids.join(","), fields: `insights.metric(${ms.join(",")})` }, pg.token, cfg.ver);
+  for (let i = 0; i < posts.length; i += 25) {
+    const ids = posts.slice(i, i + 25).map((p) => String(p.id));
+    let j: Json;
+    try { j = await load(ids, metrics); }
+    catch (e) {
+      if (!(e instanceof MetaError) || e.code !== "API") throw e;
+      const ok: string[] = [];
+      for (const m of metrics) { try { await load([ids[0]], [m]); ok.push(m); } catch (e2) { if (e2 instanceof MetaError && e2.code !== "API") throw e2; skipped.push(m); } }
+      metrics = ok; if (!metrics.length) break;
+      j = await load(ids, metrics);
+    }
+    for (const id of ids) {
+      const vals: Record<string, unknown> = {};
+      for (const it of (((j[id] as Json)?.insights as Json)?.data as Json[]) ?? []) vals[String(it.name)] = ((it.values as Json[]) ?? [])[0]?.value;
+      ins.set(id, vals);
+    }
+  }
+  const n = (v: unknown) => (v === undefined || v === null || v === "" ? "" : Number(v));
+  const rows = posts.map((p) => {
+    const id = String(p.id), [pageId, postId] = id.includes("_") ? id.split("_") : [cfg.page, id], v = ins.get(id) ?? {};
+    const clicks = (v.post_clicks_by_type ?? null) as Record<string, number> | null;
+    const total = clicks ? Object.values(clicks).reduce((s, x) => s + Number(x || 0), 0) : "", link = clicks ? Number(clicks["link clicks"] ?? 0) : "";
+    const reacts = Number(((p.reactions as Json)?.summary as Json)?.total_count ?? 0), comments = Number(((p.comments as Json)?.summary as Json)?.total_count ?? 0), shares = Number((p.shares as Json)?.count ?? 0);
+    const msg = String(p.message ?? "");
+    return [postId, pageId, pg.name, msg.split("\n")[0].slice(0, 200), msg.slice(0, 500), mdyTime(String(p.created_time)), p.permalink_url, POST_TYPE[String(p.status_type)] ?? String(p.status_type ?? ""), "Lifetime",
+      n(v.post_media_view), n(v.post_total_media_view_unique), reacts + comments + shares, reacts, comments, shares, total, link, total === "" ? "" : Number(total) - Number(link)] as (string | number)[];
+  });
+  return { csv: toCsv(POST_HEADERS, rows), rows: rows.length, skippedMetrics: [...new Set(skipped)] };
+}
+/** ผู้ชมเพจรายวัน (Unique viewers) */
+export async function fetchViewersCsv(month: string, cfg = metaConfig()) {
+  const r = monthRange(month), pg = await pageToken(cfg);
+  const j = await graph(`${cfg.page}/insights`, { metric: "page_total_media_view_unique", period: "day", since: String(r.sinceUnix), until: String(r.untilUnix + 86400) }, pg.token, cfg.ver);
+  const vals = (((j.data as Json[]) ?? [])[0]?.values as { value: number; end_time: string }[]) ?? [];
+  // end_time = สิ้นวันตามเวลาแปซิฟิก → วันของค่านั้น = end_time − 1 วัน
+  const rows = vals.map((v) => [new Date(Date.parse(v.end_time) - 864e5).toISOString().slice(0, 10), v.value] as (string | number)[]).filter((x) => String(x[0]) >= r.start && String(x[0]) <= r.end);
+  return { csv: toCsv(["Date", "Viewers"], rows), rows: rows.length };
+}
+
+// ---------- รวม: ดึง + นำเข้า ----------
+export type PartResult = { part: string; status: "ok" | "skip" | "error"; rows?: number; inserted?: number; updated?: number; message?: string };
+async function commit(part: string, specId: string, file: { csv: string; rows: number }, month: string, extra: { reportStart?: string; reportEnd?: string } = {}): Promise<PartResult> {
+  if (!file.rows) return { part, status: "skip", rows: 0, message: "ไม่มีข้อมูลในเดือนนี้" };
+  try {
+    const r = await runCommit({ filename: `meta-api_${specId}_${month}_${new Date().toISOString().slice(0, 10)}.csv`, text: file.csv, specId, ...extra, allowMissing: true }, META_ACTOR, "super_admin") as { counts?: { insert?: number; update?: number } };
+    return { part, status: "ok", rows: file.rows, inserted: r.counts?.insert ?? 0, updated: r.counts?.update ?? 0 };
+  } catch (e) {
+    if (e instanceof HttpError && (e.code === "DUPLICATE_FILE" || e.code === "NOTHING_TO_IMPORT")) return { part, status: "skip", rows: file.rows, message: e.code === "DUPLICATE_FILE" ? "ข้อมูลเหมือนรอบก่อน ไม่มีอะไรใหม่" : e.message };
+    return { part, status: "error", rows: file.rows, message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function runMetaSync(month: string, actor: string) {
+  const cfg = metaConfig();
+  if (!cfg.ready) throw new MetaError("ยังไม่ได้ตั้งค่า META_ACCESS_TOKEN", "NOT_CONFIGURED");
+  monthRange(month);
+  const parts: PartResult[] = [];
+  const guard = async (part: string, fn: () => Promise<PartResult>) => { try { parts.push(await fn()); } catch (e) { logError(`meta-sync.${part}`, e); parts.push({ part, status: "error", message: e instanceof Error ? e.message : String(e) }); } };
+  if (cfg.ads) await guard("Facebook Ads", async () => { const f = await fetchAdsCsv(month, cfg); return commit("Facebook Ads", "fb_ads", f, month, { reportStart: f.start, reportEnd: f.end }); });
+  else parts.push({ part: "Facebook Ads", status: "skip", message: "ยังไม่ได้ตั้ง META_AD_ACCOUNT_ID" });
+  if (cfg.page) {
+    await guard("โพสต์ Facebook Page", async () => { const f = await fetchPostsCsv(month, cfg); const r = await commit("โพสต์ Facebook Page", "fb_page", f, month); if (f.skippedMetrics.length) r.message = `${r.message ? r.message + " · " : ""}Meta ไม่มีตัวชี้วัด: ${f.skippedMetrics.join(", ")}`; return r; });
+    await guard("ผู้ชมเพจรายวัน", async () => { const r = monthRange(month); return commit("ผู้ชมเพจรายวัน", "fb_page_viewers", await fetchViewersCsv(month, cfg), month, { reportStart: r.start, reportEnd: r.end }); });
+  } else parts.push({ part: "Facebook Page", status: "skip", message: "ยังไม่ได้ตั้ง META_PAGE_ID" });
+  const result = { month, at: new Date().toISOString(), by: actor, parts };
+  await saveLast(result);
+  await writeAudit(actor, "meta_sync", "import", month, parts.map((p) => `${p.part}: ${p.status}${p.rows !== undefined ? ` ${p.rows} แถว` : ""}${p.message ? ` (${p.message.slice(0, 80)})` : ""}`).join(" · "));
+  return result;
+}
+
+/** ทดสอบการเชื่อมต่อ: ชื่อบัญชีโฆษณา / ชื่อเพจ (ไม่นำเข้าอะไร) */
+export async function testMeta() {
+  const cfg = metaConfig();
+  if (!cfg.ready) throw new MetaError("ยังไม่ได้ตั้งค่า META_ACCESS_TOKEN", "NOT_CONFIGURED");
+  const out: { ads?: string; page?: string; errors: string[] } = { errors: [] };
+  if (cfg.ads) { try { const a = await graph(cfg.ads, { fields: "name,currency,account_status" }, cfg.token, cfg.ver); out.ads = `${a.name} (${a.currency})`; } catch (e) { out.errors.push(`บัญชีโฆษณา: ${e instanceof Error ? e.message : e}`); } }
+  else out.errors.push("ยังไม่ได้ตั้ง META_AD_ACCOUNT_ID");
+  if (cfg.page) { try { out.page = (await pageToken(cfg)).name; } catch (e) { out.errors.push(`เพจ: ${e instanceof Error ? e.message : e}`); } }
+  else out.errors.push("ยังไม่ได้ตั้ง META_PAGE_ID");
+  return out;
+}
+
+async function saveLast(v: unknown) {
+  try {
+    const t = await readTab("APP_CONFIG"), now = new Date().toISOString();
+    const row = { config_key: LAST_KEY, config_value: JSON.stringify(v).slice(0, 4000), description: "ผลการดึงข้อมูล Meta อัตโนมัติล่าสุด", updated_at: now };
+    const cur = t.rows.find((r) => r.config_key === LAST_KEY);
+    if (!(cur && (await updateById("APP_CONFIG", t.headers, "config_key", LAST_KEY, toRow(t.headers, { ...cur, ...row }))))) await appendRows("APP_CONFIG", [toRow(t.headers, row)]);
+  } catch (e) { logError("meta-sync.saveLast", e); }
+}
+export async function lastMetaSync(): Promise<unknown> {
+  try { const v = (await readTab("APP_CONFIG")).rows.find((r) => r.config_key === LAST_KEY)?.config_value; return v ? JSON.parse(v) : null; } catch { return null; }
+}

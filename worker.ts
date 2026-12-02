@@ -1,0 +1,21 @@
+/**
+ * จุดเริ่มของ Worker (2/12/2026): เว็บ Next.js (OpenNext) + งานตั้งเวลา (Cron)
+ * - fetch = เว็บตามเดิม
+ * - scheduled = Cron ใน wrangler.jsonc (ทุกวันที่ 1 เวลา 08:00 น. ไทย) → เรียก /api/cron/meta-sync ภายใน Worker เอง
+ *   ยืนยันด้วย x-cron-key = HMAC(AUTH_SECRET) — คนนอกเรียกไม่ได้
+ */
+// @ts-ignore — ไฟล์นี้สร้างตอน build (opennextjs-cloudflare build)
+import { default as handler } from "./.open-next/worker.js";
+import { cronKey } from "./src/lib/cron-key";
+
+type Env = { AUTH_SECRET?: string } & Record<string, unknown>;
+type Ctx = { waitUntil(p: Promise<unknown>): void; passThroughOnException?(): void };
+
+export default {
+  fetch: handler.fetch,
+  async scheduled(_event: unknown, env: Env, ctx: Ctx) {
+    if (!env.AUTH_SECRET) { console.error("cron: AUTH_SECRET missing"); return; }
+    const req = new Request("https://cron.internal/api/cron/meta-sync", { method: "POST", headers: { "x-cron-key": await cronKey(env.AUTH_SECRET) } });
+    ctx.waitUntil(Promise.resolve(handler.fetch(req, env, ctx)).then(async (r: Response) => console.log("cron meta-sync", r.status, (await r.text()).slice(0, 2000))).catch((e: unknown) => console.error("cron meta-sync failed", e)));
+  },
+};

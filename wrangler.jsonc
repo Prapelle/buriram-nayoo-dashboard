@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "buriram-nayoo-dashboard",
-  "main": ".open-next/worker.js",
+  "main": "worker.ts", // Next.js (OpenNext) + Cron (2/12/2026)
   "compatibility_date": "2026-10-15",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   // บันทึก log / error ของเว็บจริง (Workers Logs — ดูได้ที่ Cloudflare Dashboard → Workers → buriram-nayoo-dashboard → Logs)
@@ -12,6 +12,8 @@
   "d1_databases": [{ "binding": "DB", "database_name": "nayoo-db", "database_id": "450e7217-8998-4d59-9fcf-da19d336019e" }],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // ค่าที่ไม่ลับ ตั้งตรงนี้ได้; ค่าลับ (AUTH_SECRET, AUTH_GOOGLE_SECRET, GOOGLE_PRIVATE_KEY) ใช้ `wrangler secret put`
+  // ดึงข้อมูล Facebook Ads / Page ของเดือนที่แล้ว ทุกวันที่ 1 เวลา 01:00 UTC = 08:00 น. ไทย
+  "triggers": { "crons": ["0 1 1 * *"] },
   "vars": {
     "AUTH_TRUST_HOST": "true"
   }
