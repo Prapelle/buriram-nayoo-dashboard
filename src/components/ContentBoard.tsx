@@ -41,6 +41,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
   const [b, setB] = useState<Board | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [q, setQ] = useState(""); const [who, setWho] = useState(""); const [cust, setCust] = useState(""); const [salesOnly, setSalesOnly] = useState(false); const [crcOnly, setCrcOnly] = useState(false);
+  const [stageF, setStageF] = useState(""); // ปฏิทิน: กรองตามสถานะงาน (3/12/2026) · "__open" = ยังไม่ลง (ก่อน PUBLISHED)
   const [tab, setTab] = useState(""); const [dragId, setDragId] = useState(""); const [over, setOver] = useState("");
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [edit, setEdit] = useState<Card | "new" | null>(null);
@@ -170,6 +171,12 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">ลูกค้า</span><select value={cust} onChange={(e) => setCust(e.target.value)} className="h-9 max-w-44 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"><option value="">ทั้งหมด</option>{b?.customers.map((u) => <option key={u.developer_id} value={u.developer_id}>{u.name}</option>)}</select></label>
         <label className="flex h-9 items-center gap-1.5 text-sm"><input type="checkbox" checked={salesOnly} onChange={(e) => setSalesOnly(e.target.checked)} />เฉพาะงานขาย</label>
         <label className="flex h-9 items-center gap-1.5 text-sm"><input type="checkbox" checked={crcOnly} onChange={(e) => setCrcOnly(e.target.checked)} />เฉพาะงาน CRC</label>
+        {view === "calendar" && (
+          <select aria-label="กรองตามสถานะงาน" value={stageF} onChange={(e) => setStageF(e.target.value)} className={`h-9 rounded-lg border px-2.5 text-sm ${stageF ? "border-brand-600 bg-brand-50 font-medium text-brand-700" : "border-slate-300 bg-white"}`}>
+            <option value="">สถานะ: ทั้งหมด</option>
+            <option value="__open">ยังไม่ลง (ก่อน PUBLISHED)</option>
+            {[...PROD_STAGES, ...REPORT_STAGES].map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>)}
         {!readOnly && <><button type="button" disabled={matching} onClick={matchFb} className={`${btn.secondary} ml-auto`} title="จับคู่การ์ดที่ยังไม่มี Post ID กับโพสต์ Facebook ที่นำเข้าแล้ว (ตามวันที่ + ข้อความ)">{matching ? "กำลังจับคู่…" : "🔗 จับคู่โพสต์ Facebook"}</button>
         <button type="button" onClick={() => { setNewDay(""); setEdit("new"); }} className={btn.primary}>＋ เพิ่ม Content</button></>}
       </div>
@@ -178,7 +185,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
       {view === "archive" && <ContentArchive canRestore={!readOnly} reloadKey={archKey} onOpen={(id) => void openArchived(id)} onRestored={(code) => { setMsg({ type: "ok", text: `${code} นำกลับบอร์ดแล้ว` }); void load(true); }} />}
       {archCard && <CardView card={archCard} me={me} canComment={canComment} canModerate={canModerate} archived onClose={() => setArchCard(null)} onRestore={readOnly ? undefined : () => void archiveAct(archCard, "restore")} claiming={busy.has(archCard.card_id)} />}
       {state === "ok" && b && view === "calendar" && (
-        <ContentCalendar cards={shown} today={b.today} stageCls={HEAD} busy={busy} readOnly={readOnly} onOpen={(c) => setViewId(c.card_id)} onReschedule={(c, d) => void reschedule(c, d)} onAdd={(d) => { setNewDay(d); setEdit("new"); }} />)}
+        <ContentCalendar cards={stageF ? shown.filter((c) => (stageF === "__open" ? (PROD_STAGES as readonly string[]).slice(0, -1).includes(c.stage) : c.stage === stageF)) : shown} today={b.today} stageCls={HEAD} busy={busy} readOnly={readOnly} onOpen={(c) => setViewId(c.card_id)} onReschedule={(c, d) => void reschedule(c, d)} onAdd={(d) => { setNewDay(d); setEdit("new"); }} />)}
       {state === "ok" && b && view === "board" && (
         <>
           <BoardTabs tabs={STAGES.map((k) => ({ key: k, label: k, count: cols[k]?.length ?? 0, cls: HEAD[k] }))} active={active} onPick={setTab} />
