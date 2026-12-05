@@ -8,6 +8,7 @@ import { BUY_NEEDS, SELL_NEEDS } from "./lead-options";
 import { todayBkk } from "./leads";
 import { bkkDay, devFollowUps, kindOf, type Dev } from "./developers";
 import { staleDayOf, TEAM_FREE_STAGES } from "./perf-admin";
+import { pushLater } from "./push-service";
 import { ART_DUTIES, ART_STAGE, cardHref, devHref, leadHref, NOTIF_COLUMNS, NOTIF_LIST_LIMIT, NOTIF_RETENTION_DAYS, NOTIF_TAB, recipients, type NotifInput, type NotifItem, type Todo } from "./notify";
 
 /**
@@ -44,11 +45,14 @@ export async function notify(items: NotifInput[], actor: string) {
     if (!db) return 0;
     await existingTabs([NOTIF_TAB]); // ให้ตารางถูกสร้าง (ตารางเกิดบน D1) · ไม่อ่านทั้งตาราง
     const now = new Date().toISOString();
-    await D.appendRows(db, NOTIF_TAB, list.map((n) => NOTIF_COLUMNS.map((c) => ({
-      notif_id: crypto.randomUUID(), user_email: n.to, kind: n.kind, title: n.title.slice(0, 300), body: String(n.body ?? "").slice(0, 500), href: n.href,
+    const ids = list.map(() => crypto.randomUUID());
+    await D.appendRows(db, NOTIF_TAB, list.map((n, i) => NOTIF_COLUMNS.map((c) => ({
+      notif_id: ids[i], user_email: n.to, kind: n.kind, title: n.title.slice(0, 300), body: String(n.body ?? "").slice(0, 500), href: n.href,
       ref_type: n.ref_type, ref_id: n.ref_id, actor: norm(actor), created_at: now, read_at: "",
     } as Row)[c])));
     await purgeOldNotifs();
+    // โนติบนมือถือ (5/12/2026): ส่งข้อความเดียวกับในกระดิ่ง ไปทุกเครื่องที่ผู้รับเปิดรับไว้ (เบื้องหลัง ไม่ทำให้การบันทึกช้า)
+    await pushLater(list.map((n, i) => ({ to: n.to, title: n.title.slice(0, 300), body: String(n.body ?? "").slice(0, 500), href: n.href, id: ids[i] })));
     return list.length;
   } catch (e) { logError("notify", e); return 0; }
 }
