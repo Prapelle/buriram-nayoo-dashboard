@@ -172,5 +172,18 @@ await t("ผู้ร่วมงาน / รับงาน เฉพาะค�
   const c = (await CS.getBoard()).cards.find((x) => x.card_id === r.card_id)!;
   await CS.saveCard({ title: "การ์ดเก่า แก้ชื่อ", content_type: "Knowledge", updated_at_seen: c.updated_at, members: [{ email: AE, duty: "Writer", is_main: true }, { email: MK, duty: "Writer", is_main: false }] }, ADMIN, r.card_id);
 });
+await t("โนติบนมือถือ (5/12/2026): ทุกการแจ้งเตือนที่เข้ากระดิ่ง ส่ง Web Push ไปเครื่องของผู้รับด้วย · ผู้ทำไม่ได้รับ", async () => {
+  const P = await import("../src/lib/push-service");
+  const kp = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
+  const W = await import("../src/lib/webpush");
+  const key = W.b64u(await crypto.subtle.exportKey("raw", kp.publicKey)), auth = W.b64u(crypto.getRandomValues(new Uint8Array(16)));
+  await P.subscribe(AE, { endpoint: "https://push.example/ae", p256dh: key, auth }, "test");
+  await P.subscribe(ADMIN, { endpoint: "https://push.example/admin", p256dh: key, auth }, "test");
+  const hits: string[] = [], real = globalThis.fetch;
+  globalThis.fetch = (async (u: string) => { hits.push(u); return new Response(null, { status: 201 }); }) as typeof fetch;
+  try { assert.equal(await NS.notify([{ to: AE, kind: "assign", title: "มอบงาน", href: "/", ref_type: "x", ref_id: "push" }, { to: ADMIN, kind: "assign", title: "ตัวเอง", href: "/", ref_type: "x", ref_id: "push" }], ADMIN), 1); }
+  finally { globalThis.fetch = real; }
+  assert.deepEqual(hits, ["https://push.example/ae"]);
+});
 D.setD1ForTest(null); ST.invalidateD1State();
 console.log("ผ่านทั้งหมด (การแจ้งเตือน)");

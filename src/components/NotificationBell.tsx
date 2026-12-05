@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { NotifItem, Todo } from "@/lib/notify";
+import { PushToggle, registerSw } from "@/components/PushToggle";
 
 /**
  * กระดิ่งแจ้งเตือน (20/11/2026) บนแถบด้านบน
@@ -59,7 +60,22 @@ export function NotificationBell() {
   };
   const readAll = () => { setD((x) => x && ({ ...x, unread: 0, items: x.items.map((i) => ({ ...i, read_at: i.read_at || new Date().toISOString() })) })); void post({ action: "read_all" }); };
 
+  // โนติบนมือถือ (5/12/2026): ลงทะเบียน service worker · กดโนติตอนแอปเปิดอยู่ → เปิดหน้านั้น
+  useEffect(() => {
+    void registerSw();
+    if (!("serviceWorker" in navigator)) return;
+    const m = (e: MessageEvent) => { if (e.data?.type === "open" && typeof e.data.href === "string") router.push(e.data.href); };
+    navigator.serviceWorker.addEventListener("message", m);
+    return () => navigator.serviceWorker.removeEventListener("message", m);
+  }, [router]);
+
   const todos = d?.todos ?? [], unread = d?.unread ?? 0, count = todos.length + unread;
+  // ตัวเลขบนไอคอนแอป (หน้าจอโฮม) = การแจ้งเตือนที่ยังไม่อ่าน
+  useEffect(() => {
+    if (!d) return;
+    const n = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    (unread > 0 ? n.setAppBadge?.(unread) : n.clearAppBadge?.())?.catch(() => {});
+  }, [d, unread]);
   const groups = [...new Set(todos.map((t) => t.group))];
   const toggle = () => { setOpen((o) => { if (!o) { setTab(unread ? "news" : todos.length ? "todo" : "news"); void load(true); } return !o; }); };
 
@@ -77,7 +93,7 @@ export function NotificationBell() {
               <button key={k} type="button" onClick={() => setTab(k)} aria-pressed={tab === k} className={`rounded-full px-3 py-1 text-sm ${tab === k ? "bg-brand-600 font-semibold text-white" : "text-slate-700 hover:bg-slate-100"}`}>{l}</button>))}
             {tab === "news" && unread > 0 && <button type="button" onClick={readAll} className="ml-auto px-2 text-xs text-sky-700 underline">อ่านทั้งหมดแล้ว</button>}
           </div>
-          <div className="max-h-[calc(75vh-3rem)] overflow-y-auto">
+          <div className="max-h-[calc(75vh-6rem)] overflow-y-auto">
             {!d ? <p className="p-4 text-sm text-slate-500">กำลังโหลด…</p>
               : tab === "news" ? (
                 !d.enabled ? <p className="p-4 text-sm text-slate-500">การแจ้งเตือนเมื่อมีการเปลี่ยนแปลงต้องใช้ฐานข้อมูล D1</p>
@@ -96,6 +112,7 @@ export function NotificationBell() {
                       <li key={t.key}><button type="button" onClick={() => go(t.href)} className="flex w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50">
                         <span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${TONE[t.tone]}`} /><span className="min-w-0 flex-1">{t.text}</span></button></li>))}</ul></div>))}
           </div>
+          <PushToggle />
         </div>)}
     </div>
   );
