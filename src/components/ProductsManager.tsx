@@ -31,6 +31,9 @@ export function ProductsManager({ canDelete, readOnly = false }: { canDelete: bo
     const r = await api("/api/account/products", json("PATCH", { from: edit.from, name: edit.name, detail: edit.detail })); setRows(r.products); setEdit(null);
     setMsg({ type: "ok", text: r.updated ? `เปลี่ยนชื่อแล้ว และแก้ที่ใช้งานอยู่ ${r.updated} รายการ` : "บันทึกแล้ว" });
   });
+  // ลบได้ทุกคน (ยกเว้น Observer) เฉพาะ Product ที่ไม่ได้ใช้อยู่ (7/12/2026)
+  const inUse = (p: P) => Number(p.developers) > 0 || Number(p.docs) > 0;
+  const delBtn = (p: P) => <button type="button" disabled={busy || inUse(p)} title={inUse(p) ? "ยังถูกใช้อยู่ที่ Developer / Home Builder หรือในเอกสาร — ลบไม่ได้" : undefined} onClick={() => remove(p)} className={`${btnDanger} disabled:opacity-40`}>🗑 ลบ</button>;
   const remove = (p: P) => { if (window.confirm(`ลบ Product "${p.name}" ?`)) void run(async () => { const r = await api("/api/account/products", json("DELETE", { name: p.name })); setRows(r.products); setMsg({ type: "ok", text: `ลบ "${p.name}" แล้ว` }); }); };
   return (
     <div className="space-y-3">
@@ -53,9 +56,9 @@ export function ProductsManager({ canDelete, readOnly = false }: { canDelete: bo
                   : <><div className="font-medium">{p.name}</div>{p.detail && <div className="mt-0.5 whitespace-pre-line text-xs text-slate-600">{p.detail}</div>}</>}</td>
                 <td className="text-right tabular-nums">{p.developers}</td><td className="text-right tabular-nums">{p.docs}</td>
                 {sets && <>{(["c", "d"] as const).map((k) => <td key={k} className="p-1 text-right"><input inputMode="numeric" aria-label={`${k === "c" ? "จำนวนโพสต์" : "ติดตามผลกี่วัน"} ${p.name}`} value={sets[p.name]?.[k] ?? ""} onChange={(e) => setSets({ ...sets, [p.name]: { ...(sets[p.name] ?? { c: "", d: "" }), [k]: e.target.value } })} onBlur={() => { if (!readOnly) void saveSet(p.name); }} readOnly={readOnly} placeholder="0" className="w-16 rounded-md border border-slate-300 px-1.5 py-1 text-right text-sm" /></td>)}</>}
-                <td className="whitespace-nowrap p-2 text-right">{readOnly ? null : (edit?.from === p.name
+                <td className="whitespace-nowrap p-2 text-right">{readOnly ? (canDelete ? delBtn(p) : null) : (edit?.from === p.name
                   ? <><button type="button" disabled={busy} onClick={rename} className={`${btn.primary} !h-8 !px-3`}>บันทึก</button> <button type="button" disabled={busy} onClick={() => { setEdit(null); setErr(""); }} className={`${btn.secondary} !h-8 !px-3`}>ยกเลิก</button></>
-                  : <><button type="button" disabled={busy} onClick={() => { setEdit({ from: p.name, name: p.name, detail: p.detail ?? "" }); setErr(""); }} className={`${btn.secondary} !h-8 !px-3`}>✎ แก้ไข</button> {canDelete && <button type="button" disabled={busy} onClick={() => remove(p)} className={btnDanger}>🗑 ลบ</button>}</>)}</td>
+                  : <><button type="button" disabled={busy} onClick={() => { setEdit({ from: p.name, name: p.name, detail: p.detail ?? "" }); setErr(""); }} className={`${btn.secondary} !h-8 !px-3`}>✎ แก้ไข</button> {canDelete && delBtn(p)}</>)}</td>
               </tr>))}
           </tbody>
         </table>
