@@ -4,18 +4,17 @@ import { deviceCount, publicKey, pushTo, subscribe, unsubscribe } from "@/lib/pu
 import { logError } from "@/lib/log";
 
 export const dynamic = "force-dynamic";
-const ROLES = ["admin", "ae", "marketing", "production", "observer"] as const;
 
 // โนติบนมือถือ (5/12/2026): GET = กุญแจสาธารณะ + จำนวนเครื่องที่เปิดไว้ · POST = เปิด / ปิด / ส่งทดสอบ บนเครื่องนี้
 export async function GET() {
-  const g = await requireRole([...ROLES]);
+  const g = await requireRole(["admin", "ae", "marketing", "production", "observer"]);
   if (!g.ok) return g.res;
   try { return NextResponse.json({ publicKey: await publicKey(), devices: await deviceCount(g.email) }); }
   catch (e) { logError("push.get", e); return NextResponse.json({ error: "โหลดไม่สำเร็จ" }, { status: 500 }); }
 }
 
 export async function POST(req: Request) {
-  const g = await requireRole([...ROLES]);
+  const g = await requireRole(["admin", "ae", "marketing", "production", "observer"]);
   if (!g.ok) return g.res;
   try {
     const b = (await req.json()) as { action?: string; sub?: { endpoint?: string; keys?: { p256dh?: string; auth?: string } }; endpoint?: string };

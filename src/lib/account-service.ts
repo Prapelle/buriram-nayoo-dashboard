@@ -416,10 +416,10 @@ async function deleteRowsBy(_t: Record<string, Tab>, tab: string, idCol: string,
  * ลบ "ใบเสร็จ" ใบเดียว = ล้างลิงก์ที่รายการชำระ แล้วกด ออกใบเสร็จ ใหม่ได้
  */
 /**
- * ⚠ โหมดทดสอบ (5/11/2026): false = ลบได้ทุกเอกสาร (รวมใบที่มีใบถัดไป / สร้างงานแล้ว — ลบ Job ของใบนั้นด้วย)
- * เทสเสร็จแล้วให้เปลี่ยนเป็น true เพื่อกลับไปใช้กติกาเดิม (ลบไม่ได้ถ้ามีใบถัดไปหรือมีงาน Production)
+ * กติกาการลบเอกสาร (ปิดโหมดทดสอบ 7/12/2026): true = ลบไม่ได้ถ้ามีใบถัดไปหรือมีงาน Production จากใบนี้แล้ว
+ * (false = โหมดทดสอบ: ลบได้ทุกเอกสาร รวม Job ของใบนั้น — ใช้ช่วงทดสอบ 5/11–7/12/2026)
  */
-export const DELETE_RESTRICTED = false;
+export const DELETE_RESTRICTED = true;
 export async function deleteDoc(id: string, actor: string) {
   const t = await load();
   const doc = t.ACC_DOCS.rows.find((d) => d.doc_id === id);
