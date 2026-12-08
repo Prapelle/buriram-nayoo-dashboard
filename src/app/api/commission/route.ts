@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { migratingResponse } from "@/lib/http-errors";
 import { requireRole } from "@/lib/guard";
 import { PerfError } from "@/lib/perf";
-import { CommError, exportCsv, getCommission, savePoints, saveRates, setStatus } from "@/lib/commission-service";
+import { CommError, exportCsv, getCommission, saveRates, setStatus } from "@/lib/commission-service";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ function fail(e: unknown) {
 }
 
 // ค่าคอมรายเดือน (8/12/2026): ทุก Role ดูได้ (เห็นเฉพาะของตัวเอง · Super Admin / Admin เห็นทุกคน — กรองใน service)
-// GET ?month=YYYY-MM · GET ?month=…&format=csv (Admin+) · POST { action: approve|unapprove|lock|unlock|points|rates }
+// GET ?month=YYYY-MM · GET ?month=…&format=csv (Admin+) · POST { action: approve|unapprove|lock|unlock|rates }
 export async function GET(req: Request) {
   const g = await requireRole(["admin", "ae", "marketing", "production", "observer"]);
   if (!g.ok) return g.res;
@@ -31,9 +31,8 @@ export async function POST(req: Request) {
   const g = await requireRole(["admin"]);
   if (!g.ok) return g.res;
   try {
-    const b = (await req.json()) as { action?: string; month?: string; points?: unknown; rates?: unknown };
+    const b = (await req.json()) as { action?: string; month?: string; rates?: unknown };
     const viewer = { email: g.email, role: g.role };
-    if (b.action === "points") return NextResponse.json(await savePoints(String(b.month ?? ""), b.points, viewer));
     if (b.action === "rates") return NextResponse.json(await saveRates(b.rates, viewer));
     return NextResponse.json(await setStatus(String(b.month ?? ""), String(b.action ?? ""), viewer));
   } catch (e) { return fail(e); }

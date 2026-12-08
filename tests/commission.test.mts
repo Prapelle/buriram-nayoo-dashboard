@@ -37,8 +37,9 @@ const base = {
 const r = C.computeCommission({ month: M, ...base });
 const P = (e: string) => r.people.find((p) => p.email === e)!;
 
-await t("Sales: ฐาน = หลังส่วนลดก่อน VAT · Event+Production อัตราเดียวทั้งก้อนตามขั้น · Pure 3% แยก · ผู้ขายในเอกสาร (ตำแหน่ง Sale) ก่อน Staff ลูกค้า · ไม่รวมบรรทัดค่าคอม", () => {
-  const s = P("s@x.com"); assert.equal(s.tier_base, 54000, "(40,000 + 20,000) × 0.9"); assert.equal(s.tier_rate, 0.8); assert.equal(s.byKind.sales_tier, 432);
+await t("Sales: ฐาน = หลังส่วนลดก่อน VAT · Production อัตราเดียวทั้งก้อนตามขั้น · Event ไม่คิดค่าคอม · Pure 3% แยก · ผู้ขายในเอกสาร (ตำแหน่ง Sale) ก่อน Staff ลูกค้า · ไม่รวมบรรทัดค่าคอม", () => {
+  const s = P("s@x.com"); assert.equal(s.tier_base, 18000, "Production 20,000 × 0.9 (Event 40,000 ไม่นับ)"); assert.equal(s.tier_rate, 0.5); assert.equal(s.byKind.sales_tier, 90);
+  assert.ok(!s.items.some((x) => x.note.includes("Event")) && s.items.filter((x) => x.kind === "sales_tier").every((x) => x.base === 18000));
   assert.equal(s.byKind.sales_pure, 270, "10,000 × 0.9 × 3%");
   const h = P("h@x.com"); assert.equal(h.tier_base, 5000, "รับบางส่วนในเดือนนี้ 5,000 (ส่วนเดือนก่อนไม่นับ)"); assert.equal(h.tier_rate, 0.5); assert.equal(h.byKind.sales_tier, 25);
   assert.ok(!s.items.some((x) => x.doc_id === "q3" || x.doc_id === "q4"), "บรรทัดค่าคอมไม่เข้าฐาน Sales");
@@ -50,12 +51,10 @@ await t("ขั้นบันได: 50,000 = 0.5% · 50,001 = 0.8% · 100,001 
 await t("AE ซื้อ 1% (Staff Lead ผู้ซื้อ · ไม่เลือก = ผู้ขายในเอกสาร) · AE ขาย 0.5% เฉพาะที่ผูก Lead ผู้ขาย", () => {
   assert.equal(P("ab@x.com").byKind.ae_buy, 1200, "100,000 + 20,000 → 1%"); assert.equal(P("as@x.com").byKind.ae_sell, 500);
 });
-await t("Team Production: 1% ของ GP (เงินรับบรรทัด Production − ต้นทุนตามสัดส่วนเงินรับ) แบ่งเท่ากัน · แต้มต่างกันได้", () => {
+await t("Team Production: 1% ของ GP (เงินรับบรรทัด Production − ต้นทุนตามสัดส่วนเงินรับ) แบ่งเท่ากันทุกคนที่มีตำแหน่ง Production", () => {
   // q1 Production = 18,000 (รับครบ) → ต้นทุน 6,000 รับรู้ 100% · q2 รับเดือนนี้ 5,000
   assert.equal(r.production.received, 23000); assert.equal(r.production.cost, 6000); assert.equal(r.production.gp, 17000); assert.equal(r.production.pool, 170);
   assert.equal(P("p1@x.com").byKind.production, 85); assert.equal(P("p2@x.com").byKind.production, 85);
-  const r2 = C.computeCommission({ month: M, ...base, points: { "p1@x.com": 3, "p2@x.com": 1 } });
-  assert.equal(r2.people.find((p) => p.email === "p1@x.com")!.byKind.production, 127.5);
 });
 await t("ต้นทุนตามสัดส่วนเงินรับ: รับ 40% เดือนแรก → หักต้นทุน 40% · เดือนถัดไปรับครบ → หักส่วนที่เหลือ · ต้นทุนที่เพิ่มทีหลังหักเดือนที่บันทึก", () => {
   const b = { ...base, docs: [doc("j", { subtotal: "10000", total: "10000" })], lines: [line("j", "งาน", 10000, "Production")], costs: [{ cost_id: "c", root_id: "j", amount: "1000", created_at: "2026-11-02T00:00:00Z" }, { cost_id: "c2", root_id: "j", amount: "500", created_at: "2027-01-05T00:00:00Z" }],

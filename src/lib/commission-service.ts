@@ -34,7 +34,6 @@ function versionsOf(cfg: Row[]): RateVersion[] {
 }
 const toItem = (r: Row): Item => ({ id: r.item_id, month: r.month, email: r.email, kind: r.kind, base: Number(r.base) || 0, rate: Number(r.rate) || 0, amount: Number(r.amount) || 0, note: r.note, payment_id: r.payment_id, doc_id: r.doc_id, doc_no: r.doc_no, receipt_id: r.receipt_id, receipt_no: r.receipt_no, root_id: r.root_id, root_no: r.root_no, adj_of: r.adj_of, adj_month: r.adj_month });
 const monthRow = (t: Record<string, Tab>, month: string) => t[COMM_MONTHS_TAB].rows.find((r) => r.month === month);
-const pointsOf = (r?: Row): Record<string, number> => { try { const o = JSON.parse(r?.points || "{}"); return o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [lc(k), Number(v)])) : {}; } catch { return {}; } };
 
 /** คำนวณ (หรืออ่านรายการที่ล็อกไว้) ของเดือนหนึ่ง — ทุกคน */
 async function build(month: string) {
@@ -50,7 +49,7 @@ async function build(month: string) {
     return { month, status, monthRow: mr, versions, rates, users, ...summarize(month, users, items), unmatched: [], notes: [`ล็อกเมื่อ ${mr?.locked_at?.slice(0, 10) ?? ""} โดย ${mr?.locked_by ?? ""} — แสดงตามที่บันทึกไว้ ไม่คำนวณใหม่`], production: null };
   }
   const r = computeCommission({ month, rates, users, docs: t.ACC_DOCS.rows, lines: t.ACC_LINES.rows, payments: t.ACC_PAYMENTS.rows, costs: t[COSTS_TAB].rows, devs: t.DEVELOPERS.rows, leads: t.LEADS.rows,
-    points: pointsOf(mr), locked: t[COMM_ITEMS_TAB].rows.map(toItem), lockedMonths });
+    locked: t[COMM_ITEMS_TAB].rows.map(toItem), lockedMonths });
   return { status, monthRow: mr, versions, ...r, users };
 }
 
@@ -65,7 +64,7 @@ export async function getCommission(monthRaw: string | undefined, viewer: Viewer
     approved_by: mr?.approved_by ?? "", approved_at: mr?.approved_at ?? "", locked_by: mr?.locked_by ?? "", locked_at: mr?.locked_at ?? "",
     rates: b.rates, versions: viewer.role === "super_admin" ? b.versions : [], defaults: DEFAULT_RATES,
     people, notes: all ? b.notes : [], unmatched: all ? b.unmatched : [],
-    production: all ? b.production : null, points: all ? pointsOf(mr) : {},
+    production: all ? b.production : null,
     productionMembers: all ? b.users.filter((u) => u.positions.includes("production")).map((u) => ({ email: u.email, name: u.name })) : [],
   };
 }
@@ -111,21 +110,6 @@ export async function setStatus(monthRaw: string, action: string, viewer: Viewer
     await writeMonth(t, month, { status: "approved", locked_by: "", locked_at: "", updated_by: viewer.email });
   } else throw new CommError(422, "คำสั่งไม่ถูกต้อง", "VALIDATION");
   await writeAudit(viewer.email, "commission_status", "commission", month, `${month}: ${status} → ${action}`);
-  return getCommission(month, viewer);
-}
-
-/** แต้มแบ่งค่าคอม Team Production ของเดือน (Admin+) — เดือนที่ล็อกแล้วแก้ไม่ได้ · ไม่ใส่ = 1 แต้ม */
-export async function savePoints(monthRaw: string, raw: unknown, viewer: Viewer) {
-  await ready();
-  const month = validateMonth(monthRaw);
-  if (!canAll(viewer.role)) throw new CommError(403, "ไม่มีสิทธิ์", "FORBIDDEN");
-  const t = await opt([COMM_MONTHS_TAB]);
-  if ((monthRow(t, month)?.status || "draft") === "locked") throw new CommError(409, "เดือนที่ล็อกแล้วแก้แต้มไม่ได้", "BAD_STATE");
-  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const pts: Record<string, number> = {};
-  for (const [k, v] of Object.entries(o)) { if (v === "" || v === null || v === undefined) continue; const n = Number(v); if (!Number.isFinite(n) || n < 0 || n > 1000) throw new CommError(422, "แต้มต้องเป็นตัวเลข 0–1000", "VALIDATION"); pts[lc(k)] = n; }
-  await writeMonth(t, month, { points: JSON.stringify(pts), updated_by: viewer.email });
-  await writeAudit(viewer.email, "commission_points", "commission", month, `แต้ม Team Production ${month}: ${Object.entries(pts).map(([k, v]) => `${k}=${v}`).join(", ") || "เท่ากันทุกคน"}`);
   return getCommission(month, viewer);
 }
 

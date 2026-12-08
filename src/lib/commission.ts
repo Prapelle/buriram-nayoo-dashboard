@@ -2,9 +2,9 @@
  * ค่าคอมรายเดือน (8/12/2026) — ฟังก์ชันล้วน ๆ ไม่แตะฐานข้อมูล
  * ฐานทุกตัว = เงินที่รับในเดือนนั้น (ACC_PAYMENTS.paid_at) แปลงเป็นยอดหลังหักส่วนลด ก่อน VAT ตามสัดส่วนของใบที่รับเงิน
  *   ฐานของบรรทัด = ยอดบรรทัด × (1 − ส่วนลด ÷ ยอดรวมบรรทัด) × เงินที่รับ ÷ ยอดที่ลูกค้าต้องโอน (รับบางส่วนจึงคิดตามสัดส่วนเอง)
- * - Sales: กลุ่ม Event + Production รวมทั้งเดือนต่อคน → อัตราเดียวทั้งก้อนตามขั้น · Pure Product อัตราแยก · ไม่รวมบรรทัดค่าคอมมิชชัน
+ * - Sales: กลุ่ม Production รวมทั้งเดือนต่อคน → อัตราเดียวทั้งก้อนตามขั้น · Pure Product อัตราแยก · กลุ่ม Event ไม่คิดค่าคอม (8/12/2026) · ไม่รวมบรรทัดค่าคอมมิชชัน
  *   คนได้ = ผู้ขายในเอกสาร ถ้าเป็นคนตำแหน่ง Sale developer / Sale home builder · ไม่ใช่ → Staff ของลูกค้า
- * - Team Production: อัตรา × GP เดือนนี้ของงานกลุ่ม Production (เงินรับของบรรทัด Production − ต้นทุนตามสัดส่วนเงินที่รับ) แบ่งตามแต้ม (ค่าเริ่ม 1 คน 1 แต้ม)
+ * - Team Production: อัตรา × GP เดือนนี้ของงานกลุ่ม Production (เงินรับของบรรทัด Production − ต้นทุนตามสัดส่วนเงินที่รับ) แบ่งเท่ากันทุกคนที่มีตำแหน่ง Production
  *   ต้นทุนที่รับรู้เดือน M = f(M)·C(M) − f(M−1)·C(M−1) · f = เงินรับสะสม ÷ ยอด Production ตามเอกสาร (ไม่เกิน 1) · C = ต้นทุนที่บันทึกถึงสิ้นเดือน
  * - AE ซื้อ: อัตรา × ค่าคอมที่บริษัทได้ (บรรทัดค่าคอม) → Staff ของ Lead ผู้ซื้อ (ไม่เลือก = ผู้ขายในเอกสาร)
  * - AE ขาย: อัตรา × ค่าคอมที่บริษัทได้ เฉพาะบรรทัดที่ผูก Lead ผู้ขาย → Staff ของ Lead ผู้ขาย
@@ -19,7 +19,7 @@ export type Tier = { upto: number | null; rate: number };
 export type Rates = { sales_tiers: Tier[]; pure_rate: number; prod_gp_rate: number; ae_buy_rate: number; ae_sell_rate: number };
 export type RateVersion = Rates & { from: string; by?: string; at?: string };
 export const DEFAULT_RATES: Rates = { sales_tiers: [{ upto: 50000, rate: 0.5 }, { upto: 100000, rate: 0.8 }, { upto: null, rate: 1 }], pure_rate: 3, prod_gp_rate: 1, ae_buy_rate: 1, ae_sell_rate: 0.5 };
-export const KIND_LABEL: Record<string, string> = { sales_tier: "Sales: Event + Production", sales_pure: "Sales: Pure Product", production: "Team Production (GP)", ae_buy: "AE ซื้อ", ae_sell: "AE ขาย", adjust: "ปรับปรุงจากเดือนที่ล็อก" };
+export const KIND_LABEL: Record<string, string> = { sales_tier: "Sales: Production", sales_pure: "Sales: Pure Product", production: "Team Production (GP)", ae_buy: "AE ซื้อ", ae_sell: "AE ขาย", adjust: "ปรับปรุงจากเดือนที่ล็อก" };
 export const KINDS = ["sales_tier", "sales_pure", "production", "ae_buy", "ae_sell", "adjust"] as const;
 export const MONTH_STATUS = ["draft", "approved", "locked"] as const;
 export const STATUS_LABEL: Record<string, string> = { draft: "ร่าง", approved: "อนุมัติแล้ว", locked: "ล็อกแล้ว" };
@@ -65,7 +65,6 @@ export type CalcUser = { email: string; name: string; positions: string[] };
 export type CommInput = {
   month: string; rates: Rates; users: CalcUser[];
   docs: Row[]; lines: Row[]; payments: Row[]; costs: Row[]; devs: Row[]; leads: Row[];
-  points?: Record<string, number>; // แต้ม Team Production ของเดือน (ไม่มี = 1)
   locked?: Item[];                 // รายการของเดือนที่ล็อกแล้ว (ทุกเดือน) — ใช้หาเงินที่หายไปแล้วหักคืน
   lockedMonths?: string[];
 };
@@ -122,7 +121,8 @@ export function computeCommission(inp: CommInput): CommResult {
       }
       const g = l.product_group ?? "";
       if (g === "Production") prodBase += base;
-      if (g === "Event" || g === "Production" || g === "Pure Product") {
+      if (g === "Event") continue; // กลุ่ม Event ไม่คิดค่าคอม (ยังนับในยอดขาย / ตัวชี้วัดอีเวนต์)
+      if (g === "Production" || g === "Pure Product") {
         const kind = g === "Pure Product" ? "sales_pure" : "sales_tier";
         if (salesOwner) put(`${kind}|${salesOwner}|${p.payment_id}`, mk(kind, salesOwner, isSale(sellerUser) ? "ผู้ขายในเอกสาร" : "Staff ของลูกค้า"), base);
         else unmatched.push({ source: "Sales", name: d.seller_name || devStaff.get(d.customer_id) || "(ไม่ระบุ)", doc_no: d.doc_no, amount: r2(base) });
@@ -132,7 +132,7 @@ export function computeCommission(inp: CommInput): CommResult {
   }
   if (noGroup > 0.005) notes.push(`มียอด ${r2(noGroup).toLocaleString()} บาทจากบรรทัดที่ Product ยังไม่ระบุกลุ่ม — ไม่นับเป็นค่าคอม Sales / Production (ระบุกลุ่มที่หน้า บัญชี → Product)`);
 
-  // อัตรา: Sales ขั้นบันไดคิดจากยอด Event + Production รวมของคนนั้นทั้งเดือน
+  // อัตรา: Sales ขั้นบันไดคิดจากยอด Production รวมของคนนั้นทั้งเดือน
   const tierBase = new Map<string, number>(); for (const x of raw.values()) if (x.kind === "sales_tier") tierBase.set(x.email, (tierBase.get(x.email) ?? 0) + x.base);
   const items: Item[] = [];
   for (const x of raw.values()) {
@@ -170,7 +170,7 @@ export function computeCommission(inp: CommInput): CommResult {
   }
   const received = r2(comps.filter((c) => c.base > 0).reduce((a, c) => a + c.base, 0)), cost = r2(-comps.filter((c) => c.base < 0).reduce((a, c) => a + c.base, 0));
   const gp = r2(received - cost);
-  const members = users.filter((u) => u.positions.includes("production")).map((u) => ({ email: u.email, points: Math.max(0, Number(inp.points?.[u.email] ?? 1)) || 0 }));
+  const members = users.filter((u) => u.positions.includes("production")).map((u) => ({ email: u.email, points: 1 })); // แบ่งเท่ากันทุกคนที่มีตำแหน่ง Production (8/12/2026)
   const pts = members.reduce((a, m) => a + m.points, 0);
   const on = gp > 0 ? 1 : 0;
   if (gp < 0) notes.push(`GP งาน Production เดือนนี้ติดลบ (${gp.toLocaleString()} บาท) — ค่าคอม Team Production = 0`);
@@ -178,7 +178,7 @@ export function computeCommission(inp: CommInput): CommResult {
   if (pts > 0) for (const m of members) {
     if (!m.points) continue;
     const share = m.points / pts;
-    comps.forEach((c, i) => items.push({ ...c, id: `production|${m.email}|${c.payment_id || `cost:${c.root_id}`}|${i}`, kind: "production", email: m.email, rate: rates.prod_gp_rate, note: `${c.note} · ส่วนแบ่ง ${m.points}/${pts} แต้ม`, amount: r2(((c.base * rates.prod_gp_rate) / 100) * share * on) }));
+    comps.forEach((c, i) => items.push({ ...c, id: `production|${m.email}|${c.payment_id || `cost:${c.root_id}`}|${i}`, kind: "production", email: m.email, rate: rates.prod_gp_rate, note: `${c.note} · แบ่งเท่ากัน ${pts} คน`, amount: r2(((c.base * rates.prod_gp_rate) / 100) * share * on) }));
   }
 
   // ── ปรับปรุง: เงินของเดือนที่ล็อกแล้วที่หายไป → หักในเดือนแรกที่ยังไม่ล็อกถัดจากเดือนนั้น ──
@@ -212,7 +212,7 @@ export function summarize(month: string, users: CalcUser[], items: Item[]): { pe
 /** CSV สำหรับจ่ายเงินเดือน (หนึ่งแถวต่อคน) */
 export function commissionCsv(month: string, status: string, people: Person[]): string {
   const esc = (v: unknown) => { const s = String(typeof v === "number" ? v : csvSafe(String(v ?? ""))); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const head = ["เดือน", "สถานะ", "ชื่อ", "อีเมล", "ฐาน Sales Event+Production", "อัตรา Sales (%)", "ค่าคอม Sales Event+Production", "ค่าคอม Sales Pure Product", "ค่าคอม Team Production", "ค่าคอม AE ซื้อ", "ค่าคอม AE ขาย", "ปรับปรุงจากเดือนที่ล็อก", "รวม"];
+  const head = ["เดือน", "สถานะ", "ชื่อ", "อีเมล", "ฐาน Sales Production", "อัตรา Sales (%)", "ค่าคอม Sales Production", "ค่าคอม Sales Pure Product", "ค่าคอม Team Production", "ค่าคอม AE ซื้อ", "ค่าคอม AE ขาย", "ปรับปรุงจากเดือนที่ล็อก", "รวม"];
   const rows = people.map((p) => [month, STATUS_LABEL[status] ?? status, p.name, p.email, p.tier_base, p.tier_rate, p.byKind.sales_tier, p.byKind.sales_pure, p.byKind.production, p.byKind.ae_buy, p.byKind.ae_sell, p.byKind.adjust, p.total]);
   const total = r2(people.reduce((a, p) => a + p.total, 0));
   return "﻿" + [head, ...rows, ["", "", "รวมทั้งหมด", "", "", "", "", "", "", "", "", "", total]].map((r) => r.map(esc).join(",")).join("\n");

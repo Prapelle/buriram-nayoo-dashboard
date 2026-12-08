@@ -35,7 +35,7 @@ await add("ACC_PAYMENTS", { payment_id: "p1", doc_id: "q1", root_id: "q1", amoun
 await t("ร่าง: คำนวณสด · พนักงานเห็นเฉพาะของตัวเอง · Admin เห็นทุกคน", async () => {
   const all = await CS.getCommission("2026-11", ADM);
   assert.equal(all.status, "draft"); assert.ok(all.canSeeAll);
-  const sale = all.people.find((p) => p.email === SALE)!; assert.equal(sale.byKind.sales_tier, 800, "100,000 → 0.8%");
+  const sale = all.people.find((p) => p.email === SALE)!; assert.equal(sale.byKind.sales_tier, 800, "Production 100,000 → 0.8%");
   assert.equal(all.people.find((p) => p.email === PROD)!.byKind.production, 1000, "1% ของ GP 100,000");
   const mine = await CS.getCommission("2026-11", { email: PROD, role: "production" });
   assert.deepEqual(mine.people.map((p) => p.email), [PROD]); assert.equal(mine.unmatched.length, 0); assert.equal(mine.production, null);
@@ -45,7 +45,6 @@ await t("ล็อกต้องอนุมัติก่อน · Admin ล�
   await CS.setStatus("2026-11", "approve", ADM);
   await fails(CS.setStatus("2026-11", "lock", ADM), "FORBIDDEN");
   const r = await CS.setStatus("2026-11", "lock", SUPER); assert.equal(r.status, "locked");
-  await fails(CS.savePoints("2026-11", { [PROD]: 2 }, ADM), "BAD_STATE");
 });
 await t("เดือนที่ล็อกแล้วไม่คำนวณใหม่ · เอกสารถูกลบหลังล็อก → หักคืนในเดือนถัดไป พร้อมที่มา", async () => {
   await S.deleteWhere("ACC_PAYMENTS", "payment_id", "p1");
@@ -54,10 +53,8 @@ await t("เดือนที่ล็อกแล้วไม่คำนว�
   const s = dec.people.find((p) => p.email === SALE)!; assert.equal(s.byKind.adjust, -800); assert.ok(s.items[0].note.includes("2026-11"));
   assert.equal(dec.people.find((p) => p.email === PROD)!.byKind.adjust, -1000);
 });
-await t("ปลดล็อกได้เฉพาะเดือนล่าสุดที่ล็อก · แต้ม Team Production · อัตราใหม่มีผลตั้งแต่เดือนที่แก้ · CSV เฉพาะ Admin+", async () => {
+await t("ปลดล็อกได้เฉพาะเดือนล่าสุดที่ล็อก · อัตราใหม่มีผลตั้งแต่เดือนที่แก้ · CSV เฉพาะ Admin+", async () => {
   const u = await CS.setStatus("2026-11", "unlock", SUPER); assert.equal(u.status, "approved");
-  await CS.savePoints("2026-12", { [PROD]: "3" }, ADM);
-  assert.equal((await CS.getCommission("2026-12", ADM)).points[PROD], 3);
   await fails(CS.saveRates({ sales_tiers: [{ upto: null, rate: 1 }], pure_rate: 3, prod_gp_rate: 1, ae_buy_rate: 1, ae_sell_rate: 0.5 }, ADM), "FORBIDDEN");
   await CS.saveRates({ sales_tiers: [{ upto: null, rate: 2 }], pure_rate: 4, prod_gp_rate: 1, ae_buy_rate: 1, ae_sell_rate: 0.5 }, SUPER);
   const now = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
