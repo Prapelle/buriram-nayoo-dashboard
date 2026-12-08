@@ -94,6 +94,7 @@ export async function setStatus(monthRaw: string, action: string, viewer: Viewer
   } else if (action === "lock") {
     if (viewer.role !== "super_admin") throw new CommError(403, "ล็อกเดือนได้เฉพาะ Super Admin", "FORBIDDEN");
     if (status !== "approved") throw new CommError(409, "ต้องอนุมัติก่อนจึงล็อกได้", "BAD_STATE");
+    if (month >= nowMonth()) throw new CommError(409, "ล็อกได้หลังสิ้นเดือนแล้วเท่านั้น (เดือนนี้ยังรับเงินเพิ่มได้)", "BAD_STATE");
     const b = await build(month);
     const items = b.people.flatMap((p) => p.items);
     const H = t[COMM_ITEMS_TAB].headers.length ? t[COMM_ITEMS_TAB].headers : COMM_ITEM_COLUMNS;

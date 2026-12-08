@@ -79,6 +79,18 @@ await t("ปรับปรุง: เงินของเดือนที่
   const jan2 = C.computeCommission({ month: "2027-01", ...gone, locked: [...nov, ...adj.map((x) => ({ ...x, month: "2026-12" }))], lockedMonths: ["2026-11", "2026-12"] });
   assert.ok(!jan2.people.flatMap((p) => p.items).some((x) => x.kind === "adjust"), "หักไปแล้วไม่หักซ้ำ");
 });
+await t("รับเงินลงวันที่ย้อนไปในเดือนที่ล็อกแล้ว (ยังไม่เคยคิด) → คิดในเดือนแรกที่ยังไม่ล็อก ครั้งเดียว พร้อมหมายเหตุ", () => {
+  const nov = r.people.flatMap((p) => p.items);
+  const late = { ...base, payments: [...base.payments, pay("pLate", "q2", 5000, "2026-11-28")] };
+  const dec = C.computeCommission({ month: "2026-12", ...late, locked: nov, lockedMonths: ["2026-11"] });
+  const it = dec.people.find((p) => p.email === "h@x.com")!.items.find((x) => x.payment_id === "pLate")!;
+  assert.equal(it.kind, "sales_tier"); assert.equal(it.base, 5000); assert.ok(it.note.includes("ล็อกแล้ว"));
+  assert.ok(!dec.people.flatMap((p) => p.items).some((x) => x.payment_id === "p1" && x.kind !== "adjust"), "เงินที่คิดไปแล้วในเดือนที่ล็อก ไม่คิดซ้ำ");
+  const jan = C.computeCommission({ month: "2027-01", ...late, locked: nov, lockedMonths: ["2026-11"] });
+  assert.ok(!jan.people.flatMap((p) => p.items).some((x) => x.payment_id === "pLate"), "คิดที่ ธ.ค. เท่านั้น");
+  const notLocked = C.computeCommission({ month: "2026-12", ...late });
+  assert.ok(!notLocked.people.flatMap((p) => p.items).some((x) => x.payment_id === "pLate"), "พ.ย. ยังไม่ล็อก → อยู่ในเดือน พ.ย. ตามปกติ");
+});
 await t("อัตราตามเวอร์ชัน: ใช้เวอร์ชันล่าสุดที่เริ่มไม่เกินเดือนนั้น · ตรวจค่า", () => {
   const v = [{ ...C.DEFAULT_RATES, from: "2026-12", pure_rate: 5 }];
   assert.equal(C.ratesFor(v, "2026-11").pure_rate, 3); assert.equal(C.ratesFor(v, "2027-02").pure_rate, 5);

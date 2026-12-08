@@ -42,6 +42,8 @@ await t("ร่าง: คำนวณสด · พนักงานเห็�
 });
 await t("ล็อกต้องอนุมัติก่อน · Admin ล็อกไม่ได้ · อนุมัติ → ล็อก (Super Admin)", async () => {
   await fails(CS.setStatus("2026-11", "lock", SUPER), "BAD_STATE");
+  const cur = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
+  await CS.setStatus(cur, "approve", ADM); await fails(CS.setStatus(cur, "lock", SUPER), "BAD_STATE"); await CS.setStatus(cur, "unapprove", ADM);
   await CS.setStatus("2026-11", "approve", ADM);
   await fails(CS.setStatus("2026-11", "lock", ADM), "FORBIDDEN");
   const r = await CS.setStatus("2026-11", "lock", SUPER); assert.equal(r.status, "locked");

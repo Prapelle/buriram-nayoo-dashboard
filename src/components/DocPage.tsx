@@ -140,7 +140,7 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
         <span className="font-medium text-violet-900">🎪 อีเวนต์</span>
         <select value={doc.event ?? ""} disabled={busy || !events.length && !doc.event} onChange={(e2) => changeEvent(e2.target.value)} aria-label="อีเวนต์ของสายเอกสารนี้" className="rounded-md border border-violet-300 bg-white px-2 py-1 text-sm">
           <option value="">— ไม่ใช่งานอีเวนต์ —</option>{[...new Set([...events, ...(doc.event ? [doc.event] : [])])].map((x) => <option key={x}>{x}</option>)}</select>
-        <span className="text-xs text-violet-800/80">เปลี่ยนแล้วมีผลทั้งสายเอกสาร (เสนอราคา → วางบิล → แจ้งหนี้ → ใบเสร็จ){!events.length && " · ยังไม่มีรายการอีเวนต์ — ให้ Admin ตั้งที่ ตั้งค่า → ตั้งค่าระบบ"}</span>
+        <span className="text-xs text-violet-800/80">เปลี่ยนแล้วมีผลทั้งสายเอกสาร (เสนอราคา → วางบิล → แจ้งหนี้ → ใบเสร็จ){!events.length && " · ยังไม่มีรายการอีเวนต์ — ให้ Super Admin ตั้งที่ ตั้งค่า → ตั้งค่าระบบ"}</span>
       </div>}
       {doc && !canType && lines.some((l) => isCommissionProduct(l.product) && l.line_id) && (
         <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/60 px-4 py-3 text-sm">

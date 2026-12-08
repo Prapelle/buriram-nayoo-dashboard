@@ -90,17 +90,23 @@ export function computeCommission(inp: CommInput): CommResult {
   const raw = new Map<string, Item>(); // รวมตามคน × ชนิด × การชำระ
   const put = (key: string, init: () => Item, base: number) => { const x = raw.get(key) ?? raw.set(key, init()).get(key)!; x.base += base; };
   let noGroup = 0;
+  const lockedSet = new Set(inp.lockedMonths ?? []);
+  const firstOpenAfter = (m: string) => { let x = m; for (let i = 0; i < 240; i++) { const [y, mo] = x.split("-").map(Number); x = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; if (!lockedSet.has(x)) return x; } return ""; };
+  // การรับเงินที่ลงวันที่ย้อนไปในเดือนที่ล็อกแล้ว (ยังไม่เคยถูกคิด) → คิดในเดือนแรกที่ยังไม่ล็อกถัดจากเดือนนั้น
+  const lockedPays = new Set((inp.locked ?? []).map((x) => x.payment_id).filter(Boolean));
+  const lateNote = (p: Row) => { const mo = monthOfIso(p.paid_at); return mo !== month ? ` · รับเงินวันที่ ${p.paid_at} (เดือน ${mo} ล็อกแล้ว จึงคิดในเดือนนี้)` : ""; };
+  const takes = (p: Row) => { const mo = monthOfIso(p.paid_at); if (mo === month) return true; return !!mo && mo < month && lockedSet.has(mo) && firstOpenAfter(mo) === month && !lockedPays.has(p.payment_id); };
   // ── การชำระของเดือนนี้ ──
   const prodByPay: { p: Row; d: Row; base: number }[] = [];
   for (const p of inp.payments) {
-    if (!p.payment_id || monthOfIso(p.paid_at) !== month) continue;
+    if (!p.payment_id || !takes(p)) continue;
     const d = docById.get(p.doc_id); if (!d || d.status === "cancelled") continue;
     const payable = num(d.total) - num(d.wht); if (!(payable > 0)) continue;
     const ls = linesOf.get(d.doc_id) ?? [], sum = ls.reduce((a, l) => a + num(l.amount), 0);
     const dr = sum > 0 ? 1 - Math.min(Math.max(num(d.discount), 0), sum) / sum : 1, f = num(p.amount) / payable;
     const rc = docById.get(p.receipt_doc_id ?? ""), root = docById.get(rootOf(d)) ?? d;
     const ref = { payment_id: p.payment_id, doc_id: d.doc_id, doc_no: d.doc_no, receipt_id: rc?.doc_id ?? "", receipt_no: rc?.doc_no ?? "", root_id: root.doc_id, root_no: root.doc_no };
-    const mk = (kind: string, email: string, note: string) => () => ({ ...blankItem(month), ...ref, id: `${kind}|${email}|${p.payment_id}`, kind, email, note });
+    const mk = (kind: string, email: string, note: string) => () => ({ ...blankItem(month), ...ref, id: `${kind}|${email}|${p.payment_id}`, kind, email, note: note + lateNote(p) });
     let prodBase = 0;
     // Sales: ผู้ขายในเอกสาร (ถ้าเป็นคนตำแหน่ง Sale) → Staff ของลูกค้า
     const sellerUser = userOf(d.seller_name);
@@ -143,7 +149,7 @@ export function computeCommission(inp: CommInput): CommResult {
 
   // ── Team Production: GP ของเดือน ──
   const comps: Omit<Item, "email" | "id" | "amount" | "rate" | "kind">[] = [];
-  for (const { p, d, base } of prodByPay) { const rc = docById.get(p.receipt_doc_id ?? ""), root = docById.get(rootOf(d)) ?? d; comps.push({ ...blankItem(month), base: r2(base), note: "เงินรับของบรรทัด Production", payment_id: p.payment_id, doc_id: d.doc_id, doc_no: d.doc_no, receipt_id: rc?.doc_id ?? "", receipt_no: rc?.doc_no ?? "", root_id: root.doc_id, root_no: root.doc_no }); }
+  for (const { p, d, base } of prodByPay) { const rc = docById.get(p.receipt_doc_id ?? ""), root = docById.get(rootOf(d)) ?? d; comps.push({ ...blankItem(month), base: r2(base), note: "เงินรับของบรรทัด Production" + lateNote(p), payment_id: p.payment_id, doc_id: d.doc_id, doc_no: d.doc_no, receipt_id: rc?.doc_id ?? "", receipt_no: rc?.doc_no ?? "", root_id: root.doc_id, root_no: root.doc_no }); }
   // ต้นทุนตามสัดส่วนเงินที่รับ (ต่องาน)
   const costsBy = new Map<string, Row[]>(); for (const c of inp.costs) if (c.cost_id && c.root_id) (costsBy.get(c.root_id) ?? costsBy.set(c.root_id, []).get(c.root_id)!).push(c);
   const pm = prevMonthOf(month);
@@ -182,8 +188,6 @@ export function computeCommission(inp: CommInput): CommResult {
   }
 
   // ── ปรับปรุง: เงินของเดือนที่ล็อกแล้วที่หายไป → หักในเดือนแรกที่ยังไม่ล็อกถัดจากเดือนนั้น ──
-  const lockedSet = new Set(inp.lockedMonths ?? []);
-  const firstOpenAfter = (m: string) => { let x = m; for (let i = 0; i < 240; i++) { const [y, mo] = x.split("-").map(Number); x = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`; if (!lockedSet.has(x)) return x; } return ""; };
   const payOk = new Map(inp.payments.filter((p) => p.payment_id).map((p) => [p.payment_id, docById.get(p.doc_id)?.status !== "cancelled" && !!docById.get(p.doc_id)]));
   const adjusted = new Set((inp.locked ?? []).filter((x) => x.kind === "adjust").map((x) => x.adj_of));
   for (const x of inp.locked ?? []) {
