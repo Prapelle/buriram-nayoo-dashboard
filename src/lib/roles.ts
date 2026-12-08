@@ -83,7 +83,8 @@ export const NAV: NavItem[] = [
     { href: "/settings/metrics", label: "คำอธิบายตัวเลข", roles: MKT, icon: "info", system: "shared" },
     { href: "/settings/production-notes", label: "Production note", roles: ALL, icon: "book", system: "shared" }, // ทุกคนดู · Admin+ แก้ · รหัสผ่านต้องใส่รหัสเปิดดู (24/11/2026)
     { href: "/follow-up", label: "งานต้องตาม", roles: ALL, icon: "board", system: "shared" }, // Admin office (2/12/2026) — คนที่ไม่มีตำแหน่ง Admin office เปิดแล้วเห็นข้อความแจ้ง · ย้ายเข้ากลุ่มตั้งค่า 2/12/2026
-    { href: "/staff-performance", label: "ประสิทธิภาพรายคน", roles: ALL, icon: "target", system: "shared" }, // ผลงานเทียบเป้ารายเดือน (5/11/2026) — Admin เห็นทุกคน / AE, Production เห็นของตัวเอง · ย้ายเข้ากลุ่มตั้งค่า 2/12/2026
+    { href: "/staff-performance", label: "ประสิทธิภาพรายคน", roles: ALL, icon: "target", system: "shared" },
+    { href: "/commission", label: "ค่าคอม", roles: ALL, icon: "money", system: "shared" }, // ค่าคอมรายเดือน (8/12/2026) — พนักงานเห็นของตัวเอง · Super Admin / Admin เห็นทุกคน // ผลงานเทียบเป้ารายเดือน (5/11/2026) — Admin เห็นทุกคน / AE, Production เห็นของตัวเอง · ย้ายเข้ากลุ่มตั้งค่า 2/12/2026
     { href: "/settings/performance", label: "ตั้งเป้าประสิทธิภาพรายคน", roles: SUPER, icon: "target", system: "shared" }, // ตำแหน่ง / เป้ารายคน / วันหยุด (5/11/2026)
   ] },
   // คู่มือการใช้งานแบบเป็นขั้นตอน (5/11/2026): อยู่ล่างสุดของเมนูแต่ละระบบ · Dashboard ไม่มี (มี คู่มือนำเข้าข้อมูล / คำอธิบายตัวเลข อยู่แล้ว)
