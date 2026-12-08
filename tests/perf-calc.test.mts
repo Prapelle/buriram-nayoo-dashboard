@@ -253,12 +253,15 @@ await t("อีเวนต์ (8/12/2026): ลูกค้าเข้าร่
       { doc_id: "rc1", doc_type: "receipt", doc_date: "2026-11-12", event: "Home expo", seller_name: "สมชาย", total: "5000", parent_doc_id: "q9" },
       { doc_id: "rc2", doc_type: "receipt", doc_date: "2026-11-12", event: "", seller_name: "สมชาย", total: "3000", parent_doc_id: "q9" },
     ],
-    accLines: [{ doc_id: "rc1", product: "ค่าคอมมิชชัน", amount: "5000" }, { doc_id: "rc2", product: "ค่าคอมมิชชัน", amount: "3000" }],
+    accLines: [{ doc_id: "rc1", product: "ค่าคอมมิชชัน", amount: "5000" }, { doc_id: "rc2", product: "ค่าคอมมิชชัน", amount: "3000" },
+      // i1: Event 6,000 + Production 4,000 → นับเฉพาะ Event · i2, i4 Event ทั้งใบ
+      { doc_id: "i1", product: "บูธ", amount: "6000", product_group: "Event" }, { doc_id: "i1", product: "ถ่ายวิดีโอ", amount: "4000", product_group: "Production" },
+      { doc_id: "i2", product: "บูธ", amount: "10000", product_group: "Event" }, { doc_id: "i4", product: "บูธ", amount: "10000", product_group: "Event" }],
     accPayments: [pay("p1", "i1", "10400"), pay("p2", "i2", "5200"), pay("p3", "i3", "10400"), pay("p4", "i4", "10400"), pay("p5", "i5", "10400", "2026-10-30")],
   });
   const S = r.actuals["s@x.com"], Hb = r.actuals["h@x.com"], A = r.actuals["a@x.com"];
   assert.equal(S["sale_developer.event_customers"], 1);
-  assert.equal(S["sale_developer.event_sales"], 15000, "รับ 10,400 + 5,200 × (10,000 ÷ 10,400)");
+  assert.equal(S["sale_developer.event_sales"], 11000, "เฉพาะบรรทัด Event: 10,400 × 6,000/10,400 + 5,200 × 10,000/10,400");
   assert.equal(Hb["sale_home_builder.event_customers"], 1); assert.equal(Hb["sale_home_builder.event_sales"], 10000);
   assert.equal(A["ae_buy.commission"], 8000); assert.equal(A["ae_buy.event_commission"], 5000);
 });

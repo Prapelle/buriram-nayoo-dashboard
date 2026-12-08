@@ -258,8 +258,12 @@ export function computeMonth(inp: CalcInput): CalcResult {
     if (!(d.event || docById.get(p.receipt_doc_id ?? "")?.event)) continue;
     const o = devOwner.get(d.customer_id ?? ""); if (!o) continue;
     const who = resolve(o.staff, "", o.pos === "sale_developer" ? "Developer (อีเวนต์)" : "Home Builder (อีเวนต์)", o.pos);
-    const net = Number(d.subtotal || 0) - Number(d.discount || 0), payable = Number(d.total || 0) - Number(d.wht || 0);
-    add(who, `${o.pos}.event_sales`, Math.round(Number(p.amount || 0) * (payable > 0 && net >= 0 ? net / payable : 1) * 100) / 100);
+    // ยอดขายอีเวนต์ = เฉพาะบรรทัดกลุ่ม Event (8/12/2026) · เงินที่รับ × ยอดบรรทัด Event หลังส่วนลดตามสัดส่วน ÷ ยอดที่ต้องโอน
+    const ls = linesOf.get(d.doc_id) ?? [], sum = ls.reduce((a, l) => a + Number(l.amount || 0), 0);
+    const ev = ls.filter((l) => l.product_group === "Event").reduce((a, l) => a + Number(l.amount || 0), 0);
+    const payable = Number(d.total || 0) - Number(d.wht || 0);
+    const evNet = sum > 0 ? ev * (1 - Math.min(Math.max(Number(d.discount || 0), 0), sum) / sum) : 0;
+    if (payable > 0 && evNet > 0) add(who, `${o.pos}.event_sales`, Math.round(Number(p.amount || 0) * Math.min(1, evNet / payable) * 100) / 100);
     const k = `${o.pos}|${d.customer_id}`; if (!eventCust.has(k)) { eventCust.add(k); add(who, `${o.pos}.event_customers`, 1); }
   }
   for (const u of inp.users) for (const k of ["ae_buy.commission", "ae_sell.commission", "ae_buy.event_commission", "sale_developer.event_sales", "sale_home_builder.event_sales"]) { const v = actuals[u.email][k]; if (typeof v === "number") actuals[u.email][k] = Math.round(v * 100) / 100; }

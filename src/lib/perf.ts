@@ -132,7 +132,7 @@ export type MetricRule =
   | { kind: "commission" }                            // ค่าคอมมิชชันจากใบเสร็จ
   | { kind: "event_commission" }                      // ค่าคอมจากใบเสร็จที่ติดป้ายอีเวนต์ (8/12/2026)
   | { kind: "dev_event_customers" }                   // ลูกค้าที่มีเอกสารติดป้ายอีเวนต์และรับเงินแล้วในเดือน (8/12/2026)
-  | { kind: "dev_event_sales" }                       // ยอดรับเงินในเดือนของเอกสารติดป้ายอีเวนต์ (หลังหักส่วนลด ก่อน VAT)
+  | { kind: "dev_event_sales" }                       // ยอดรับเงินในเดือนของบรรทัดกลุ่ม Event ในเอกสารติดป้ายอีเวนต์ (หลังหักส่วนลด ก่อน VAT)
   | { kind: "content_stale" }                         // การ์ดไม่ค้างขั้นเกิน 3 วันทำการ (ไม่รวมรอลูกค้า)
   | { kind: "content_sales_ontime" }                  // งานขายส่งทันเวลา
   | { kind: "content_done" }
@@ -164,7 +164,7 @@ const devMetrics = (position: "sale_developer" | "sale_home_builder"): Metric[] 
   { key: `${position}.close_rate`, position, label: "อัตราปิดการขาย (%)", unit: "percent", how: "ปิดการขายเดือนนี้ ÷ เข้าพบเดือนนี้", rule: { kind: "dev_close_rate" } },
   { key: `${position}.data_mgmt`, position, label: "บริหารข้อมูล (%)", unit: "percent", how: "การ์ดที่ถึงวัน 'ติดต่อครั้งถัดไป' แล้วมีการติดต่อหรือย้ายสถานะภายในวันนั้น ÷ การ์ดที่ถึงกำหนดทั้งหมดในเดือน (เริ่มนับ 6/11/2026)", rule: { kind: "follow_ontime", source: "dev" } },
   { key: `${position}.event_customers`, position, label: "ลูกค้าเข้าร่วมอีเวนต์", unit: "count", how: "จำนวนลูกค้า (ที่เราเป็น Staff) ที่มีเอกสารบัญชีติดป้ายอีเวนต์ และรับเงินแล้วในเดือนนั้น · 1 ครั้งต่อลูกค้าต่อเดือน", rule: { kind: "dev_event_customers" } },
-  { key: `${position}.event_sales`, position, label: "ยอดขายอีเวนต์ (บาท)", unit: "baht", how: "ยอดเงินที่รับในเดือนนั้นจากเอกสารที่ติดป้ายอีเวนต์ คิดเป็นยอดหลังหักส่วนลด ก่อน VAT (ไม่รวมหัก ณ ที่จ่าย)", rule: { kind: "dev_event_sales" } },
+  { key: `${position}.event_sales`, position, label: "ยอดขายอีเวนต์ (บาท)", unit: "baht", how: "ยอดเงินที่รับในเดือนนั้นของบรรทัดกลุ่ม Event ในเอกสารที่ติดป้ายอีเวนต์ คิดเป็นยอดหลังหักส่วนลด ก่อน VAT · ไม่มีค่าคอม", rule: { kind: "dev_event_sales" } },
   { key: `${position}.sales`, position, label: "ยอดขาย (บาท)", unit: "baht", how: "ราคารวมของ Product ที่ปิดการขายในเดือนนั้น (จากเอกสารบัญชี = ราคาหลังหักส่วนลดท้ายบิล ก่อน VAT)", rule: { kind: "dev_sales" } },
 ];
 
