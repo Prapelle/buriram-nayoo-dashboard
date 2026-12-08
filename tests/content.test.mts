@@ -54,7 +54,7 @@ await initializeSpreadsheet(ADMIN);
 await saveUser({ email: "ae@example.com", display_name: "เอ", role: "ae" }, ADMIN);
 await saveUser({ email: "pd@example.com", display_name: "พี", role: "production" }, ADMIN);
 const db = makeD1(); D.setD1ForTest(db as never); ST.invalidateD1State();
-await addProductType("แพ็กเกจ STD", ADMIN);
+await addProductType("แพ็กเกจ STD", ADMIN, "Production");
 const dev = (await saveDeveloper({ company_name: "ซีเจ เออเบิ้ล โฮม", project_main: "ซีเจ", contact_name: "ป", phone: "0833651355" }, ADMIN)).dev;
 let id = "";
 

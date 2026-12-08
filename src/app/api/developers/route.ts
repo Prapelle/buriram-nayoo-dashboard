@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     switch (b.action) {
       case "product": return NextResponse.json(await saveProduct(b, g.email));
       case "contact": return NextResponse.json(await recordContact(String(b.developer_id ?? ""), String(b.method ?? ""), String(b.contacted_at ?? ""), String(b.note ?? ""), String(b.updated_at_seen ?? ""), g.email));
-      case "product_type": return NextResponse.json(await addProductType(String(b.name ?? ""), g.email));
+      case "product_type": return NextResponse.json(await addProductType(String(b.name ?? ""), g.email, String(b.group ?? "")));
       case "import_plan": return NextResponse.json(await importDevelopers(b.grid, false, g.email, parseKind(b.kind)));
       case "import_commit": return NextResponse.json(await importDevelopers(b.grid, true, g.email, parseKind(b.kind)));
       default: return NextResponse.json(await saveDeveloper(b, g.email, parseKind(b.kind)));

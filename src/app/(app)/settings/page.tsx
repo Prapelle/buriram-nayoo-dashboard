@@ -4,6 +4,7 @@ import { UsersManager } from "@/components/UsersManager";
 import { BackupGuide } from "@/components/BackupGuide";
 import { ProdNoteCode } from "@/components/ProdNotes";
 import { MetaSync } from "@/components/MetaSync";
+import { EventsManager } from "@/components/EventsManager";
 
 export default async function SettingsPage() {
   await requirePage("/settings");
@@ -19,6 +20,11 @@ export default async function SettingsPage() {
         <h2 className="mb-1 font-semibold">รหัสเปิดดูรหัสผ่าน (Production note)</h2>
         <p className="mb-4 text-sm text-slate-600">ทุกคนต้องใส่รหัสนี้ก่อนดูรหัสผ่านในหน้า ตั้งค่า → Production note (เห็นได้ 5 นาที) · ระบบเก็บเป็นค่าแฮช ไม่มีใครอ่านรหัสนี้กลับได้ ลืมแล้วให้ตั้งใหม่</p>
         <ProdNoteCode />
+      </div>
+      <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <h2 className="mb-1 font-semibold">อีเวนต์ (เอกสารบัญชี)</h2>
+        <p className="mb-4 text-sm text-slate-600">รายการที่เลือกได้ในช่อง "อีเวนต์" ของเอกสารบัญชี · ใช้นับตัวชี้วัด ลูกค้าเข้าร่วมอีเวนต์ / ยอดขายอีเวนต์ / ค่าคอมจากดีลในอีเวนต์</p>
+        <EventsManager />
       </div>
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="mb-1 font-semibold">ดึงข้อมูล Facebook อัตโนมัติ</h2>

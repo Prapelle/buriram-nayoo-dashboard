@@ -29,7 +29,7 @@ const ADMIN = "admin@example.com", today = todayBkk();
 
 await initializeSpreadsheet(ADMIN);
 const dev = (await saveDeveloper({ company_name: "ซีเจ เออเบิ้ล โฮม", project_main: "ซีเจ เออเบิ้ล โฮม", contact_name: "คุณ ปริญญาพร", phone: "0833651355" }, ADMIN)).dev;
-await addProductType("แพ็กเกจ STD", ADMIN);
+await addProductType("แพ็กเกจ STD", ADMIN, "Production");
 const DESC = "สิ่งที่โครงการได้รับ\n- Content รวมโครงการที่เข้าแคมเปญ\n- Code Grab มูลค่า 100 บาท\n- ปักหมุดโครงการเปิดตัวเร็วนี้";
 const form = (o: Record<string, unknown> = {}) => ({ doc_type: "quotation", doc_date: today, customer_id: dev.developer_id, job_title: "บุรีรัมย์น่าอยู่ (แคมเปญ TopDeal)", contact_name: "คุณ ปริญญาพร บุญประสพ", contact_phone: "0833651355",
   lines: [{ product: "แพ็กเกจ STD", category: "Product", description: DESC, qty: 1, unit_price: 5000, start_date: "2026-11-01", end_date: "2027-04-30" }], ...o });
@@ -254,7 +254,7 @@ await t("รายชื่อลูกค้า: เพิ่ม → แก้�
   await A.deleteCustomer(row2.developer_id, row2.updated_at, ADMIN); assert.ok(!rows("DEVELOPERS").some((r) => r.developer_id === row2.developer_id)); assert.ok(!rows("ACC_CUSTOMERS").some((r) => r.developer_id === row2.developer_id));
 });
 await t("Product: เพิ่ม · ซ้ำ/ชื่อผิด → ปฏิเสธ · เปลี่ยนชื่อแก้ทุกที่ที่ใช้ (Developer Product / รายการเอกสาร) · ลบไม่ได้ถ้ายังใช้อยู่ · ลบที่ไม่ได้ใช้ได้", async () => {
-  await A.addProduct("สินค้าทดสอบ", ADMIN); await fails(A.addProduct("สินค้าทดสอบ", ADMIN), "DUPLICATE"); await fails(A.addProduct("a|b", ADMIN), "VALIDATION"); await fails(A.addProduct("  ", ADMIN), "VALIDATION");
+  await A.addProduct("สินค้าทดสอบ", ADMIN, "", "Event"); await fails(A.addProduct("สินค้าทดสอบ", ADMIN, "", "Event"), "DUPLICATE"); await fails(A.addProduct("a|b", ADMIN, "", "Event"), "VALIDATION"); await fails(A.addProduct("  ", ADMIN, "", "Event"), "VALIDATION");
   const used = (await A.listProducts()).products.find((p) => p.name === "แพ็กเกจ STD")!; assert.ok(used.docs > 0 && used.developers > 0);
   await fails(A.deleteProduct("แพ็กเกจ STD", ADMIN), "IN_USE");
   await fails(A.renameProduct("แพ็กเกจ STD", "สินค้าทดสอบ", ADMIN), "DUPLICATE"); await fails(A.renameProduct("ไม่มี", "x", ADMIN), "NOT_FOUND");
@@ -265,7 +265,7 @@ await t("Product: เพิ่ม · ซ้ำ/ชื่อผิด → ปฏ�
 });
 await t("รายละเอียด Product (19/11/2026): เพิ่มพร้อมรายละเอียด · แก้ · ย้ายตามชื่อใหม่ · ลบแล้วหาย · ส่งไปหน้าออกเอกสาร (productDetails) · ยาวเกิน → ปฏิเสธ", async () => {
   const det = "สิ่งที่โครงการได้รับ\r\n- Content รวม 2 โพสต์   \n- Code Grab 100 บาท";
-  let r = await A.addProduct("แพ็กเกจรายละเอียด", ADMIN, det);
+  let r = await A.addProduct("แพ็กเกจรายละเอียด", ADMIN, det, "Pure Product");
   const got = (n: string) => r.products.find((p) => p.name === n)?.detail;
   assert.equal(got("แพ็กเกจรายละเอียด"), "สิ่งที่โครงการได้รับ\n- Content รวม 2 โพสต์\n- Code Grab 100 บาท", "ขึ้นบรรทัดใหม่ทำให้เป็นแบบเดียวกัน ตัดช่องว่างท้ายบรรทัด");
   assert.equal(got("แพ็กเกจ STD"), "", "Product ที่ไม่มีรายละเอียด = ค่าว่าง");
@@ -277,7 +277,7 @@ await t("รายละเอียด Product (19/11/2026): เพิ่มพ
   r = await A.renameProduct("แพ็กเกจ D2", "แพ็กเกจ D2", ADMIN, "  "); assert.equal(got("แพ็กเกจ D2"), "", "ล้างรายละเอียดได้");
   await A.renameProduct("แพ็กเกจ D2", "แพ็กเกจ D2", ADMIN, "จะถูกลบ");
   await A.deleteProduct("แพ็กเกจ D2", ADMIN);
-  r = await A.addProduct("แพ็กเกจ D2", ADMIN); assert.equal(got("แพ็กเกจ D2"), "", "ลบแล้วเพิ่มชื่อเดิมใหม่ → ไม่มีรายละเอียดเก่าค้าง");
+  r = await A.addProduct("แพ็กเกจ D2", ADMIN, "", "Pure Product"); assert.equal(got("แพ็กเกจ D2"), "", "ลบแล้วเพิ่มชื่อเดิมใหม่ → ไม่มีรายละเอียดเก่าค้าง");
   await A.deleteProduct("แพ็กเกจ D2", ADMIN);
   const cfg = JSON.parse(rows("APP_CONFIG").find((x) => x.config_key === "product_details")!.config_value); assert.deepEqual(Object.keys(cfg), [], "ไม่มีค่าว่างค้างในตั้งค่า");
 });
@@ -361,5 +361,60 @@ await t("10/11/2026: ชำระเต็มโดยไม่เคยลา�
   // ใบที่สองในเดือนเดียวกัน: ไม่บันทึกปิดการขายซ้ำ
   const q2 = await mk(0); const r2 = await payNow(q2.doc_id, { amount: 4000, paid_at: today, method: "โอนเงิน", updated_at_seen: q2.updated_at }, ADMIN);
   assert.ok(r2.started, r2.startError); assert.equal(closes().length, 1);
+});
+await t("8/12/2026 กลุ่ม Product: เดิม = ยังไม่ระบุ · ระบุแล้วเติมบรรทัดเก่าที่ว่าง · บรรทัดเก็บกลุ่ม ณ วันที่ออก · เปลี่ยนกลุ่มทีหลังไม่กระทบ", async () => {
+  const grp = async (n: string) => (await A.listProducts()).products.find((p) => p.name === n)!.group;
+  assert.equal(await grp("Top ads"), "", "Product เดิมยังไม่มีกลุ่ม");
+  await fails(A.addProduct("ไม่มีกลุ่ม", ADMIN, ""), "VALIDATION");
+  const old = rows("ACC_LINES").filter((l) => l.product === "Top ads"); assert.ok(old.length > 0 && old.every((l) => !l.product_group));
+  await fails(A.setProductGroup("Top ads", "อื่น ๆ", ADMIN), "VALIDATION"); await fails(A.setProductGroup("ไม่มี", "Event", ADMIN), "NOT_FOUND");
+  const r = await A.setProductGroup("Top ads", "Production", ADMIN); assert.equal(r.filled, old.length);
+  assert.ok(rows("ACC_LINES").filter((l) => l.product === "Top ads").every((l) => l.product_group === "Production"));
+  const q = (await A.saveDoc(form({ lines: [{ product: "Top ads", category: "Product", description: "- x", qty: 1, unit_price: 1000, start_date: "2026-12-01", end_date: "2026-12-31" }] }), ADMIN)).doc;
+  assert.equal(rows("ACC_LINES").find((l) => l.doc_id === q.doc_id)!.product_group, "Production", "บรรทัดใหม่เก็บกลุ่มตอนออก");
+  const r2 = await A.setProductGroup("Top ads", "Event", ADMIN); assert.equal(r2.filled, 0); assert.equal(await grp("Top ads"), "Event");
+  assert.equal(rows("ACC_LINES").find((l) => l.doc_id === q.doc_id)!.product_group, "Production", "เปลี่ยนกลุ่มทีหลัง บรรทัดที่ออกแล้วไม่เปลี่ยน");
+  const bl2 = (await A.convertDoc(q.doc_id, "billing", ADMIN)).doc;
+  assert.equal(rows("ACC_LINES").find((l) => l.doc_id === bl2.doc_id)!.product_group, "Production", "ใบถัดไปคัดลอกกลุ่มจากใบเดิม");
+  assert.equal((await A.listDocs()).productGroups["Top ads"], "Event");
+  await A.renameProduct("Top ads", "Top ads X", ADMIN); assert.equal(await grp("Top ads X"), "Event", "เปลี่ยนชื่อ กลุ่มย้ายตาม"); await A.renameProduct("Top ads X", "Top ads", ADMIN);
+  await A.setProductGroup("Top ads", "Production", ADMIN);
+});
+await t("8/12/2026 อีเวนต์: ตั้งรายการ · เลือกในเอกสาร (นอกรายการ → 422) · ใบถัดไป/ใบเสร็จได้ป้ายเดียวกัน · เปลี่ยนทั้งสายได้แม้ชำระแล้ว", async () => {
+  await fails(A.saveEvents(["A", "a"], ADMIN), "DUPLICATE");
+  assert.deepEqual((await A.saveEvents([" Home expo 2570 ", "Top deal"], ADMIN)).events.map((e) => e.name), ["Home expo 2570", "Top deal"]);
+  await fails(A.saveDoc(form({ event: "ไม่มีในรายการ" }), ADMIN), "VALIDATION");
+  const q = (await A.saveDoc(form({ event: "Home expo 2570" }), ADMIN)).doc; assert.equal(q.event, "Home expo 2570");
+  const ivx = (await A.convertDoc(q.doc_id, "invoice", ADMIN)).doc; assert.equal(ivx.event, "Home expo 2570");
+  const pr = await payNow(ivx.doc_id, { amount: 5000, paid_at: today, method: "โอนเงิน", updated_at_seen: ivx.updated_at }, ADMIN);
+  assert.equal(pr.receipt!.event, "Home expo 2570", "ใบเสร็จได้ป้ายเดียวกัน");
+  assert.equal((await A.listEvents()).events.find((e) => e.name === "Home expo 2570")!.docs, 3);
+  await fails(A.setChainEvent(ivx.doc_id, "ไม่มี", ADMIN), "VALIDATION");
+  const ch = await A.setChainEvent(ivx.doc_id, "Top deal", ADMIN); assert.equal(ch.docs, 3);
+  assert.ok(rows("ACC_DOCS").filter((d) => (d.root_id || d.doc_id) === q.doc_id).every((d) => d.event === "Top deal"));
+  await A.saveEvents(["Home expo 2570"], ADMIN);
+  assert.equal(rows("ACC_DOCS").find((d) => d.doc_id === q.doc_id)!.event, "Top deal", "เอาออกจากรายการ เอกสารเดิมยังเก็บป้ายเดิม");
+  await A.setChainEvent(q.doc_id, "", ADMIN); assert.ok(rows("ACC_DOCS").filter((d) => (d.root_id || d.doc_id) === q.doc_id).every((d) => d.event === ""));
+});
+if (D1MODE) await t("(D1) ต้นทุนงาน + GP: เพิ่มหลายรายการ (แนบไฟล์ได้) · GP = รับเงินแล้วของบรรทัด Production (หลังส่วนลด ก่อน VAT) − ต้นทุน · ลบได้ · ช่องใหม่ในตารางเดิมเพิ่มให้เอง", async () => {
+  const JC = await import("../src/lib/job-cost-service");
+  await A.addProduct("ค่าบูธ", ADMIN, "", "Event");
+  const lines = [{ product: "Top ads", category: "Product", description: "- ถ่าย", qty: 1, unit_price: 8000, start_date: "2026-12-01", end_date: "2026-12-31" }, { product: "ค่าบูธ", category: "Event", description: "", qty: 1, unit_price: 2000, start_date: "2026-12-01", end_date: "2026-12-31" }];
+  const q = (await A.saveDoc(form({ lines, discount: 1000, vat_rate: 7 }), ADMIN)).doc; // สุทธิ 9,000 · Production 7,200 · ยอดโอน 9,630
+  await fails(JC.addCost(q.doc_id, { description: "", payee_type: "x", amount: "0", cost_date: "" }, ADMIN), "VALIDATION");
+  await JC.addCost(q.doc_id, { description: "ค่าช่างภาพ", payee_type: "คนนอก", payee_name: "คุณเอ", amount: "2000", cost_date: today }, ADMIN, { name: "บิล.pdf", type: "application/pdf", data: new ArrayBuffer(8) });
+  let r = await JC.addCost(q.doc_id, { description: "ทีมช่วยถ่าย", payee_type: "ทีมที่มาช่วยถ่าย", amount: "500", cost_date: today }, ADMIN);
+  assert.equal(r.costs.length, 2); assert.ok(r.costs[0].file_key.startsWith("cost/")); assert.ok(kv0.has(r.costs[0].file_key));
+  assert.equal(r.job.contract, 7200); assert.equal(r.job.received, 0); assert.equal(r.job.cost, 2500); assert.equal(r.job.gp, -2500);
+  await payNow(q.doc_id, { amount: 4815, paid_at: today, method: "โอนเงิน", updated_at_seen: rows("ACC_DOCS").find((d) => d.doc_id === q.doc_id)!.updated_at }, ADMIN); // มัดจำครึ่งหนึ่ง
+  r = await JC.getCostJob(q.doc_id); assert.equal(r.job.received, 3600, "4,815 × 7,200 ÷ 9,630"); assert.equal(r.job.gp, 1100);
+  const list = await JC.listCostJobs(); assert.ok(list.jobs.some((j) => j.doc_id === q.doc_id && j.gp === 1100)); assert.ok(list.options.some((o) => o.doc_id === q.doc_id));
+  const fileKey = r.costs.find((c) => c.file_key)!.file_key;
+  r = await JC.deleteCost(r.costs.find((c) => c.file_key)!.cost_id, ADMIN); assert.equal(r.costs.length, 1); assert.equal(r.job.gp, 3100); assert.ok(!kv0.has(fileKey));
+  await fails(JC.deleteCost("nope", ADMIN), "NOT_FOUND"); await fails(JC.getCostJob("nope"), "NOT_FOUND");
+  // ตารางเดิมที่ยังไม่มีช่องใหม่ → ระบบเพิ่มคอลัมน์ให้เองตอนเปิดระบบบัญชี
+  d1!.raw.exec(`ALTER TABLE "ACC_DOCS" DROP COLUMN "event"`);
+  const D = await import("../src/lib/d1"); D.clearColCache();
+  await A.listDocs(); assert.ok(Object.keys(rows("ACC_DOCS")[0]).includes("event"));
 });
 console.log("\nระบบบัญชี (Sheets จำลอง) ผ่านทั้งหมด");

@@ -752,7 +752,7 @@ console.log("16d) Developer + Sale developer (31/10/2026)");
   const rc = await D.recordContact(b.developer_id, "โทร", today, "", b.updated_at, "s@x.com"); assert.equal(rc.dev.status, "เข้าร่วมแล้ว"); assert.equal(rc.dev.last_contact_method, "โทร"); assert.equal(rowsOf("DEVELOPER_CONTACTS"), 2);
   await assert.rejects(D.recordContact(b.developer_id, "อีเมล", today, "", rc.dev.updated_at, "s@x.com"), (e: unknown) => e instanceof D.DevError && e.code === "VALIDATION");
   ok("ลากบนบอร์ด: มีแผนเข้าพบ → เข้าพบแล้ว (ติดต่อล่าสุด = วันนี้) → ปิดการขาย (Win วันนี้) · แก้ทับกันถูกกัน · บันทึกประวัติทุกครั้ง");
-  const tp = await D.addProductType("Banner หน้าแรก", "s@x.com"); assert.deepEqual(tp.types, ["Top ads", "Super Topads", "Banner หน้าแรก"]);
+  const tp = await D.addProductType("Banner หน้าแรก", "s@x.com", "Pure Product"); assert.deepEqual(tp.types, ["Top ads", "Super Topads", "Banner หน้าแรก"]);
   assert.equal((await D.addProductType("banner หน้าแรก", "s@x.com")).added, false);
   const add = (n: number) => new Date(Date.parse(today) + n * 864e5).toISOString().slice(0, 10);
   let pr = await D.saveProduct({ developer_id: a.developer_id, category: "Service", product: "Top ads", start_date: add(5), end_date: add(95), price_thb: "30,000" }, "s@x.com");

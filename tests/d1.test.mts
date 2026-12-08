@@ -32,7 +32,7 @@ const reject = async (p: Promise<unknown>, re: RegExp) => { try { await p; } cat
 await initializeSpreadsheet(ADMIN);
 await saveUser({ email: "ae@example.com", display_name: "เอ", role: "ae" }, ADMIN);
 const dev = (await saveDeveloper({ company_name: "ซีเจ เออเบิ้ล โฮม", project_main: "ซีเจ เออเบิ้ล โฮม", contact_name: "คุณ ป", phone: "0833651355" }, ADMIN)).dev;
-await addProductType("แพ็กเกจ STD", ADMIN);
+await addProductType("แพ็กเกจ STD", ADMIN, "Production");
 A.setFileStoreForTest({ put: async () => {}, get: async () => null, delete: async () => {} });
 const line = { product: "แพ็กเกจ STD", category: "Product", description: "- Content", qty: 1, unit_price: 5000, start_date: "2026-11-01", end_date: "2027-04-30" };
 const qt = (await A.saveDoc({ doc_type: "quotation", doc_date: today, customer_id: dev.developer_id, job_title: "ทดสอบ", contact_name: "คุณ ป", contact_phone: "0833651355", lines: [line] }, ADMIN)).doc;

@@ -106,6 +106,22 @@ export async function appendRows(tab: string, rows: (string | number)[][]): Prom
   return tabs.has(tab) ? D.appendRows(db!, tab, rows) : G.appendRows(tab, rows);
 }
 
+/**
+ * เพิ่มคอลัมน์ที่ขาดให้ตารางที่มีอยู่แล้ว (ต่อท้าย ไม่แตะข้อมูลเดิม) — ใช้เมื่อเพิ่มช่องใหม่ในตารางเดิมโดยไม่ต้องกด เตรียม Google Sheet (8/12/2026)
+ * D1: ALTER TABLE ADD COLUMN · Google Sheets: เขียนหัวคอลัมน์ต่อท้ายแถวแรก · คืน true ถ้ามีการเพิ่ม
+ */
+export async function ensureTabColumns(tab: string, have: string[], wanted: string[]): Promise<boolean> {
+  const add = wanted.filter((h) => h && !have.includes(h));
+  if (!add.length || !have.length) return false;
+  const { db, tabs, state } = await route();
+  assertWritable(state, tab);
+  if (tabs.has(tab)) { await D.ensureColumns(db!, tab, [...have, ...add]); return true; }
+  const meta = (await G.listTabs()).find((m) => m.title === tab);
+  if (meta && have.length + add.length > meta.columnCount) await G.expandColumns(meta.sheetId, have.length + add.length - meta.columnCount + 4);
+  await G.batchUpdateValues([{ range: `'${tab}'!${colLetter(have.length)}1`, values: [add] }]);
+  return true;
+}
+
 type Tab = { headers: string[]; rows: Record<string, string>[] };
 const toTab = (values: string[][]): Tab => {
   const headers = values[0] ?? [];

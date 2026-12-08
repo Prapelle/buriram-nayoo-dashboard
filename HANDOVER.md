@@ -174,6 +174,17 @@
 - `data_dictionary.csv` อธิบายชนิดและรูปแบบของทุกคอลัมน์ · ไฟล์กลุ่ม **สรุป** (`marketing_monthly_summary`, `marketing_performance_kpis`) เป็นตัวเลขที่สรุปแล้ว **ห้ามนำไปบวกกับไฟล์ต้นฉบับ**
 - การส่งออกข้อมูลลูกค้า/การเงินถูกบันทึกใน Audit Log
 
+### 4.11 กลุ่ม Product · อีเวนต์ · ต้นทุนงาน / GP (8/12/2026)
+- **กลุ่ม Product** (Event / Pure Product / Production): APP_CONFIG `product_groups` (JSON ชื่อ → กลุ่ม) · บังคับเลือกตอนเพิ่ม (หน้า Product, ปุ่มเพิ่มในใบเสนอราคา, หน้า Developer) · ไม่มีในนี้ = "ยังไม่ระบุ"
+  - หน้า บัญชี → Product: แถบนับ "ยังไม่ระบุ" + ติ๊กแสดงเฉพาะที่ยังไม่ระบุ + เลือกกลุ่มในตาราง (บันทึกทันที)
+  - `ACC_LINES.product_group` = กลุ่ม ณ วันที่ออกเอกสาร (ใบถัดไป/ใบเสร็จคัดลอกตาม) · ระบุกลุ่มครั้งแรก → เติมให้บรรทัดเก่าที่ยังว่าง (`setProductGroup`) · เปลี่ยนกลุ่มทีหลังไม่แก้บรรทัดที่มีกลุ่มแล้ว
+  - ช่อง "ประเภท" เดิม (Product / Service / Event) ไม่เปลี่ยน — คนละช่องกับกลุ่ม
+- **อีเวนต์**: รายการใน APP_CONFIG `account_events` (ตั้งที่ ตั้งค่า → ตั้งค่าระบบ) · `ACC_DOCS.event` ใส่ตอนออกใบแรก ใบถัดไป/ใบเสร็จได้ป้ายเดียวกัน · หน้าเอกสารมีแถบ 🎪 เปลี่ยนป้ายทั้งสาย (PATCH `/api/account/[id]`, แม้ชำระแล้ว)
+- คอลัมน์ใหม่ในตารางเดิม (`event`, `product_group`) เพิ่มให้เองตอนเปิดระบบบัญชีครั้งแรก (`ensureTabColumns` ใน sheets.ts) ไม่ต้องกด เตรียม Google Sheet
+- **ตัวชี้วัด**: Sale developer / Home builder `event_customers` (ลูกค้าที่รับเงินในเดือนจากเอกสารติดป้าย · 1 ต่อลูกค้าต่อเดือน) · `event_sales` (เงินที่รับ × ยอดหลังส่วนลดก่อน VAT ÷ ยอดที่ต้องโอน) · AE ซื้อ `event_commission` (ค่าคอมจากใบเสร็จติดป้าย) — ยังไม่ตั้งเป้าตั้งต้น
+- **ต้นทุนงาน / GP**: Production → แท็บ "ต้นทุนงาน / GP" (`/production/costs`, Admin ขึ้นไป) · ตาราง D1 `JOB_COSTS` ผูก `root_id` ของสายเอกสาร · ไฟล์แนบใน KV `cost/<root>/<cost_id>`
+  - GP = Σ เงินที่รับ × (ยอดบรรทัดกลุ่ม Production หลังส่วนลดตามสัดส่วน ÷ ยอดที่ต้องโอน) − ต้นทุนรวม (`src/lib/job-cost.ts`)
+
 ### 4.10 ดึงข้อมูล Facebook อัตโนมัติ (2/12/2026)
 - `worker.ts` = จุดเริ่มของ Worker (OpenNext + `scheduled`) · Cron `0 1 1 * *` → POST `/api/cron/meta-sync` ภายใน Worker พร้อม `x-cron-key` = HMAC(AUTH_SECRET, "nayoo-cron") (`src/lib/cron-key.ts`)
 - `src/lib/meta-sync.ts`: Graph API → สร้าง CSV รูปแบบเดียวกับไฟล์ส่งออก Meta → `runCommit` ของระบบนำเข้าเดิม (กันซ้ำ / ประวัติ / ลบทั้งชุด) · ส่วนไหนล้มไม่กระทบส่วนอื่น · ผลล่าสุดใน APP_CONFIG `meta_sync_last` + Audit `meta_sync`

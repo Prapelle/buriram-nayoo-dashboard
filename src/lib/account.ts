@@ -25,14 +25,20 @@ export const STATUS_LABEL: Record<DocStatus, string> = { draft: "แบบร่
 export const MANUAL_STATUS: DocStatus[] = ["draft", "sent", "approved", "cancelled"];
 export const PAY_METHODS = ["โอนเงิน", "เงินสด", "เช็ค", "อื่น ๆ"];
 export const JOB_STATUS = ["รอเริ่ม", "กำลังทำ", "รอตรวจ", "เสร็จแล้ว", "ยกเลิก"] as const;
+/** กลุ่ม Product (8/12/2026) — บังคับเลือกตอนเพิ่ม Product · Product เดิมที่ยังไม่ได้ระบุ = "ยังไม่ระบุ" (ค่าว่าง) */
+export const PRODUCT_GROUPS = ["Event", "Pure Product", "Production"] as const;
+export const GROUP_UNSET = "ยังไม่ระบุ";
+export const MAX_EVENT_NAME = 80;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const FILE_TYPES = ["application/pdf", "image/png", "image/jpeg"];
 
 export const DOC_COLUMNS = ["doc_id", "doc_type", "doc_no", "doc_date", "due_date", "status", "root_id", "parent_doc_id",
   "customer_id", "customer_kind", "customer_name", "customer_contact", "customer_address", "customer_tax_id", "job_title", "contact_name", "contact_phone", "seller_name",
   "subtotal", "discount", "vat_rate", "vat", "total", "paid_amount", "work_started_at", "note", "created_by", "created_at", "updated_by", "updated_at",
-  "wht_rate", "wht"]; // ต่อท้าย 5/11/2026: หัก ณ ที่จ่าย (% และจำนวนเงิน)
-export const LINE_COLUMNS = ["line_id", "doc_id", "line_no", "product", "category", "description", "qty", "unit_price", "amount", "start_date", "end_date", "product_id", "job_id", "applied_at"];
+  "wht_rate", "wht", // ต่อท้าย 5/11/2026: หัก ณ ที่จ่าย (% และจำนวนเงิน)
+  "event"]; // ต่อท้าย 8/12/2026: ป้ายอีเวนต์ (เลือกจากรายการในหน้าตั้งค่า · ใบถัดไป/ใบเสร็จได้ป้ายเดียวกัน)
+export const LINE_COLUMNS = ["line_id", "doc_id", "line_no", "product", "category", "description", "qty", "unit_price", "amount", "start_date", "end_date", "product_id", "job_id", "applied_at",
+  "product_group"]; // ต่อท้าย 8/12/2026: กลุ่มของ Product ณ วันที่ออกเอกสาร (Event / Pure Product / Production)
 export const PAYMENT_COLUMNS = ["payment_id", "doc_id", "root_id", "amount", "paid_at", "method", "ref", "note", "confirmed_by", "confirmed_at", "receipt_doc_id"]; // receipt_doc_id ต่อท้าย 5/11/2026: ใบเสร็จของการชำระครั้งนี้
 /** ข้อมูลลูกค้าที่ระบบจำ (ผู้ติดต่อ เบอร์ ที่อยู่ เลขผู้เสียภาษี) ผูกกับลูกค้าใน Developer / Home Builder ผ่าน developer_id */
 export const CUSTOMER_COLUMNS = ["developer_id", "contact_name", "phone", "address", "tax_id", "updated_by", "updated_at"];
@@ -132,13 +138,13 @@ export function validateDoc(input: Record<string, unknown>, types: string[], cat
   const errors: Record<string, string> = {};
   const s = (k: string) => String(input[k] ?? "").trim();
   const doc: Rec = { doc_type: parseDocType(input.doc_type), doc_date: s("doc_date"), due_date: s("due_date"), customer_id: s("customer_id"), job_title: s("job_title"), contact_name: s("contact_name"), contact_phone: s("contact_phone"),
-    seller_name: s("seller_name"), note: s("note"), customer_address: s("customer_address"), customer_tax_id: s("customer_tax_id").replace(/[\s-]/g, "") };
+    seller_name: s("seller_name"), note: s("note"), event: s("event"), customer_address: s("customer_address"), customer_tax_id: s("customer_tax_id").replace(/[\s-]/g, "") };
   if (!isIso(doc.doc_date)) errors.doc_date = "ใส่วันที่เอกสาร";
   if (doc.due_date && !isIso(doc.due_date)) errors.due_date = "วันที่ไม่ถูกต้อง";
   else if (!doc.due_date && isIso(doc.doc_date)) doc.due_date = addDays(doc.doc_date, DEFAULT_DUE_DAYS);
   else if (doc.due_date && isIso(doc.doc_date) && doc.due_date < doc.doc_date) errors.due_date = "ครบกำหนดต้องไม่ก่อนวันที่เอกสาร";
   if (!doc.customer_id) errors.customer_id = "เลือกลูกค้าจากรายชื่อ Developer / Home Builder";
-  for (const [k, n] of [["job_title", 200], ["contact_name", 150], ["contact_phone", 40], ["seller_name", 150], ["note", 2000], ["customer_address", 300]] as const) if (doc[k].length > n) errors[k] = `ยาวเกิน ${n} ตัวอักษร`;
+  for (const [k, n] of [["job_title", 200], ["contact_name", 150], ["contact_phone", 40], ["seller_name", 150], ["note", 2000], ["event", MAX_EVENT_NAME], ["customer_address", 300]] as const) if (doc[k].length > n) errors[k] = `ยาวเกิน ${n} ตัวอักษร`;
   if (doc.customer_tax_id && !/^\d{13}$/.test(doc.customer_tax_id)) errors.customer_tax_id = "เลขประจำตัวผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก";
   const raw = Array.isArray(input.lines) ? (input.lines as Record<string, unknown>[]) : [];
   const lines: LineInput[] = [];

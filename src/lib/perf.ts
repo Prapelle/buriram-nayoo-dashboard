@@ -130,6 +130,9 @@ export type MetricRule =
   | { kind: "lead_intake" }                           // ทรัพย์เข้าระบบ (Lead ขายที่สร้างในเดือน)
   | { kind: "lead_ratio"; num: string; den: string }  // อัตราปิด = ตัวตั้ง ÷ ตัวหาร (อ้างตัวชี้วัดอื่น)
   | { kind: "commission" }                            // ค่าคอมมิชชันจากใบเสร็จ
+  | { kind: "event_commission" }                      // ค่าคอมจากใบเสร็จที่ติดป้ายอีเวนต์ (8/12/2026)
+  | { kind: "dev_event_customers" }                   // ลูกค้าที่มีเอกสารติดป้ายอีเวนต์และรับเงินแล้วในเดือน (8/12/2026)
+  | { kind: "dev_event_sales" }                       // ยอดรับเงินในเดือนของเอกสารติดป้ายอีเวนต์ (หลังหักส่วนลด ก่อน VAT)
   | { kind: "content_stale" }                         // การ์ดไม่ค้างขั้นเกิน 3 วันทำการ (ไม่รวมรอลูกค้า)
   | { kind: "content_sales_ontime" }                  // งานขายส่งทันเวลา
   | { kind: "content_done" }
@@ -160,6 +163,8 @@ const devMetrics = (position: "sale_developer" | "sale_home_builder"): Metric[] 
   { key: `${position}.won`, position, label: "ปิดการขาย", unit: "count", how: "ย้ายการ์ดไป ปิดการขาย หรือยืนยันชำระเงิน / เริ่มงานในระบบบัญชี (ระบบบันทึกปิดการขายให้ · 1 ครั้งต่อลูกค้าต่อเดือน)", rule: { kind: "dev_status", to: "ปิดการขาย" } },
   { key: `${position}.close_rate`, position, label: "อัตราปิดการขาย (%)", unit: "percent", how: "ปิดการขายเดือนนี้ ÷ เข้าพบเดือนนี้", rule: { kind: "dev_close_rate" } },
   { key: `${position}.data_mgmt`, position, label: "บริหารข้อมูล (%)", unit: "percent", how: "การ์ดที่ถึงวัน 'ติดต่อครั้งถัดไป' แล้วมีการติดต่อหรือย้ายสถานะภายในวันนั้น ÷ การ์ดที่ถึงกำหนดทั้งหมดในเดือน (เริ่มนับ 6/11/2026)", rule: { kind: "follow_ontime", source: "dev" } },
+  { key: `${position}.event_customers`, position, label: "ลูกค้าเข้าร่วมอีเวนต์", unit: "count", how: "จำนวนลูกค้า (ที่เราเป็น Staff) ที่มีเอกสารบัญชีติดป้ายอีเวนต์ และรับเงินแล้วในเดือนนั้น · 1 ครั้งต่อลูกค้าต่อเดือน", rule: { kind: "dev_event_customers" } },
+  { key: `${position}.event_sales`, position, label: "ยอดขายอีเวนต์ (บาท)", unit: "baht", how: "ยอดเงินที่รับในเดือนนั้นจากเอกสารที่ติดป้ายอีเวนต์ คิดเป็นยอดหลังหักส่วนลด ก่อน VAT (ไม่รวมหัก ณ ที่จ่าย)", rule: { kind: "dev_event_sales" } },
   { key: `${position}.sales`, position, label: "ยอดขาย (บาท)", unit: "baht", how: "ราคารวมของ Product ที่ปิดการขายในเดือนนั้น (จากเอกสารบัญชี = ราคาหลังหักส่วนลดท้ายบิล ก่อน VAT)", rule: { kind: "dev_sales" } },
 ];
 
@@ -177,6 +182,7 @@ export const METRICS: Metric[] = [
   { key: "ae_sell.follow", position: "ae_sell", label: "ติดตาม Lead ไม่ค้างเกิน 3 วัน (%)", unit: "percent", how: "ช่วงที่ Lead ผู้ขายอยู่ในสถานะเดียว ที่ไม่เกิน 3 วันทำการ (จันทร์–เสาร์ ตัดวันหยุดบริษัท) ÷ ทุกช่วงที่จบหรือค้างในเดือน · สถานะปลายทาง (ขายแล้ว / ยกเลิก / บ้านไม่พร้อมขาย) ไม่นับเป็นค้าง", rule: { kind: "lead_stale", field: "sell_status" } },
   { key: "ae_sell.data_mgmt", position: "ae_sell", label: "บริหารข้อมูล (%)", unit: "percent", how: "Lead ที่ถึงวัน 'ติดต่อครั้งถัดไป' แล้วมีการติดต่อหรือย้ายสถานะภายในวันนั้น ÷ ที่ถึงกำหนดทั้งหมดในเดือน (เริ่มนับ 6/11/2026)", rule: { kind: "follow_ontime", source: "lead" } },
   { key: "ae_buy.commission", position: "ae_buy", label: "รายได้ค่าคอมมิชชัน (บาท)", unit: "baht", how: "ผลรวมรายการ 'ค่าคอมมิชชัน' ในใบเสร็จรับเงินของเดือนนั้น แยกตามชื่อผู้ขายในเอกสาร (ใบเสร็จชำระบางส่วนคิดตามสัดส่วน)", rule: { kind: "commission" } },
+  { key: "ae_buy.event_commission", position: "ae_buy", label: "ค่าคอมจากดีลในอีเวนต์ (บาท)", unit: "baht", how: "ค่าคอมมิชชันจากใบเสร็จรับเงินของเดือนนั้นที่ติดป้ายอีเวนต์ (วิธีนับเหมือน รายได้ค่าคอมมิชชัน)", rule: { kind: "event_commission" } },
   { key: "ae_buy.close_rate", position: "ae_buy", label: "อัตราปิดการขาย (%)", unit: "percent", how: "ซื้อสำเร็จ ÷ Qualified Lead ในเดือนนั้น · 1 ดีลต่อ 15 Qualified ≈ 6.7%", rule: { kind: "lead_ratio", num: "ae_buy.sold", den: "ae_buy.qualified" } },
   { key: "ae_buy.follow", position: "ae_buy", label: "ติดตาม Lead ไม่ค้างเกิน 3 วัน (%)", unit: "percent", how: "ช่วงที่ Lead ผู้ซื้อ/เช่า อยู่ในสถานะเดียว ที่ไม่เกิน 3 วันทำการ ÷ ทุกช่วงที่จบหรือค้างในเดือน · สถานะปลายทาง (ซื้อสำเร็จ / ไม่สนใจ / กู้ไม่ผ่าน) ไม่นับเป็นค้าง", rule: { kind: "lead_stale", field: "call_status" } },
   { key: "ae_buy.data_mgmt", position: "ae_buy", label: "บริหารข้อมูล (%)", unit: "percent", how: "Lead ที่ถึงวัน 'ติดต่อครั้งถัดไป' แล้วมีการติดต่อหรือย้ายสถานะภายในวันนั้น ÷ ที่ถึงกำหนดทั้งหมดในเดือน (เริ่มนับ 6/11/2026)", rule: { kind: "follow_ontime", source: "lead" } },

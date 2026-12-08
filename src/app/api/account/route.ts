@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     switch (b.action) {
       case "convert": return NextResponse.json(await convertDoc(String(b.doc_id ?? ""), parseDocType(b.to), g.email));
       case "status": return NextResponse.json(await setDocStatus(String(b.doc_id ?? ""), String(b.status ?? ""), g.email));
-      case "product_type": return NextResponse.json(await addProductType(String(b.name ?? ""), g.email));
+      case "product_type": return NextResponse.json(await addProductType(String(b.name ?? ""), g.email, String(b.group ?? "")));
       default: return NextResponse.json(await saveDoc(b, g.email));
     }
   } catch (e) { return fail(e); }

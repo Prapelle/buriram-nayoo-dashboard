@@ -230,8 +230,28 @@ export function computeMonth(inp: CalcInput): CalcResult {
       const all = pl.reduce((a, l) => a + Number(l.amount || 0), 0), com = pl.filter((l) => isComm(l.product ?? "")).reduce((a, l) => a + Number(l.amount || 0), 0);
       if (all > 0 && com > 0) amt = (com / all) * Number(d.total || 0);
     }
-    if (amt) add(resolve(d.seller_name ?? "", "", "ใบเสร็จ (ผู้ขาย)", "ae_buy"), "ae_buy.commission", Math.round(amt * 100) / 100);
+    if (!amt) continue;
+    const who = resolve(d.seller_name ?? "", "", "ใบเสร็จ (ผู้ขาย)", "ae_buy"), v = Math.round(amt * 100) / 100;
+    add(who, "ae_buy.commission", v);
+    if (d.event || docById.get(d.parent_doc_id ?? "")?.event) add(who, "ae_buy.event_commission", v); // ใบเสร็จติดป้ายอีเวนต์ (8/12/2026)
   }
+
+  // ── อีเวนต์ของ Sale developer / Home builder (8/12/2026): การรับเงินในเดือนนี้ของเอกสารที่ติดป้ายอีเวนต์ ──
+  // ลูกค้า → Staff จากรายชื่อ Developer / Home Builder · ยอด = เงินที่รับ × (ยอดหลังส่วนลด ก่อน VAT ÷ ยอดที่ต้องโอน) ของใบที่รับเงิน
+  const devOwner = new Map<string, { pos: "sale_developer" | "sale_home_builder"; staff: string }>();
+  for (const [pos, d] of [["sale_developer", inp.developers], ["sale_home_builder", inp.homeBuilders]] as const) for (const x of d.devs) if (x.developer_id) devOwner.set(x.developer_id, { pos, staff: x.staff ?? "" });
+  const eventCust = new Set<string>();
+  for (const p of inp.accPayments ?? []) {
+    if (!p.payment_id || !inMonth(p.paid_at, month)) continue;
+    const d = docById.get(p.doc_id ?? ""); if (!d || d.status === "cancelled") continue;
+    if (!(d.event || docById.get(p.receipt_doc_id ?? "")?.event)) continue;
+    const o = devOwner.get(d.customer_id ?? ""); if (!o) continue;
+    const who = resolve(o.staff, "", o.pos === "sale_developer" ? "Developer (อีเวนต์)" : "Home Builder (อีเวนต์)", o.pos);
+    const net = Number(d.subtotal || 0) - Number(d.discount || 0), payable = Number(d.total || 0) - Number(d.wht || 0);
+    add(who, `${o.pos}.event_sales`, Math.round(Number(p.amount || 0) * (payable > 0 && net >= 0 ? net / payable : 1) * 100) / 100);
+    const k = `${o.pos}|${d.customer_id}`; if (!eventCust.has(k)) { eventCust.add(k); add(who, `${o.pos}.event_customers`, 1); }
+  }
+  for (const u of inp.users) for (const k of ["ae_buy.event_commission", "sale_developer.event_sales", "sale_home_builder.event_sales"]) { const v = actuals[u.email][k]; if (typeof v === "number") actuals[u.email][k] = Math.round(v * 100) / 100; }
 
   // ── สรุปอัตราส่วน ──
   for (const [key, m] of ratio) for (const [email, x] of m) actuals[email][key] = x.d ? Math.min(100, Math.round((x.n / x.d) * 1000) / 10) : null;

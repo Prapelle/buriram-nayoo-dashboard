@@ -7,7 +7,8 @@ import { calcTotals, payableOf, DOC_LABEL, NEXT_TYPES, DOC_TYPES, PAY_METHODS, S
 import { Notice, type Msg } from "./Toast";
 import { btn, PageHeader } from "./PageHeader";
 
-type Line = { product: string; category: string; description: string; qty: string; unit_price: string; start_date: string; end_date: string };
+type Line = { product: string; category: string; description: string; qty: string; unit_price: string; start_date: string; end_date: string; product_group?: string };
+const GROUPS = ["Event", "Pure Product", "Production"];
 type Detail = { receipt_payment: Rec | null; parent_no: string; doc: Rec; work_started_at: string; editable: boolean; lines: Rec[]; payments: Rec[]; files: Rec[]; jobs: Rec[]; chain: Rec[]; customer_status: string };
 const blankLine = (cat = "Product"): Line => ({ product: "", category: cat, description: "", qty: "1", unit_price: "", start_date: "", end_date: "" });
 const inp = "w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm";
@@ -20,8 +21,9 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
   const router = useRouter();
   const [msg, setMsg] = useState<Msg>(null); const [errs, setErrs] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]); const [types, setTypes] = useState<string[]>([]); const [details, setDetails] = useState<Record<string, string>>({}); const [cats, setCats] = useState<string[]>(["Product", "Service", "Event"]); const [today, setToday] = useState(""); const [members, setMembers] = useState<string[]>([]);
+  const [groups, setGroups] = useState<Record<string, string>>({}); const [events, setEvents] = useState<string[]>([]);
   const [d, setD] = useState<Detail | null>(null); const [loaded, setLoaded] = useState(false);
-  const [f, setF] = useState<Record<string, string>>({ doc_type: docType, doc_date: "", due_date: "", customer_id: "", job_title: "", contact_name: "", contact_phone: "", seller_name: "", customer_address: "", customer_tax_id: "", discount: "0", vat_rate: "0", wht_rate: "0", note: "" });
+  const [f, setF] = useState<Record<string, string>>({ doc_type: docType, doc_date: "", due_date: "", customer_id: "", job_title: "", contact_name: "", contact_phone: "", seller_name: "", customer_address: "", customer_tax_id: "", discount: "0", vat_rate: "0", wht_rate: "0", note: "", event: "" });
   const [lines, setLines] = useState<Line[]>([blankLine()]);
   const [find, setFind] = useState(""); const [nc, setNc] = useState<{ kind: string; company_name: string; contact_name: string; phone: string } | null>(null);
   const [edit, setEdit] = useState(false);
@@ -29,11 +31,11 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
 
   const load = useCallback(async () => {
     try {
-      const l = await api("/api/account"); setCustomers(l.customers); setTypes(l.types); setDetails(l.productDetails ?? {}); setCats(l.categories); setToday(l.today); setMembers(l.members ?? []);
+      const l = await api("/api/account"); setCustomers(l.customers); setTypes(l.types); setDetails(l.productDetails ?? {}); setCats(l.categories); setToday(l.today); setMembers(l.members ?? []); setGroups(l.productGroups ?? {}); setEvents(l.events ?? []);
       if (docId) {
         const j: Detail = await api(`/api/account/${docId}`); setD(j);
-        const x = j.doc; setF({ doc_type: x.doc_type, doc_date: x.doc_date, due_date: x.due_date, customer_id: x.customer_id, job_title: x.job_title, contact_name: x.contact_name, contact_phone: x.contact_phone, seller_name: x.seller_name, customer_address: x.customer_address, customer_tax_id: x.customer_tax_id, discount: x.discount || "0", vat_rate: x.vat_rate || "0", wht_rate: x.wht_rate || "0", note: x.note });
-        setLines(j.lines.map((y) => ({ product: y.product, category: y.category || "Product", description: y.description, qty: y.qty, unit_price: y.unit_price, start_date: y.start_date, end_date: y.end_date })));
+        const x = j.doc; setF({ doc_type: x.doc_type, doc_date: x.doc_date, due_date: x.due_date, customer_id: x.customer_id, job_title: x.job_title, contact_name: x.contact_name, contact_phone: x.contact_phone, seller_name: x.seller_name, customer_address: x.customer_address, customer_tax_id: x.customer_tax_id, discount: x.discount || "0", vat_rate: x.vat_rate || "0", wht_rate: x.wht_rate || "0", note: x.note, event: x.event ?? "" });
+        setLines(j.lines.map((y) => ({ product: y.product, category: y.category || "Product", description: y.description, qty: y.qty, unit_price: y.unit_price, start_date: y.start_date, end_date: y.end_date, product_group: y.product_group ?? "" })));
         setPay((p) => ({ ...p, amount: String(round2(payableOf(x) - Number(x.paid_amount))), paid_at: l.today }));
       } else setF((p) => { const d = p.doc_date || l.today; return { ...p, doc_date: d, due_date: p.due_date || addDays(d, DEFAULT_DUE_DAYS), seller_name: p.seller_name || l.me || "" }; });
     } catch (e) { setMsg({ type: "error", text: e instanceof Error ? e.message : "โหลดไม่สำเร็จ" }); } finally { setLoaded(true); }
@@ -57,7 +59,14 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
   const post = (b: Record<string, unknown>, url = "/api/account") => api(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
 
   const pickCustomer = (id: string) => { set("customer_id", id); const c = customers.find((x) => x.developer_id === id); if (c) setF((p) => ({ ...p, customer_id: id, contact_name: c.contact_name, contact_phone: c.phone, customer_address: c.address, customer_tax_id: c.tax_id })); };
-  const addType = () => { const name = window.prompt("ชื่อ Product ใหม่ (จะไปอยู่ในรายการ Product ของ Developer / Home Builder ด้วย)"); if (name) void run(async () => { const r = await post({ action: "product_type", name }); setTypes(r.types); setMsg({ type: "ok", text: `เพิ่ม Product "${name.trim()}" แล้ว` }); }); };
+  const addType = () => {
+    const name = window.prompt("ชื่อ Product ใหม่ (จะไปอยู่ในรายการ Product ของ Developer / Home Builder ด้วย)"); if (!name?.trim()) return;
+    const pickNo = window.prompt(`กลุ่มของ "${name.trim()}" (จำเป็น) — พิมพ์เลข\n1 = Event\n2 = Pure Product\n3 = Production`);
+    const group = GROUPS[Number(pickNo) - 1]; if (!group) { if (pickNo !== null) setMsg({ type: "error", text: "ยังไม่ได้เพิ่ม — ต้องเลือกกลุ่ม 1, 2 หรือ 3" }); return; }
+    void run(async () => { const r = await post({ action: "product_type", name, group }); setTypes(r.types); setGroups((g) => ({ ...g, [name.trim()]: group })); setMsg({ type: "ok", text: r.added === false ? `มี Product "${name.trim()}" อยู่แล้ว` : `เพิ่ม Product "${name.trim()}" (กลุ่ม ${group}) แล้ว` }); });
+  };
+  // เปลี่ยนป้ายอีเวนต์ทั้งสายเอกสาร (เอกสารที่ออกแล้ว แม้ชำระแล้ว) (8/12/2026)
+  const changeEvent = (ev: string) => run(async () => { const r = await api(`/api/account/${docId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ event: ev }) }); await load(); setMsg({ type: "ok", text: ev ? `ติดป้ายอีเวนต์ "${ev}" ทั้งสาย ${r.docs} ใบแล้ว` : `เอาป้ายอีเวนต์ออกทั้งสาย ${r.docs} ใบแล้ว` }); });
   const addCustomer = () => nc && run(async () => {
     const r = await api("/api/developers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...nc, kind: nc.kind }) });
     await load(); pickCustomer(r.dev.developer_id); setNc(null); setMsg({ type: "ok", text: `เพิ่ม ${r.dev.company_name} (${r.dev.dev_code}) แล้ว` });
@@ -114,6 +123,12 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
       {!editable && docId && <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-700">🔒 {cancelled ? "เอกสารนี้ยกเลิกแล้ว" : doc?.doc_type === "receipt" ? "ใบเสร็จแก้ไขไม่ได้" : "เอกสารนี้มีการชำระเงินหรือถูกสร้างใบถัดไปแล้ว (เช่น ใบเสนอราคาที่ออกใบวางบิลแล้ว) จึงแก้ไขไม่ได้ — ถ้าต้องแก้ ให้ยกเลิกแล้วออกใบใหม่"}</p>}
       {nErr > 0 && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-700">⚠ กรอกไม่ครบหรือไม่ถูกต้อง {nErr} ช่อง — ดูช่องที่มีแถบสีแดงและคำอธิบายใต้ช่อง</p>}
 
+      {doc && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-violet-200 bg-violet-50/60 px-4 py-2.5 text-sm">
+        <span className="font-medium text-violet-900">🎪 อีเวนต์</span>
+        <select value={doc.event ?? ""} disabled={busy || !events.length && !doc.event} onChange={(e2) => changeEvent(e2.target.value)} aria-label="อีเวนต์ของสายเอกสารนี้" className="rounded-md border border-violet-300 bg-white px-2 py-1 text-sm">
+          <option value="">— ไม่ใช่งานอีเวนต์ —</option>{[...new Set([...events, ...(doc.event ? [doc.event] : [])])].map((x) => <option key={x}>{x}</option>)}</select>
+        <span className="text-xs text-violet-800/80">เปลี่ยนแล้วมีผลทั้งสายเอกสาร (เสนอราคา → วางบิล → แจ้งหนี้ → ใบเสร็จ){!events.length && " · ยังไม่มีรายการอีเวนต์ — ให้ Admin ตั้งที่ ตั้งค่า → ตั้งค่าระบบ"}</span>
+      </div>}
       <fieldset disabled={!canType || busy} className="space-y-4">
         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
           <h2 className="font-semibold">ลูกค้า</h2>
@@ -139,6 +154,7 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
             <label className="text-sm">เลขประจำตัวผู้เสียภาษี (13 หลัก)<input inputMode="numeric" value={f.customer_tax_id} onChange={(e2) => set("customer_tax_id", e2.target.value)} placeholder="เช่น 0325566000476" className={ic("customer_tax_id")} />{e("customer_tax_id")}</label>
             <label className="text-sm">วันที่ (จำเป็น)<input type="date" value={f.doc_date} onChange={(e2) => set("doc_date", e2.target.value)} className={ic("doc_date")} />{e("doc_date")}</label>
             <label className="text-sm">ครบกำหนด / ใช้ได้ถึง <span className="text-slate-400">(ไม่ใส่ = {DEFAULT_DUE_DAYS} วันหลังวันที่เอกสาร)</span><input type="date" value={f.due_date} onChange={(e2) => set("due_date", e2.target.value)} className={ic("due_date")} />{e("due_date")}</label>
+            {isNew && <label className="text-sm">อีเวนต์ <span className="text-slate-400">(ไม่ใช่งานอีเวนต์ = เว้นว่าง · ใบถัดไป/ใบเสร็จได้ป้ายเดียวกัน)</span><select value={f.event} onChange={(e2) => set("event", e2.target.value)} className={ic("event")}><option value="">— ไม่ใช่งานอีเวนต์ —</option>{events.map((x) => <option key={x}>{x}</option>)}</select>{e("event")}</label>}
             <label className="text-sm">ผู้ขาย (เลือกจากชื่อสมาชิก)<select value={f.seller_name} onChange={(e2) => set("seller_name", e2.target.value)} className={ic("seller_name")}><option value="">— เลือกผู้ขาย —</option>{[...new Set([...members, ...(f.seller_name ? [f.seller_name] : [])])].map((m) => <option key={m} value={m}>{m}</option>)}</select>{e("seller_name")}</label>
           </div>
         </div>
@@ -150,7 +166,7 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
             <div key={i} className="space-y-2 rounded-lg bg-slate-50 p-3">
               <div className="grid gap-2 sm:grid-cols-[2fr_1fr_.6fr_1fr_1fr]">
                 <label className="text-xs">Product *<select value={l.product} onChange={(e2) => setL(i, "product", e2.target.value)} className={ic(`lines.${i}.product`)}><option value="">— เลือก Product (จำเป็น) —</option>{types.map((t) => <option key={t}>{t}</option>)}</select>{e(`lines.${i}.product`)}</label>
-                <label className="text-xs">ประเภท<select value={l.category} onChange={(e2) => setL(i, "category", e2.target.value)} className={inp}>{cats.map((c) => <option key={c}>{c}</option>)}</select></label>
+                <label className="text-xs">ประเภท{l.product && (() => { const g = canType ? groups[l.product] : (l.product_group || ""); return <span className={`ml-1 rounded px-1 ${g ? "bg-slate-200 text-slate-700" : "bg-amber-100 text-amber-800"}`} title="กลุ่มของ Product (เก็บไว้ ณ วันที่ออกเอกสาร)">กลุ่ม {g || "ยังไม่ระบุ"}</span>; })()}<select value={l.category} onChange={(e2) => setL(i, "category", e2.target.value)} className={inp}>{cats.map((c) => <option key={c}>{c}</option>)}</select></label>
                 <label className="text-xs">จำนวน<input inputMode="decimal" value={l.qty} onChange={(e2) => setL(i, "qty", e2.target.value)} placeholder="เช่น 1" className={ic(`lines.${i}.qty`)} />{e(`lines.${i}.qty`)}</label>
                 <label className="text-xs">ราคาต่อหน่วย<input inputMode="decimal" value={l.unit_price} onChange={(e2) => setL(i, "unit_price", e2.target.value)} placeholder="เช่น 5000" className={ic(`lines.${i}.unit_price`)} />{e(`lines.${i}.unit_price`)}</label>
                 <div className="text-xs">ยอดรวม<div className="px-2 py-1.5 text-sm font-semibold">{money(round2((Number(l.qty) || 0) * (Number(l.unit_price) || 0)))}</div></div>

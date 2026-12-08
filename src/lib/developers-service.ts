@@ -7,6 +7,7 @@
 import { devNeedsNext, resolveNext } from "./next-contact";
 import { notifyDev } from "./notify-service";
 import { writeAudit } from "./audit";
+import { PRODUCT_GROUPS } from "./account";
 import { checkStaff, followupRow, mergeStaff, staffUserNames } from "./perf";
 import { logFollowup } from "./perf-log";
 import { normRole } from "./roles";
@@ -325,17 +326,27 @@ export async function deleteProduct(productId: string, actor: string) {
 }
 
 /** เพิ่มชนิด Product (เก็บใน APP_CONFIG: developer_products คั่นด้วย |) */
-export async function addProductType(name: string, actor: string) {
+/** group = กลุ่ม Product (บังคับ 8/12/2026: Event / Pure Product / Production) — เก็บใน APP_CONFIG "product_groups" ชุดเดียวกับหน้า Product */
+export async function addProductType(name: string, actor: string, group?: string) {
   const n = String(name ?? "").trim().replace(/\s+/g, " ");
   if (!n || n.length > 60 || n.includes("|")) throw new DevError(422, "ชื่อ Product ต้องมี 1–60 ตัวอักษร และไม่มีเครื่องหมาย |", "VALIDATION", { fields: { name: "ชื่อไม่ถูกต้อง" } });
   const t = await load();
   const types = productTypesOf(t.APP_CONFIG.rows);
   if (types.some((x) => x.toLowerCase() === n.toLowerCase())) return { types, added: false };
+  const g = String(group ?? "").trim();
+  if (!(PRODUCT_GROUPS as readonly string[]).includes(g)) throw new DevError(422, `เลือกกลุ่ม Product (${PRODUCT_GROUPS.join(" / ")})`, "VALIDATION", { fields: { group: "เลือกกลุ่ม" } });
   const next = [...types, n];
   const i = t.APP_CONFIG.rows.findIndex((r) => r.config_key === "developer_products");
   const row = { config_key: "developer_products", config_value: next.join("|"), description: "ชนิด Product ที่ขายให้ Developer (คั่นด้วย |)", updated_at: new Date().toISOString() };
   if (!(i >= 0 && (await updateById("APP_CONFIG", t.APP_CONFIG.headers, "config_key", row.config_key, toRow(t.APP_CONFIG.headers, { ...t.APP_CONFIG.rows[i], ...row }))))) await appendRows("APP_CONFIG", [toRow(t.APP_CONFIG.headers, row)]);
-  await writeAudit(actor, "developer_product_type", "config", "developer_products", `เพิ่ม ${n}`);
+  { // กลุ่มของ Product ใหม่
+    const gi = t.APP_CONFIG.rows.findIndex((r) => r.config_key === "product_groups");
+    let groups: Record<string, string> = {}; try { const v = JSON.parse(gi >= 0 ? t.APP_CONFIG.rows[gi].config_value || "{}" : "{}"); if (v && typeof v === "object" && !Array.isArray(v)) groups = v; } catch { /* เริ่มใหม่ */ }
+    groups[n] = g;
+    const grow = { config_key: "product_groups", config_value: JSON.stringify(groups), description: "กลุ่มของแต่ละ Product (JSON) — Event / Pure Product / Production", updated_at: new Date().toISOString() };
+    if (!(gi >= 0 && (await updateById("APP_CONFIG", t.APP_CONFIG.headers, "config_key", grow.config_key, toRow(t.APP_CONFIG.headers, { ...t.APP_CONFIG.rows[gi], ...grow }))))) await appendRows("APP_CONFIG", [toRow(t.APP_CONFIG.headers, grow)]);
+  }
+  await writeAudit(actor, "developer_product_type", "config", "developer_products", `เพิ่ม ${n} (กลุ่ม ${g})`);
   return { types: next, added: true };
 }
 

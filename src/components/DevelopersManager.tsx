@@ -47,7 +47,7 @@ export function DevelopersManager({ kind = "developer", canDelete = true, readOn
   const [viewId, setViewId] = useState("");
   const [prod, setProd] = useState<DevProduct | null>(null);
   const [prodErr, setProdErr] = useState<Record<string, string>>({});
-  const [newType, setNewType] = useState("");
+  const [newType, setNewType] = useState(""); const [newGroup, setNewGroup] = useState("");
   const [busy, setBusy] = useState(false);
   const [delAsk, setDelAsk] = useState(false);
   const [month, setMonth] = useState("");
@@ -139,7 +139,7 @@ export function DevelopersManager({ kind = "developer", canDelete = true, readOn
     setBusy(true); try { await call("DELETE", { product_id: p.product_id }); setMsg({ type: "ok", text: `ลบ ${p.product} แล้ว` }); await load(); } catch (e) { setMsg({ type: "error", text: e instanceof Error ? e.message : "ลบไม่สำเร็จ" }); } finally { setBusy(false); }
   }
   async function addType() {
-    setBusy(true); try { const j = await call("POST", { action: "product_type", name: newType }); setMsg({ type: "ok", text: j.added ? `เพิ่ม Product "${newType.trim()}" แล้ว` : "มี Product นี้อยู่แล้ว" }); setProd((p) => (p ? { ...p, product: newType.trim() } : p)); setNewType(""); await load(); }
+    setBusy(true); try { const j = await call("POST", { action: "product_type", name: newType, group: newGroup }); setMsg({ type: "ok", text: j.added ? `เพิ่ม Product "${newType.trim()}" แล้ว` : "มี Product นี้อยู่แล้ว" }); setProd((p) => (p ? { ...p, product: newType.trim() } : p)); setNewType(""); setNewGroup(""); await load(); }
     catch (e) { setMsg({ type: "error", text: e instanceof Error ? e.message : "เพิ่มไม่สำเร็จ" }); } finally { setBusy(false); }
   }
   async function pickImport(file?: File | null) {
@@ -252,7 +252,7 @@ export function DevelopersManager({ kind = "developer", canDelete = true, readOn
                 {Object.values(prodErr).length > 0 && <p className="text-xs text-red-600">{Object.values(prodErr).join(" · ")}</p>}
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <button onClick={saveProd} disabled={busy} className="rounded-lg bg-brand-600 px-4 py-1.5 text-white disabled:opacity-40">บันทึก Product</button><button onClick={() => setProd(null)} className="underline">ยกเลิก</button>
-                  <span className="ml-auto flex items-center gap-1"><input aria-label="ชื่อ Product ใหม่" value={newType} onChange={(e) => setNewType(e.target.value)} placeholder="ชนิด Product ใหม่" className="w-40 rounded-md border border-slate-300 px-2 py-1 text-xs" /><button onClick={addType} disabled={busy || !newType.trim()} className="rounded-md border border-slate-300 px-2 py-1 text-xs disabled:opacity-40">+ เพิ่มชนิด</button></span>
+                  <span className="ml-auto flex items-center gap-1"><input aria-label="ชื่อ Product ใหม่" value={newType} onChange={(e) => setNewType(e.target.value)} placeholder="ชนิด Product ใหม่" className="w-40 rounded-md border border-slate-300 px-2 py-1 text-xs" /><select aria-label="กลุ่มของ Product ใหม่" value={newGroup} onChange={(e) => setNewGroup(e.target.value)} className="rounded-md border border-slate-300 px-1 py-1 text-xs"><option value="">กลุ่ม…</option><option>Event</option><option>Pure Product</option><option>Production</option></select><button onClick={addType} disabled={busy || !newType.trim() || !newGroup} title={!newGroup ? "เลือกกลุ่มของ Product ก่อน" : undefined} className="rounded-md border border-slate-300 px-2 py-1 text-xs disabled:opacity-40">+ เพิ่มชนิด</button></span>
                 </div>
                 <p className="text-xs text-slate-500">Product ที่เริ่มแล้ว → Status เป็น กำลังใช้ Product (เหลือ ≤ 30 วัน = ใกล้หมดสัญญา) · หมดอายุทุกตัว → กลับไป เข้าร่วมแล้ว และย้ายไป Product ที่เคยใช้ · ยังไม่ถึงวันเริ่ม → คงที่ ปิดการขาย</p>
               </div>

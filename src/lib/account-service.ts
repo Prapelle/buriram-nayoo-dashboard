@@ -7,14 +7,14 @@
 import { writeAudit } from "./audit";
 import {
   calcTotals, checklistOf, payableOf, CUSTOMER_COLUMNS, DOC_COLUMNS, DOC_LABEL, FILE_COLUMNS, FILE_TYPES, JOB_COLUMNS, JOB_STATUS, LINE_COLUMNS, MANUAL_STATUS, MAX_FILE_BYTES, missingDates, nextDocNo, nextJobCode, NEXT_TYPES, parseSeller,
-  PAYMENT_COLUMNS, DOC_TYPES, addDays, DEFAULT_DUE_DAYS, validateCustomer, round2, statusFromPaid, validateDoc, validatePayment, type Customer, type DocType, type Rec,
+  PAYMENT_COLUMNS, DOC_TYPES, PRODUCT_GROUPS, MAX_EVENT_NAME, addDays, DEFAULT_DUE_DAYS, validateCustomer, round2, statusFromPaid, validateDoc, validatePayment, type Customer, type DocType, type Rec,
 } from "./account";
 import { kindOf, PRODUCT_CATEGORIES, todayBkk, validateProduct, DEV_COLUMNS } from "./developers";
 import { normRole } from "./roles";
 import { productTypesOf, saveProduct, deleteProduct as deleteDevProduct, saveDeveloper, deleteDeveloper, DevError, addProductType, recordPaidClose } from "./developers-service";
 import { casWrite, dedupeCode } from "./row-guard";
 import { createCardsForJobs, deleteCardsForJobs, renameProductInContent } from "./content-service";
-import { appendRows, atomicWrite, casRow, patchById, readTabs, toRow, updateById } from "./sheets";
+import { appendRows, atomicWrite, casRow, ensureTabColumns, patchById, readTabs, toRow, updateById } from "./sheets";
 
 export class AccError extends Error {
   constructor(public status: number, message: string, public code: string, public extra: { fields?: Record<string, string> } = {}) { super(message); }
@@ -29,6 +29,13 @@ async function load(): Promise<Record<string, Tab>> {
   if (!t) { throw new AccError(409, "ยังไม่มีแท็บระบบบัญชี — ให้ Super Admin กด ตั้งค่า → ตั้งค่าระบบ → เตรียม Google Sheet", "SHEET_NOT_READY"); }
   if (!t.ACC_DOCS.headers.includes("doc_id") || !t.ACC_LINES.headers.includes("line_id") || !t.ACC_PAYMENTS.headers.includes("payment_id") || !t.PRODUCTION_JOBS.headers.includes("job_id"))
     throw new AccError(409, "แท็บระบบบัญชียังไม่พร้อม — ให้ Super Admin กด เตรียม Google Sheet", "SHEET_NOT_READY");
+  // ช่องใหม่ในตารางเดิม (8/12/2026: อีเวนต์ / กลุ่ม Product) — เพิ่มคอลัมน์ให้เองครั้งแรก ไม่ต้องกด เตรียม Google Sheet
+  let added = false;
+  for (const [tab, cols] of [["ACC_DOCS", DOC_COLUMNS], ["ACC_LINES", LINE_COLUMNS]] as const) {
+    if (cols.every((c) => t[tab].headers.includes(c))) continue;
+    try { added = (await ensureTabColumns(tab, t[tab].headers, cols)) || added; } catch (e) { console.error("ensureTabColumns", tab, e); }
+  }
+  if (added) t = { ...t, ...(await readTabs(["ACC_DOCS", "ACC_LINES"])) };
   return t;
 }
 const pick = (cols: string[], r: Rec): Rec => Object.fromEntries(cols.map((c) => [c, r[c] ?? ""]));
@@ -39,7 +46,7 @@ const profileOf = (t: Record<string, Tab>, id: string): Rec => t[PROFILE_TAB].ro
 const customersOf = (t: Record<string, Tab>): Customer[] => t.DEVELOPERS.rows.filter((r) => r.developer_id).map((r) => { const p = profileOf(t, r.developer_id); return {
   developer_id: r.developer_id, code: r.dev_code, kind: kindOf(r), name: r.company_name || r.project_main, project: r.project_main, contact_name: p.contact_name || r.contact_name, phone: p.phone || r.phone, address: p.address || "", tax_id: p.tax_id || "",
 }; }).sort((a, b) => a.name.localeCompare(b.name, "th"));
-const configOf = (t: Record<string, Tab>) => ({ types: productTypesOf(t.APP_CONFIG.rows), productDetails: detailsOf(t), seller: parseSeller(t.APP_CONFIG.rows.find((r) => r.config_key === "account_seller")?.config_value) });
+const configOf = (t: Record<string, Tab>) => ({ types: productTypesOf(t.APP_CONFIG.rows), productDetails: detailsOf(t), productGroups: groupsOf(t), events: eventsOf(t), seller: parseSeller(t.APP_CONFIG.rows.find((r) => r.config_key === "account_seller")?.config_value) });
 
 const chainOf = (t: Record<string, Tab>, rootId: string) => t.ACC_DOCS.rows.filter((d) => d.doc_id && (d.root_id || d.doc_id) === rootId);
 /** ยอดชำระทั้งสายเอกสาร (ใบเสนอราคา → วางบิล → แจ้งหนี้ คืองานเดียวกัน) — ใช้ตรวจยอดคงเหลือ ไม่ให้เก็บเงินซ้ำข้ามใบ (5/11/2026) */
@@ -101,14 +108,17 @@ function docRecord(v: { doc: Rec; totals: ReturnType<typeof calcTotals> }, cust:
     ...extra, updated_by: actor, updated_at: now,
   };
 }
-const lineRows = (docId: string, lines: { product: string; category: string; description: string; qty: number; unit_price: number; amount: number; start_date: string; end_date: string }[]): Rec[] =>
-  lines.map((l, i) => ({ ...Object.fromEntries(LINE_COLUMNS.map((c) => [c, ""])), line_id: crypto.randomUUID(), doc_id: docId, line_no: String(i + 1), product: l.product, category: l.category, description: l.description, qty: String(l.qty), unit_price: String(l.unit_price), amount: String(l.amount), start_date: l.start_date, end_date: l.end_date }));
+/** groups = กลุ่ม Product ปัจจุบัน → เก็บลงบรรทัด ณ วันที่ออกเอกสาร (เปลี่ยนกลุ่มทีหลังไม่กระทบเอกสารที่ออกแล้ว) */
+const lineRows = (docId: string, lines: { product: string; category: string; description: string; qty: number; unit_price: number; amount: number; start_date: string; end_date: string }[], groups: Record<string, string> = {}): Rec[] =>
+  lines.map((l, i) => ({ ...Object.fromEntries(LINE_COLUMNS.map((c) => [c, ""])), line_id: crypto.randomUUID(), doc_id: docId, line_no: String(i + 1), product: l.product, category: l.category, description: l.description, qty: String(l.qty), unit_price: String(l.unit_price), amount: String(l.amount), start_date: l.start_date, end_date: l.end_date, product_group: groups[l.product] ?? "" }));
 
 export async function saveDoc(input: Record<string, unknown>, actor: string) {
   const t = await load();
-  const { types } = configOf(t);
+  const { types, productGroups, events } = configOf(t);
   const v = validateDoc(input, types, PRODUCT_CATEGORIES);
   if (!v.ok) throw new AccError(422, "ข้อมูลเอกสารไม่ถูกต้อง กรุณาตรวจช่องที่ระบุ", "VALIDATION", { fields: v.errors });
+  const prevEvent = t.ACC_DOCS.rows.find((d) => d.doc_id === String(input.doc_id ?? ""))?.event ?? "";
+  if (v.doc.event && !events.includes(v.doc.event) && v.doc.event !== prevEvent) throw new AccError(422, "เลือกอีเวนต์จากรายการ (ตั้งได้ที่ ตั้งค่า → ตั้งค่าระบบ → อีเวนต์)", "VALIDATION", { fields: { event: "เลือกอีเวนต์จากรายการ" } });
   const cust = customersOf(t).find((c) => c.developer_id === v.doc.customer_id);
   if (!cust) throw new AccError(422, "ไม่พบลูกค้านี้ในรายชื่อ Developer / Home Builder", "VALIDATION", { fields: { customer_id: "เลือกลูกค้าจากรายชื่อ" } });
   const now = new Date().toISOString();
@@ -122,7 +132,7 @@ export async function saveDoc(input: Record<string, unknown>, actor: string) {
     if (Number(prev.paid_amount) > 0 || t.ACC_DOCS.rows.some((d) => d.parent_doc_id === id)) throw new AccError(409, "เอกสารที่มีการชำระเงินหรือถูกสร้างใบต่อไปแล้วแก้ไขไม่ได้ — ยกเลิกแล้วออกใบใหม่แทน", "LOCKED");
     const rec = docRecord(v, cust, { doc_id: id, doc_type: prev.doc_type, doc_no: prev.doc_no, status: prev.status, root_id: prev.root_id, parent_doc_id: prev.parent_doc_id, paid_amount: prev.paid_amount, work_started_at: prev.work_started_at, created_by: prev.created_by, created_at: prev.created_at }, now, actor, input);
     // หัวเอกสาร + รายการสินค้าเขียนพร้อมกัน (D1: ทรานแซกชันเดียว) — ล้มกลางทางไม่เหลือเอกสารที่ไม่มีรายการ
-    await claimThen(t, prev, rec, [{ deleteWhere: "ACC_LINES", col: "doc_id", value: id }, { insert: "ACC_LINES", rows: lineRows(id, v.lines).map((l) => toRow(t.ACC_LINES.headers, l)) }]);
+    await claimThen(t, prev, rec, [{ deleteWhere: "ACC_LINES", col: "doc_id", value: id }, { insert: "ACC_LINES", rows: lineRows(id, v.lines, productGroups).map((l) => toRow(t.ACC_LINES.headers, l)) }]);
     await rememberCustomer(t, rec, actor);
     await writeAudit(actor, "account_doc_update", "account_doc", id, `${rec.doc_no} รวม ${rec.total}`);
     return { doc: pick(DOC_COLUMNS, rec), created: false };
@@ -130,7 +140,7 @@ export async function saveDoc(input: Record<string, unknown>, actor: string) {
   const docId = crypto.randomUUID(), type = v.doc.doc_type as DocType;
   const no = nextDocNo(type, t.ACC_DOCS.rows.map((d) => d.doc_no), v.doc.doc_date);
   const rec = docRecord(v, cust, { doc_id: docId, doc_no: no, status: "draft", root_id: docId, paid_amount: "0", created_by: actor, created_at: now }, now, actor, input);
-  await atomicWrite([{ insert: "ACC_DOCS", rows: [toRow(t.ACC_DOCS.headers, rec)] }, { insert: "ACC_LINES", rows: lineRows(docId, v.lines).map((l) => toRow(t.ACC_LINES.headers, l)) }]);
+  await atomicWrite([{ insert: "ACC_DOCS", rows: [toRow(t.ACC_DOCS.headers, rec)] }, { insert: "ACC_LINES", rows: lineRows(docId, v.lines, productGroups).map((l) => toRow(t.ACC_LINES.headers, l)) }]);
   rec.doc_no = await dedupeCode("ACC_DOCS", t.ACC_DOCS.headers, "doc_no", "doc_id", docId, no, (codes) => nextDocNo(type, codes, v.doc.doc_date));
   await rememberCustomer(t, rec, actor);
   await writeAudit(actor, "account_doc_create", "account_doc", docId, `${rec.doc_no} ${cust.name} รวม ${rec.total}`);
@@ -550,21 +560,22 @@ const cleanDetail = (v: unknown) => {
   if (d.length > MAX_PRODUCT_DETAIL) throw new AccError(422, `รายละเอียด Product ยาวได้ไม่เกิน ${MAX_PRODUCT_DETAIL.toLocaleString()} ตัวอักษร`, "VALIDATION", { fields: { detail: "ยาวเกินไป" } });
   return d;
 };
-const prodList = (t: Record<string, Tab>, types: string[], details = detailsOf(t)) => types.map((name) => ({ name, detail: details[name] ?? "", ...usage(t, name) }));
+const prodList = (t: Record<string, Tab>, types: string[], details = detailsOf(t), groups = groupsOf(t)) => types.map((name) => ({ name, detail: details[name] ?? "", group: groups[name] ?? "", ...usage(t, name) }));
 const usage = (t: Record<string, Tab>, name: string) => ({ developers: t.DEVELOPER_PRODUCTS.rows.filter((r) => r.product_id && r.product === name).length, docs: t.ACC_LINES.rows.filter((r) => r.line_id && r.product === name).length });
 export async function listProducts() {
   const t = await load();
   return { products: prodList(t, productTypesOf(t.APP_CONFIG.rows)) };
 }
 const cleanName = (v: unknown) => { const n = String(v ?? "").trim().replace(/\s+/g, " "); if (!n || n.length > 60 || n.includes("|")) throw new AccError(422, "ชื่อ Product ต้องมี 1–60 ตัวอักษร และไม่มีเครื่องหมาย |  เช่น Top ads", "VALIDATION", { fields: { name: "ชื่อ Product ต้องมี 1–60 ตัวอักษร และไม่มีเครื่องหมาย |" } }); return n; };
-export async function addProduct(name: unknown, actor: string, detailRaw?: unknown) {
-  const n = cleanName(name), d = cleanDetail(detailRaw), t = await load(), types = productTypesOf(t.APP_CONFIG.rows);
+export async function addProduct(name: unknown, actor: string, detailRaw?: unknown, groupRaw?: unknown) {
+  const n = cleanName(name), d = cleanDetail(detailRaw), g = cleanGroup(groupRaw), t = await load(), types = productTypesOf(t.APP_CONFIG.rows);
   if (types.some((x) => x.toLowerCase() === n.toLowerCase())) throw new AccError(409, `มี Product "${n}" อยู่แล้ว`, "DUPLICATE", { fields: { name: "ชื่อนี้มีอยู่แล้ว" } });
   await writeTypes(t, [...types, n]);
   const details = detailsOf(t);
   if (d || details[n]) { details[n] = d; await writeDetails(t, details); } // ชื่อซ้ำกับรายละเอียดเก่าที่ค้างอยู่ → ใช้ค่าใหม่
-  await writeAudit(actor, "developer_product_type", "config", TYPE_KEY, `เพิ่ม ${n}${d ? " (มีรายละเอียด)" : ""}`);
-  return { products: prodList(t, [...types, n], details) };
+  const groups = groupsOf(t); groups[n] = g; await writeGroups(t, groups);
+  await writeAudit(actor, "developer_product_type", "config", TYPE_KEY, `เพิ่ม ${n} (กลุ่ม ${g})${d ? " (มีรายละเอียด)" : ""}`);
+  return { products: prodList(t, [...types, n], details, groups) };
 }
 /** เปลี่ยนชื่อ Product: แก้ในรายการ + ทุกที่ที่ใช้ชื่อเดิม (Product ของ Developer / Home Builder · รายการในเอกสาร · งาน Production) */
 export async function renameProduct(from: unknown, to: unknown, actor: string, detailRaw?: unknown) {
@@ -579,6 +590,7 @@ export async function renameProduct(from: unknown, to: unknown, actor: string, d
     if (nextDetail !== prevDetail) await writeAudit(actor, "developer_product_type", "config", DETAIL_KEY, `แก้รายละเอียด ${n}`);
   }
   if (n === old) return { products: prodList(t, types, details), updated: 0 };
+  { const groups = groupsOf(t); if (old in groups) { groups[n] = groups[old]; delete groups[old]; await writeGroups(t, groups); } }
   // แก้ชื่อตามค่าเดิม (คำสั่งเดียวต่อตาราง ไม่ใช้เลขแถว) · นับจำนวนรายการที่ใช้อยู่จากข้อมูลที่อ่านไว้
   const TABS_USING = ["DEVELOPER_PRODUCTS", "ACC_LINES", "PRODUCTION_JOBS"] as const;
   const updates = { length: TABS_USING.reduce((k, tab) => k + (t[tab].headers.includes("product") ? t[tab].rows.filter((r) => r.product === old).length : 0), 0) };
@@ -599,8 +611,80 @@ export async function deleteProduct(name: unknown, actor: string) {
   await writeTypes(t, types.filter((x) => x !== old));
   const details = detailsOf(t);
   if (old in details) { delete details[old]; await writeDetails(t, details); }
+  { const groups = groupsOf(t); if (old in groups) { delete groups[old]; await writeGroups(t, groups); } }
   await writeAudit(actor, "developer_product_type", "config", TYPE_KEY, `ลบ ${old}`);
   return { products: prodList(t, types.filter((x) => x !== old), details) };
+}
+
+// ── กลุ่ม Product (8/12/2026): APP_CONFIG "product_groups" = JSON { ชื่อ Product: กลุ่ม } · ไม่มีในนี้ = ยังไม่ระบุ ──
+const GROUP_KEY = "product_groups";
+function groupsOf(t: Record<string, Tab>): Record<string, string> {
+  try { const v = JSON.parse(t.APP_CONFIG.rows.find((r) => r.config_key === GROUP_KEY)?.config_value || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => (PRODUCT_GROUPS as readonly string[]).includes(String(x))).map(([k, x]) => [k, String(x)])) : {}; } catch { return {}; }
+}
+async function writeConfig(t: Record<string, Tab>, key: string, value: string, description: string) {
+  const i = t.APP_CONFIG.rows.findIndex((r) => r.config_key === key);
+  const row = { config_key: key, config_value: value, description, updated_at: new Date().toISOString() };
+  if (!(i >= 0 && (await updateById("APP_CONFIG", t.APP_CONFIG.headers, "config_key", key, toRow(t.APP_CONFIG.headers, { ...t.APP_CONFIG.rows[i], ...row }))))) await appendRows("APP_CONFIG", [toRow(t.APP_CONFIG.headers, row)]);
+  if (i >= 0) Object.assign(t.APP_CONFIG.rows[i], row); else t.APP_CONFIG.rows.push(row);
+}
+const writeGroups = (t: Record<string, Tab>, next: Record<string, string>) => writeConfig(t, GROUP_KEY, JSON.stringify(next), "กลุ่มของแต่ละ Product (JSON) — Event / Pure Product / Production");
+const cleanGroup = (v: unknown) => {
+  const g = String(v ?? "").trim();
+  if (!(PRODUCT_GROUPS as readonly string[]).includes(g)) throw new AccError(422, `เลือกกลุ่ม Product (${PRODUCT_GROUPS.join(" / ")})`, "VALIDATION", { fields: { group: "เลือกกลุ่ม" } });
+  return g;
+};
+/**
+ * ระบุ/เปลี่ยนกลุ่มของ Product — บรรทัดในเอกสารเก่าของ Product นี้ที่ยังไม่มีกลุ่ม ได้กลุ่มนี้ด้วย (ผู้ใช้กำหนด 8/12/2026)
+ * บรรทัดที่มีกลุ่มอยู่แล้ว (เก็บไว้ ณ วันที่ออกเอกสาร) ไม่เปลี่ยน
+ */
+export async function setProductGroup(name: unknown, groupRaw: unknown, actor: string) {
+  const n = String(name ?? ""), g = cleanGroup(groupRaw), t = await load(), types = productTypesOf(t.APP_CONFIG.rows);
+  if (!types.includes(n)) throw new AccError(404, "ไม่พบ Product นี้ (อาจถูกเปลี่ยนชื่อหรือลบไปแล้ว) กรุณาโหลดใหม่", "NOT_FOUND");
+  const groups = groupsOf(t), prev = groups[n] ?? "";
+  if (prev !== g) { groups[n] = g; await writeGroups(t, groups); }
+  const H = t.ACC_LINES.headers, blank = t.ACC_LINES.rows.filter((l) => l.line_id && l.product === n && !l.product_group);
+  if (H.includes("product_group")) for (let i = 0; i < blank.length; i += 50)
+    await atomicWrite(blank.slice(i, i + 50).map((l) => ({ update: "ACC_LINES", idCol: "line_id", id: l.line_id, values: toRow(H, { ...l, product_group: g }) })));
+  if (prev !== g || blank.length) await writeAudit(actor, "product_group", "config", GROUP_KEY, `${n}: ${prev || "ยังไม่ระบุ"} → ${g} · เติมกลุ่มให้บรรทัดเอกสารเก่า ${blank.length} รายการ`);
+  return { products: prodList(t, types, detailsOf(t), groups), filled: blank.length };
+}
+
+// ── รายการอีเวนต์ (8/12/2026): APP_CONFIG "account_events" = JSON [ชื่อ] · ตั้งที่ ตั้งค่า → ตั้งค่าระบบ ──
+const EVENTS_KEY = "account_events";
+function eventsOf(t: Record<string, Tab>): string[] {
+  try { const v = JSON.parse(t.APP_CONFIG.rows.find((r) => r.config_key === EVENTS_KEY)?.config_value || "[]"); return Array.isArray(v) ? v.map((x) => String(x ?? "").trim()).filter(Boolean) : []; } catch { return []; }
+}
+export async function listEvents() {
+  const t = await readTabs(["APP_CONFIG", "ACC_DOCS"]);
+  const used = new Map<string, number>(); for (const d of t.ACC_DOCS.rows) if (d.doc_id && d.event) used.set(d.event, (used.get(d.event) ?? 0) + 1);
+  return { events: eventsOf(t as Record<string, Tab>).map((name) => ({ name, docs: used.get(name) ?? 0 })) };
+}
+/** บันทึกรายการอีเวนต์ทั้งชุด (เรียงตามที่ส่งมา) · ลบชื่อออกจากรายการ = เลือกใหม่ไม่ได้ แต่เอกสารเดิมยังเก็บป้ายเดิม */
+export async function saveEvents(raw: unknown, actor: string) {
+  const list = Array.isArray(raw) ? raw.map((x) => String(x ?? "").trim().replace(/\s+/g, " ")).filter(Boolean) : [];
+  const bad = list.find((x) => x.length > MAX_EVENT_NAME);
+  if (bad) throw new AccError(422, `ชื่ออีเวนต์ยาวได้ไม่เกิน ${MAX_EVENT_NAME} ตัวอักษร`, "VALIDATION", { fields: { name: "ยาวเกินไป" } });
+  const seen = new Set<string>(), clean: string[] = [];
+  for (const x of list) { const k = x.toLowerCase(); if (seen.has(k)) throw new AccError(409, `มีอีเวนต์ "${x}" ซ้ำ`, "DUPLICATE", { fields: { name: "ชื่อซ้ำ" } }); seen.add(k); clean.push(x); }
+  if (clean.length > 200) throw new AccError(422, "อีเวนต์ได้ไม่เกิน 200 รายการ", "VALIDATION");
+  const t = await readTabs(["APP_CONFIG"]) as Record<string, Tab>;
+  const prev = eventsOf(t);
+  await writeConfig(t, EVENTS_KEY, JSON.stringify(clean), "รายการอีเวนต์ที่เลือกได้ในเอกสารบัญชี (JSON)");
+  await writeAudit(actor, "account_events", "config", EVENTS_KEY, `อีเวนต์ ${prev.length} → ${clean.length} รายการ: ${clean.join(", ").slice(0, 300)}`);
+  return listEvents();
+}
+/** เปลี่ยนป้ายอีเวนต์ทั้งสายเอกสาร (ใบเสนอราคา → วางบิล → แจ้งหนี้ → ใบเสร็จ) — ใช้ได้แม้ใบที่ชำระแล้ว เพราะไม่กระทบยอดเงิน */
+export async function setChainEvent(id: string, eventRaw: unknown, actor: string) {
+  const t = await load();
+  const doc = t.ACC_DOCS.rows.find((d) => d.doc_id === id);
+  if (!doc) throw new AccError(404, "ไม่พบเอกสาร", "NOT_FOUND");
+  const ev = String(eventRaw ?? "").trim();
+  if (ev && !eventsOf(t).includes(ev)) throw new AccError(422, "เลือกอีเวนต์จากรายการ", "VALIDATION", { fields: { event: "เลือกอีเวนต์จากรายการ" } });
+  if (!t.ACC_DOCS.headers.includes("event")) throw new AccError(409, "ยังเพิ่มช่องอีเวนต์ไม่ได้ — ให้ Super Admin กด เตรียม Google Sheet", "SHEET_NOT_READY");
+  const chain = chainOf(t, doc.root_id || doc.doc_id), now = new Date().toISOString();
+  for (const d of chain) if ((d.event ?? "") !== ev) await patchById("ACC_DOCS", "doc_id", d.doc_id, { event: ev, updated_by: actor, updated_at: now });
+  await writeAudit(actor, "account_doc_event", "account_doc", id, `${doc.doc_no}: อีเวนต์ "${doc.event ?? ""}" → "${ev}" (ทั้งสาย ${chain.length} ใบ)`);
+  return { event: ev, docs: chain.length };
 }
 
 export { addProductType };

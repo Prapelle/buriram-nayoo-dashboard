@@ -237,4 +237,29 @@ await t("KPI ครบตำแหน่ง (6/11/2026): อัตราปิ�
   assert.equal(pr["production.sales_ontime"], 50, "k1 ทัน k2 ช้า (k3 ไม่ใช่งานขาย)");
   assert.equal(pr["production.data_mgmt"], 0, "k4 ค้างขาร์ตเวิร์ก ศ.2→พ.12 = 8 วันทำการ เกิน 3");
 });
+await t("อีเวนต์ (8/12/2026): ลูกค้าเข้าร่วม / ยอดขายอีเวนต์ของ Sale · ค่าคอมจากดีลในอีเวนต์ของ AE ซื้อ", () => {
+  const us = [{ email: "s@x.com", name: "เอส", positions: ["sale_developer"] }, { email: "h@x.com", name: "เอช", positions: ["sale_home_builder"] }, { email: "a@x.com", name: "สมชาย", positions: ["ae_buy"] }];
+  const empty = { products: [], logs: [], contacts: [] };
+  const doc = (doc_id: string, o: Record<string, string>) => ({ doc_id, doc_type: "invoice", status: "paid", subtotal: "10000", discount: "0", total: "10700", wht: "300", customer_id: "", event: "", parent_doc_id: "", doc_date: "2026-11-05", seller_name: "", ...o });
+  const pay = (payment_id: string, doc_id: string, amount: string, paid_at = "2026-11-10", receipt_doc_id = "") => ({ payment_id, doc_id, amount, paid_at, receipt_doc_id });
+  const r = C.computeMonth({ month: M, users: us, cards: [], members: [], history: [], leadLogs: [],
+    developers: { devs: [{ developer_id: "d1", staff: "เอส" }, { developer_id: "d2", staff: "เอส" }], ...empty },
+    homeBuilders: { devs: [{ developer_id: "hb1", staff: "เอช" }], ...empty },
+    accDocs: [
+      doc("i1", { customer_id: "d1", event: "Home expo" }), doc("i2", { customer_id: "d1", event: "Home expo" }), // ลูกค้าเดียวกัน 2 ใบ = ลูกค้า 1 ราย
+      doc("i3", { customer_id: "d2" }),                                     // ไม่ติดป้าย
+      doc("i4", { customer_id: "hb1", event: "Top deal" }),
+      doc("i5", { customer_id: "d2", event: "Home expo" }),                  // รับเงินเดือนก่อน
+      { doc_id: "rc1", doc_type: "receipt", doc_date: "2026-11-12", event: "Home expo", seller_name: "สมชาย", total: "5000", parent_doc_id: "q9" },
+      { doc_id: "rc2", doc_type: "receipt", doc_date: "2026-11-12", event: "", seller_name: "สมชาย", total: "3000", parent_doc_id: "q9" },
+    ],
+    accLines: [{ doc_id: "rc1", product: "ค่าคอมมิชชัน", amount: "5000" }, { doc_id: "rc2", product: "ค่าคอมมิชชัน", amount: "3000" }],
+    accPayments: [pay("p1", "i1", "10400"), pay("p2", "i2", "5200"), pay("p3", "i3", "10400"), pay("p4", "i4", "10400"), pay("p5", "i5", "10400", "2026-10-30")],
+  });
+  const S = r.actuals["s@x.com"], Hb = r.actuals["h@x.com"], A = r.actuals["a@x.com"];
+  assert.equal(S["sale_developer.event_customers"], 1);
+  assert.equal(S["sale_developer.event_sales"], 15000, "รับ 10,400 + 5,200 × (10,000 ÷ 10,400)");
+  assert.equal(Hb["sale_home_builder.event_customers"], 1); assert.equal(Hb["sale_home_builder.event_sales"], 10000);
+  assert.equal(A["ae_buy.commission"], 8000); assert.equal(A["ae_buy.event_commission"], 5000);
+});
 console.log("perf-calc: ผ่านทั้งหมด");
