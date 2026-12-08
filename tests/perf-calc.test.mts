@@ -237,4 +237,17 @@ await t("KPI ครบตำแหน่ง (6/11/2026): อัตราปิ�
   assert.equal(pr["production.sales_ontime"], 50, "k1 ทัน k2 ช้า (k3 ไม่ใช่งานขาย)");
   assert.equal(pr["production.data_mgmt"], 0, "k4 ค้างขาร์ตเวิร์ก ศ.2→พ.12 = 8 วันทำการ เกิน 3");
 });
+await t("Seller: Qualified Lead ขาย = ว่าง/รอติดต่อ → สนใจขาย หรือข้ามไปสถานะบวกถัดไป · 1 ครั้งต่อ Lead ต่อเดือน", () => {
+  const D2 = "2026-11-06T03:00:00.000Z";
+  const r = C.computeMonth({ month: M, users, cards: [], members: [], history: [],
+    developers: { devs: [], products: [], logs: [], contacts: [] }, homeBuilders: { devs: [], products: [], logs: [], contacts: [] },
+    leadLogs: [
+      L("Q1", "sell_status", "รอติดต่อ", "สนใจขาย"), L("Q1", "sell_status", "สนใจขาย", "รอติดต่อ", "สมชาย", D2), L("Q1", "sell_status", "รอติดต่อ", "สนใจขาย", "สมชาย", D2), // ลากไปมา = 1
+      L("Q2", "sell_status", "", "นัดทำสัญญา"),          // ข้าม สนใจขาย = นับ
+      L("Q3", "sell_status", "สนใจขาย", "เซ็นสัญญา"),     // Qualified อยู่แล้ว ไม่นับ
+      L("Q4", "sell_status", "รอติดต่อ", "บ้านไม่พร้อมขาย"), // ไม่ใช่สถานะบวก
+      L("Q5", "sell_status", "รอติดต่อ", "สนใจขาย", "สมชาย", OUT), // เดือนอื่น
+    ] });
+  assert.equal(r.actuals["a@x.com"]["ae_sell.qualified"], 2);
+});
 console.log("perf-calc: ผ่านทั้งหมด");

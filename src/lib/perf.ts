@@ -112,6 +112,9 @@ export const positionLabel = (k: string) => POSITIONS.find((p) => p.key === k)?.
  * ย้ายไป บ้านไม่พร้อมขาย / ยกเลิก / ติดต่อไม่ได้ / ไม่สนใจ / กู้ไม่ผ่าน ไม่ได้คะแนน
  */
 export const SELL_POSITIVE = ["สนใจขาย", "นัดทำสัญญา", "เซ็นสัญญา", "สัญญาเปิด", "ขายแล้ว"];
+/** Qualified Lead ฝั่งผู้ขาย (8/12/2026): ย้ายจาก ว่าง/รอติดต่อ เข้า สนใจขาย หรือสถานะบวกถัดไป */
+export const SELL_QUALIFIED = SELL_POSITIVE;
+export const SELL_NOT_QUALIFIED = ["", "รอติดต่อ"];
 export const BUY_POSITIVE = ["ติดต่อได้แล้ว", "รอเข้าชม", "เข้าชมแล้ว", "จอง", "ซื้อสำเร็จ"];
 /** Qualified Lead ฝั่งผู้ซื้อ (นิยามเดียวกับ Dashboard — 30/10/2026): ติดต่อได้แล้ว ยังไม่นับ · นับเมื่อ "เพิ่งเป็น" Qualified (ย้ายมาจากสถานะที่ยังไม่ Qualified) */
 export const BUY_QUALIFIED = ["รอเข้าชม", "เข้าชมแล้ว", "จอง", "ซื้อสำเร็จ", "กู้ไม่ผ่าน"];
@@ -165,6 +168,7 @@ const devMetrics = (position: "sale_developer" | "sale_home_builder"): Metric[] 
 
 export const METRICS: Metric[] = [
   { key: "ae_sell.contact", position: "ae_sell", label: "ติดต่อผู้ขายได้", unit: "count", how: "ย้ายจาก รอติดต่อ ไปสถานะที่เป็นบวก (สนใจขาย · นัดทำสัญญา · เซ็นสัญญา · สัญญาเปิด · ขายแล้ว) หรือสร้าง Lead ที่สถานะบวกตั้งแต่แรก", rule: { kind: "lead_move", field: "sell_status", from: ["", "รอติดต่อ"], to: SELL_POSITIVE } },
+  { key: "ae_sell.qualified", position: "ae_sell", label: "Qualified Lead ขาย", unit: "count", how: "Lead ผู้ขายที่ย้ายจาก (ว่าง) / รอติดต่อ เข้า สนใจขาย หรือสถานะบวกถัดไป (นัดทำสัญญา · เซ็นสัญญา · สัญญาเปิด · ขายแล้ว) ถ้าข้าม สนใจขาย · 1 ครั้งต่อ Lead ต่อเดือน", rule: { kind: "lead_move", field: "sell_status", from: SELL_NOT_QUALIFIED, to: SELL_QUALIFIED } },
   { key: "ae_sell.contract", position: "ae_sell", label: "สัญญารับฝากขายแบบปิด (เซ็นสัญญา)", unit: "count", how: "ย้ายการ์ดไป เซ็นสัญญา", rule: { kind: "lead_move", field: "sell_status", to: ["เซ็นสัญญา"] } },
   { key: "ae_sell.sold", position: "ae_sell", label: "ขายแล้ว", unit: "count", how: "ย้ายการ์ดไป ขายแล้ว", rule: { kind: "lead_move", field: "sell_status", to: ["ขายแล้ว"] } },
   { key: "ae_buy.contact", position: "ae_buy", label: "ติดต่อผู้ซื้อได้", unit: "count", how: "ย้ายจาก รอติดต่อ หรือ ติดต่อไม่ได้ ไปสถานะที่เป็นบวก (ติดต่อได้แล้ว · รอเข้าชม · เข้าชมแล้ว · จอง · ซื้อสำเร็จ) หรือสร้าง Lead ที่สถานะบวกตั้งแต่แรก", rule: { kind: "lead_move", field: "call_status", from: ["", "รอติดต่อ", "ติดต่อไม่ได้"], to: BUY_POSITIVE } },
@@ -202,7 +206,7 @@ export const METRICS: Metric[] = [
 export const DEFAULT_TARGETS: Record<string, number> = {
   "sale_home_builder.sales": 50000, "sale_home_builder.met": 10, "sale_home_builder.close_rate": 70, "sale_home_builder.data_mgmt": 80,
   "sale_developer.sales": 100000, "sale_developer.met": 15, "sale_developer.close_rate": 70, "sale_developer.data_mgmt": 80,
-  "ae_sell.intake": 15, "ae_sell.contract": 3, "ae_sell.open_contract": 12, "ae_sell.follow": 90, "ae_sell.data_mgmt": 80,
+  "ae_sell.intake": 15, "ae_sell.qualified": 20, "ae_sell.contract": 3, "ae_sell.open_contract": 12, "ae_sell.follow": 90, "ae_sell.data_mgmt": 80,
   "ae_buy.sold": 1, "ae_buy.commission": 60000, "ae_buy.visited": 15, "ae_buy.close_rate": 6.7, "ae_buy.follow": 90, "ae_buy.data_mgmt": 80,
   "production.done": 20, "production.ontime": 90, "production.data_mgmt": 80, "production.sales_ontime": 100,
   "admin_office.receipt": 95, "admin_office.dunning": 90, "admin_office.report_ontime": 90, "admin_office.report_overdue": 0,
