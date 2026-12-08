@@ -22,6 +22,7 @@ export type CalcInput = {
   leads?: Row[]; followups?: Row[]; accDocs?: Row[]; accLines?: Row[]; // LEADS · FOLLOWUP_LOG · ACC_DOCS · ACC_LINES (6/11/2026)
   waits?: Row[]; holidays?: string[]; today?: string; // CONTENT_WAITS · วันหยุดบริษัท (YYYY-MM-DD) · วันนี้ (เวลาไทย) ใช้นับการรอที่ยังไม่จบ
   accPayments?: Row[]; adminLogs?: Row[]; // ACC_PAYMENTS · ADMIN_FOLLOW_LOG (Admin office 2/12/2026)
+  meetingTasks?: Row[]; // งานจากบันทึกประชุม (meetingTaskRows) — นับใน admin_office.team_follow (8/12/2026)
 };
 /** ผลงานที่ระบบนับให้ใครไม่ได้ (ชื่อ Staff ไม่ตรงกับผู้ใช้ / ชื่อซ้ำหลายคน) — แสดงให้ Admin แก้ */
 export type Unmatched = { name: string; reason: "no_user" | "ambiguous" | "no_member" | "no_holder" | "many_holders"; source: string; count: number };
@@ -274,7 +275,7 @@ export function computeMonth(inp: CalcInput): CalcResult {
   const admins = holders("admin_office");
   if (admins.length) {
     const devs = [...inp.developers.devs, ...inp.homeBuilders.devs] as unknown as Row[];
-    const a = computeAdmin({ month, today, holidays: hol, docs: inp.accDocs ?? [], payments: inp.accPayments ?? [], cards: inp.cards, waits: inp.waits ?? [], history: inp.history, members: inp.members, leads: inp.leads ?? [], devs, followups: inp.followups ?? [], logs: inp.adminLogs ?? [] });
+    const a = computeAdmin({ month, today, holidays: hol, docs: inp.accDocs ?? [], payments: inp.accPayments ?? [], cards: inp.cards, waits: inp.waits ?? [], history: inp.history, members: inp.members, leads: inp.leads ?? [], devs, followups: inp.followups ?? [], logs: inp.adminLogs ?? [], meetingTasks: inp.meetingTasks ?? [] });
     for (const e of admins) Object.assign(actuals[e], a.actuals);
     detail = a.detail;
   }

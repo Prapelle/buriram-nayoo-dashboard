@@ -1,6 +1,7 @@
 import * as D from "./d1";
 import { getD1 } from "./d1";
 import { existingTabs, readTab, readTabs, readWhere } from "./sheets";
+import { MEETING_TASKS_TAB, MEETINGS_TAB } from "./meetings-schema";
 import { logError } from "./log";
 import { staffNameOf, parsePositions } from "./perf";
 import { followUps } from "./lead-insights";
@@ -178,7 +179,7 @@ type Card = Row & { wait?: { planned_eff?: string; report_due_eff?: string }; me
  * Admin office กด "ตามทีมแล้ว" → ไม่ส่งการแจ้งเตือนแยก (กันนับซ้ำบนกระดิ่ง) แต่เติมป้าย "Admin ตามแล้ว" ท้ายรายการเดิม และเปลี่ยนเป็นสีแดง
  * การ์ดที่ฉันอยู่และค้างขั้นเกิน 3 วันทำการ (ไม่นับ IDEA / CONTENT PLANS / วันที่รอลูกค้า) ขึ้นเป็นงานที่ต้องทำด้วย
  */
-export function todosOf(input: { me: string; myName: string; today: string; leads: Row[]; devs: Row[]; cards: Card[]; isProduction: boolean; follows?: Row[]; waits?: Row[]; holidays?: ReadonlySet<string>; positions?: string[] }): Todo[] {
+export function todosOf(input: { me: string; myName: string; today: string; leads: Row[]; devs: Row[]; cards: Card[]; isProduction: boolean; follows?: Row[]; waits?: Row[]; holidays?: ReadonlySet<string>; positions?: string[]; meetingTasks?: Row[] }): Todo[] {
   const { me, myName, today, devs, cards, isProduction } = input, out: Todo[] = [];
   // Lead ที่ยังไม่มี Staff (2/12/2026): ซื้อ / เช่า / สร้าง → คนตำแหน่ง AE คนต้องการซื้อ · ขาย → AE คนต้องการขาย
   const pos = input.positions ?? [];
@@ -219,6 +220,13 @@ export function todosOf(input: { me: string; myName: string; today: string; lead
     // ตำแหน่ง Production: การ์ดในช่อง ART WORK / VIDEO ที่ยังไม่มีคนรับงานกราฟิก / วิดีโอ
     if (isProduction && c.stage === ART_STAGE && !inCard && !(c.members ?? []).some((m) => ART_DUTIES.includes(m.duty))) out.push({ key: `claim:${c.card_id}`, group: "รอคนรับงาน ART WORK / VIDEO", text: `${c.card_code} ${c.title}`, href: cardHref(c.card_id), tone: "sky" });
   }
+  // งานจากประชุมของฉัน (8/12/2026): ยังไม่เสร็จ และถึงกำหนดวันนี้หรือเลยแล้ว
+  for (const t of input.meetingTasks ?? []) {
+    const due = String(t.due_date ?? "").slice(0, 10);
+    if (!t.task_id || t.status === "เสร็จ" || norm(t.assignee) !== me || !due || due > today) continue;
+    const fl = lastFollow.get(`meeting|${t.task_id}|${due}`);
+    out.push({ key: `meeting:${t.task_id}`, group: "งานจากประชุม", text: `${t.what} — กำหนดเสร็จ${late(due)}${t.meeting_title ? ` (${t.meeting_title})` : ""}${tag(fl)}`, href: `/meetings?id=${encodeURIComponent(t.meeting_id ?? "")}`, tone: fl || due < today ? "red" : "amber" });
+  }
   return out;
 }
 const STAGE_PROD = new Set(["IDEA", "CONTENT PLANS", "ART WORK / VIDEO", "เสร็จ ART / VIDEO", "REVIEW", "SCHEDULED"]);
@@ -233,7 +241,7 @@ export async function todosFor(email: string): Promise<Todo[]> {
   const opt = (p: Promise<{ rows: Row[] }>) => p.then((t) => t.rows).catch(() => [] as Row[]);
   const positions = await positionsOf(me);
   const wantsOrphans = positions.includes("ae_buy") || positions.includes("ae_sell");
-  const [leads, orphans, devs, cards, prodEmails, follows, waits, hols] = await Promise.all([
+  const [leads, orphans, devs, cards, prodEmails, follows, waits, hols, mTasks] = await Promise.all([
     myName ? readWhere("LEADS", { staff: myName }).then((t) => t.rows) : Promise.resolve([] as Row[]),
     wantsOrphans ? readWhere("LEADS", { staff: "" }).then((t) => t.rows).catch(() => [] as Row[]) : Promise.resolve([] as Row[]),
     myName ? readWhere("DEVELOPERS", { staff: myName }).then((t) => t.rows) : Promise.resolve([] as Row[]),
@@ -242,7 +250,8 @@ export async function todosFor(email: string): Promise<Todo[]> {
     d1 ? opt(readWhere("ADMIN_FOLLOW_LOG", { kind: "team" })) : Promise.resolve([] as Row[]),
     d1 ? opt(readTab("CONTENT_WAITS")) : Promise.resolve([] as Row[]),
     d1 ? opt(readTab("PERF_HOLIDAYS")) : Promise.resolve([] as Row[]),
+    d1 ? opt(readWhere(MEETING_TASKS_TAB, { assignee: me })).then(async (ts) => { if (!ts.length) return ts; const ms = await opt(readTab(MEETINGS_TAB)); const by = new Map(ms.map((m) => [m.meeting_id, m.title])); return ts.filter((x) => by.has(x.meeting_id)).map((x) => ({ ...x, meeting_title: by.get(x.meeting_id) ?? "" })); }) : Promise.resolve([] as Row[]),
   ]);
   const isProduction = prodEmails.includes(me);
-  return todosOf({ me, myName, today, leads: [...leads, ...orphans].filter((r) => r.lead_id), devs, cards, isProduction, follows, waits, holidays: new Set(hols.map((h) => h.holiday_date).filter(Boolean)), positions });
+  return todosOf({ me, myName, today, leads: [...leads, ...orphans].filter((r) => r.lead_id), devs, cards, isProduction, follows, waits, holidays: new Set(hols.map((h) => h.holiday_date).filter(Boolean)), positions, meetingTasks: mTasks });
 }

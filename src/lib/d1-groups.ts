@@ -11,6 +11,7 @@ import { COMMENTS_TAB, COMMENT_FILES_TAB } from "./content-comments-schema";
 import { CRC_SYNC_TAB } from "./crc-sync-schema";
 import { COSTS_TAB } from "./job-cost-schema";
 import { COMM_ITEMS_TAB, COMM_MONTHS_TAB } from "./commission-schema";
+import { MEETING_TASKS_TAB, MEETINGS_TAB } from "./meetings-schema";
 
 const MARKETING_TABS = ["IMPORT_BATCHES", "IMPORT_ERRORS", ...TABS.filter((t) => t.group === "marketing" && t.name !== "FB_PAGE_POSTS").map((t) => t.name)];
 
@@ -28,7 +29,7 @@ export const GROUP_TABS: Record<string, string[]> = {
 };
 
 /** ตารางที่ "เกิดบน D1" ไม่มีต้นทางใน Google Sheets — ใช้ D1 เสมอเมื่อผูก binding DB (ไม่ต้องย้าย/สลับ) */
-export const NATIVE_TABS = ["CONTENT_CARDS", "CONTENT_MEMBERS", "CONTENT_HISTORY", "PRODUCT_SETTINGS", "CONTENT_WAITS", ...PERF_TABS, NOTIF_TAB, NOTES_TAB, COMMENTS_TAB, COMMENT_FILES_TAB, CRC_SYNC_TAB, COSTS_TAB, COMM_MONTHS_TAB, COMM_ITEMS_TAB];
+export const NATIVE_TABS = ["CONTENT_CARDS", "CONTENT_MEMBERS", "CONTENT_HISTORY", "PRODUCT_SETTINGS", "CONTENT_WAITS", ...PERF_TABS, NOTIF_TAB, NOTES_TAB, COMMENTS_TAB, COMMENT_FILES_TAB, CRC_SYNC_TAB, COSTS_TAB, COMM_MONTHS_TAB, COMM_ITEMS_TAB, MEETINGS_TAB, MEETING_TASKS_TAB];
 
 export const tabsOfGroups = (groups: string[]) => groups.flatMap((g) => GROUP_TABS[g] ?? []);
 

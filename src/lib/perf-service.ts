@@ -4,6 +4,8 @@
  * (Lead เปลี่ยนสถานะสำเร็จแล้วตอนนี้ ผู้ใช้ไม่ควรเห็น error เพราะตารางประวัติ)
  */
 import { writeAudit } from "./audit";
+import { MEETING_TASKS_TAB, MEETINGS_TAB } from "./meetings-schema";
+import { meetingTaskRows } from "./meetings";
 export { logFollowup } from "./perf-log";
 import { logError } from "./log";
 import {
@@ -187,9 +189,10 @@ export async function getPerfReport(monthRaw: string | undefined, viewer: { emai
   try { t = await readTabs(["LEAD_STATUS_LOG", "CONTENT_CARDS", "CONTENT_MEMBERS", "CONTENT_HISTORY", "CONTENT_WAITS", "PERF_HOLIDAYS"]); }
   catch { throw new PerfError(409, "ฐานข้อมูล D1 ยังไม่พร้อม — ตารางประวัติอยู่บน D1", "DB_NOT_READY"); }
   const opt = async (name: string): Promise<Row[]> => { try { return (await readTabs([name]))[name]?.rows ?? []; } catch { return []; } };
-  const [developers, homeBuilders, leads, followups, accDocs, accLines, accPayments, adminLogs] = await Promise.all([devData("developer"), devData("home_builder"), opt("LEADS"), opt("FOLLOWUP_LOG"), opt("ACC_DOCS"), opt("ACC_LINES"), opt("ACC_PAYMENTS"), opt("ADMIN_FOLLOW_LOG")]);
+  const [developers, homeBuilders, leads, followups, accDocs, accLines, accPayments, adminLogs, meetings, mTasks, appUsers] = await Promise.all([devData("developer"), devData("home_builder"), opt("LEADS"), opt("FOLLOWUP_LOG"), opt("ACC_DOCS"), opt("ACC_LINES"), opt("ACC_PAYMENTS"), opt("ADMIN_FOLLOW_LOG"), opt(MEETINGS_TAB), opt(MEETING_TASKS_TAB), opt("APP_USERS")]);
+  const meetingTasks = meetingTaskRows(meetings, mTasks, appUsers);
   const users = settings.users.map((u) => ({ email: u.email, name: u.name, positions: u.positions }));
-  const base = { users, leadLogs: t.LEAD_STATUS_LOG.rows, leads, followups, accDocs, accLines, accPayments, adminLogs, developers, homeBuilders, cards: t.CONTENT_CARDS.rows, members: t.CONTENT_MEMBERS.rows, history: t.CONTENT_HISTORY.rows, waits: t.CONTENT_WAITS.rows, holidays: t.PERF_HOLIDAYS.rows.map((h) => h.holiday_date).filter(Boolean) };
+  const base = { users, leadLogs: t.LEAD_STATUS_LOG.rows, leads, followups, accDocs, accLines, accPayments, adminLogs, meetingTasks, developers, homeBuilders, cards: t.CONTENT_CARDS.rows, members: t.CONTENT_MEMBERS.rows, history: t.CONTENT_HISTORY.rows, waits: t.CONTENT_WAITS.rows, holidays: t.PERF_HOLIDAYS.rows.map((h) => h.holiday_date).filter(Boolean) };
   const calc = computeMonth({ month: settings.month, ...base });
   // Admin office: บริหารข้อมูลของทีมดีขึ้นจากเดือนก่อน (คำนวณเดือนก่อนเพิ่มเฉพาะเมื่อมีคนตำแหน่งนี้)
   const admins = users.filter((u) => u.positions.includes("admin_office")).map((u) => u.email);

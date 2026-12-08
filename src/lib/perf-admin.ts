@@ -16,6 +16,7 @@ export type AdminInput = {
   month: string; today: string; holidays: ReadonlySet<string>;
   docs: Row[]; payments: Row[]; cards: Row[]; waits: Row[]; history: Row[]; members?: Row[];
   leads: Row[]; devs: Row[]; followups: Row[]; logs: Row[];
+  meetingTasks?: Row[]; // งานจากบันทึกประชุม (meetingTaskRows) — เลยกำหนดแล้วยังไม่เสร็จ = งานที่ต้องตาม (8/12/2026)
 };
 export type AdminResult = { actuals: Record<string, number | null>; detail: Record<string, string> };
 
@@ -70,9 +71,9 @@ export function billChains(docs: Row[], payments: Row[]) {
 }
 const paidBy = (pays: Row[], day: string) => round2(pays.filter((p) => String(p.paid_at ?? "").slice(0, 10) <= day).reduce((s, p) => s + Number(p.amount || 0), 0));
 
-type TeamItem = { ref: string; kind: "lead" | "developer" | "home_builder" | "content"; id: string; code: string; title: string; staff: string; overdueDay: string; deadline: string; clearedDay: string; href: string };
+type TeamItem = { ref: string; kind: "lead" | "developer" | "home_builder" | "content" | "meeting"; id: string; code: string; title: string; staff: string; overdueDay: string; deadline: string; clearedDay: string; href: string };
 /** งานของทีมที่เลยกำหนด (ทั้งที่จบแล้วและยังค้าง) · clearedDay = วันที่เจ้าของงานลงมือ/ย้ายการ์ด ("" = ยังค้าง) */
-export function teamItems(inp: Pick<AdminInput, "today" | "holidays" | "leads" | "devs" | "followups" | "cards" | "waits" | "history" | "members">): TeamItem[] {
+export function teamItems(inp: Pick<AdminInput, "today" | "holidays" | "leads" | "devs" | "followups" | "cards" | "waits" | "history" | "members" | "meetingTasks">): TeamItem[] {
   const { today, holidays: hol } = inp, out: TeamItem[] = [];
   // Lead / Developer / Home Builder: วันนัดติดต่อครั้งถัดไป (due) ผ่านไปโดยยังไม่ลงมือ → เลยกำหนดตั้งแต่วันถัดไป
   const fu = new Map<string, Row>();
@@ -119,6 +120,13 @@ export function teamItems(inp: Pick<AdminInput, "today" | "holidays" | "leads" |
       if (overdueDay > today || (end && end < overdueDay)) return; // ยังไม่ถึง / ย้ายทันก่อนค้าง
       out.push({ ref: `content|${cardId}|${h.at}`, kind: "content", id: cardId, code: card.card_code ?? "", title: `${card.title ?? ""} (${h.to_stage})`, staff: [...new Set(memOf.get(cardId) ?? [])].filter(Boolean).join(", "), overdueDay, deadline: addWorkdays(overdueDay, FOLLOW_DAYS, hol), clearedDay: end, href: `/production/content?card=${encodeURIComponent(cardId)}` });
     });
+  }
+  // งานจากบันทึกประชุม (8/12/2026): วันกำหนดเสร็จผ่านไปโดยยังไม่เสร็จ → เลยกำหนดตั้งแต่วันถัดไป · เสร็จหลังกำหนด = clearedDay วันที่กดเสร็จ
+  for (const t of inp.meetingTasks ?? []) {
+    const due = String(t.due_date ?? "").slice(0, 10), done = t.status === "เสร็จ" ? String(t.done_day ?? "") || due : "";
+    if (!t.task_id || !isDay(due) || due >= today || (done && done <= due)) continue;
+    const overdueDay = nextDay(due);
+    out.push({ ref: `meeting|${t.task_id}|${due}`, kind: "meeting", id: t.task_id, code: "ประชุม", title: `${t.what ?? ""} (${t.meeting_title ?? ""})`, staff: t.assignee_name || t.assignee || "", overdueDay, deadline: addWorkdays(overdueDay, FOLLOW_DAYS, hol), clearedDay: done, href: `/meetings?id=${encodeURIComponent(t.meeting_id ?? "")}` });
   }
   return out;
 }

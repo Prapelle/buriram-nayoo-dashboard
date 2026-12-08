@@ -2,6 +2,7 @@ import Link from "next/link";
 import { auth, signOut } from "@/auth";
 import { requirePage } from "@/lib/page-guard";
 import { ROLE_LABEL, systemHref, SYSTEMS } from "@/lib/roles";
+import { myMeetingTasks } from "@/lib/meetings-service";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +17,27 @@ const ICON: Record<string, string> = {
 export default async function SystemPicker() {
   const role = await requirePage("/");
   const email = (await auth())?.user?.email ?? "";
+  const tasks = email ? await myMeetingTasks(email) : []; // งานจากประชุมของฉัน (8/12/2026)
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  const thai = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}/${Number(d.slice(0, 4)) + 543}` : "");
   return (
     <section className="mx-auto max-w-4xl space-y-6 py-2 md:py-6">
       <div>
         <h1 className="text-[26px] font-bold tracking-tight">เลือกระบบ</h1>
         <p className="text-sm text-slate-500">สลับระบบได้ทุกเมื่อจากปุ่มแถบด้านบน · กดโลโก้เพื่อกลับมาหน้านี้</p>
       </div>
+      {tasks.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+          <div className="mb-2 flex items-center gap-2"><h2 className="font-semibold">งานจากประชุมของฉัน</h2><span className="rounded-full bg-amber-200 px-2 text-xs text-amber-900">{tasks.length}</span><Link href="/meetings" prefetch={false} className="ml-auto text-sm text-brand-700 underline">บันทึกประชุมทั้งหมด</Link></div>
+          <ul className="divide-y divide-amber-100">
+            {tasks.slice(0, 8).map((t) => (
+              <li key={t.task_id}><Link href={`/meetings?id=${encodeURIComponent(t.meeting_id)}`} prefetch={false} className="flex flex-wrap items-baseline gap-x-3 py-1.5 text-sm hover:underline">
+                <span className="font-medium">{t.what}</span><span className="text-xs text-slate-500">{t.meeting_title}{t.place ? ` · ${t.place}` : ""}</span>
+                <span className={`ml-auto text-xs ${t.due_date < today ? "font-semibold text-red-700" : t.due_date === today ? "font-semibold text-amber-800" : "text-slate-600"}`}>กำหนด {thai(t.due_date)}{t.due_date < today ? " (เลยกำหนด)" : t.due_date === today ? " (วันนี้)" : ""} · {t.status}</span>
+              </Link></li>))}
+          </ul>
+          {tasks.length > 8 && <p className="pt-1 text-xs text-slate-500">และอีก {tasks.length - 8} งาน</p>}
+        </div>)}
       <div className="grid gap-4 sm:grid-cols-2">
         {SYSTEMS.map((x) => {
           const ok = !x.soon && x.roles.includes(role);
