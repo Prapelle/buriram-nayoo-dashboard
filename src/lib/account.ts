@@ -29,6 +29,8 @@ export const JOB_STATUS = ["รอเริ่ม", "กำลังทำ", "�
 export const PRODUCT_GROUPS = ["Event", "Pure Product", "Production"] as const;
 export const GROUP_UNSET = "ยังไม่ระบุ";
 export const MAX_EVENT_NAME = 80;
+/** บรรทัดค่าคอมมิชชัน (ชื่อ Product มีคำว่า ค่าคอม / คอมมิชชัน) — เลือก Lead ผู้ซื้อ / Lead ผู้ขาย ได้ (8/12/2026) */
+export const isCommissionProduct = (name: unknown) => /คอมมิชชั่?น|ค่าคอม/.test(String(name ?? ""));
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const FILE_TYPES = ["application/pdf", "image/png", "image/jpeg"];
 
@@ -38,7 +40,8 @@ export const DOC_COLUMNS = ["doc_id", "doc_type", "doc_no", "doc_date", "due_dat
   "wht_rate", "wht", // ต่อท้าย 5/11/2026: หัก ณ ที่จ่าย (% และจำนวนเงิน)
   "event"]; // ต่อท้าย 8/12/2026: ป้ายอีเวนต์ (เลือกจากรายการในหน้าตั้งค่า · ใบถัดไป/ใบเสร็จได้ป้ายเดียวกัน)
 export const LINE_COLUMNS = ["line_id", "doc_id", "line_no", "product", "category", "description", "qty", "unit_price", "amount", "start_date", "end_date", "product_id", "job_id", "applied_at",
-  "product_group"]; // ต่อท้าย 8/12/2026: กลุ่มของ Product ณ วันที่ออกเอกสาร (Event / Pure Product / Production)
+  "product_group", // ต่อท้าย 8/12/2026: กลุ่มของ Product ณ วันที่ออกเอกสาร (Event / Pure Product / Production)
+  "buyer_lead_id", "seller_lead_id"]; // ต่อท้าย 8/12/2026: Lead ผู้ซื้อ / Lead ผู้ขาย (ทรัพย์) ของบรรทัดค่าคอมมิชชัน
 export const PAYMENT_COLUMNS = ["payment_id", "doc_id", "root_id", "amount", "paid_at", "method", "ref", "note", "confirmed_by", "confirmed_at", "receipt_doc_id"]; // receipt_doc_id ต่อท้าย 5/11/2026: ใบเสร็จของการชำระครั้งนี้
 /** ข้อมูลลูกค้าที่ระบบจำ (ผู้ติดต่อ เบอร์ ที่อยู่ เลขผู้เสียภาษี) ผูกกับลูกค้าใน Developer / Home Builder ผ่าน developer_id */
 export const CUSTOMER_COLUMNS = ["developer_id", "contact_name", "phone", "address", "tax_id", "updated_by", "updated_at"];
@@ -121,7 +124,7 @@ export function nextDocNo(type: DocType, existing: string[], date: string): stri
   return pre + String(max + 1).padStart(4, "0");
 }
 
-export type LineInput = { product: string; category: string; description: string; qty: number; unit_price: number; amount: number; start_date: string; end_date: string };
+export type LineInput = { product: string; category: string; description: string; qty: number; unit_price: number; amount: number; start_date: string; end_date: string; buyer_lead_id?: string; seller_lead_id?: string };
 /** wht = หัก ณ ที่จ่าย คิดจากยอดก่อน VAT (หลังหักส่วนลด) · total = ยอดรวมทั้งสิ้นรวม VAT · ยอดที่ลูกค้าต้องโอนจริง = total − wht (payableOf) */
 export type Totals = { subtotal: number; discount: number; vat_rate: number; vat: number; total: number; wht_rate: number; wht: number };
 export const payableOf = (d: { total?: string; wht?: string }) => round2(Number(d.total || 0) - Number(d.wht || 0));
@@ -160,7 +163,8 @@ export function validateDoc(input: Record<string, unknown>, types: string[], cat
     if (l.start_date && !isIso(l.start_date)) e("start_date", "วันที่ไม่ถูกต้อง");
     if (l.end_date && !isIso(l.end_date)) e("end_date", "วันที่ไม่ถูกต้อง");
     if (isIso(l.start_date) && isIso(l.end_date) && l.end_date < l.start_date) e("end_date", "วันสิ้นสุดต้องไม่ก่อนวันเริ่ม");
-    lines.push({ ...l, amount: round2(l.qty * l.unit_price) });
+    const comm = isCommissionProduct(l.product); // Lead ผู้ซื้อ / ผู้ขาย เก็บเฉพาะบรรทัดค่าคอม
+    lines.push({ ...l, amount: round2(l.qty * l.unit_price), buyer_lead_id: comm ? String(r.buyer_lead_id ?? "").trim() : "", seller_lead_id: comm ? String(r.seller_lead_id ?? "").trim() : "" });
   });
   const discount = input.discount === undefined || input.discount === "" ? 0 : num(input.discount);
   const vatRate = input.vat_rate === undefined || input.vat_rate === "" ? 0 : num(input.vat_rate);

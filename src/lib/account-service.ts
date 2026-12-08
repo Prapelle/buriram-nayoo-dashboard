@@ -7,14 +7,15 @@
 import { writeAudit } from "./audit";
 import {
   calcTotals, checklistOf, payableOf, CUSTOMER_COLUMNS, DOC_COLUMNS, DOC_LABEL, FILE_COLUMNS, FILE_TYPES, JOB_COLUMNS, JOB_STATUS, LINE_COLUMNS, MANUAL_STATUS, MAX_FILE_BYTES, missingDates, nextDocNo, nextJobCode, NEXT_TYPES, parseSeller,
-  PAYMENT_COLUMNS, DOC_TYPES, PRODUCT_GROUPS, MAX_EVENT_NAME, addDays, DEFAULT_DUE_DAYS, validateCustomer, round2, statusFromPaid, validateDoc, validatePayment, type Customer, type DocType, type Rec,
+  PAYMENT_COLUMNS, DOC_TYPES, PRODUCT_GROUPS, isCommissionProduct, MAX_EVENT_NAME, addDays, DEFAULT_DUE_DAYS, validateCustomer, round2, statusFromPaid, validateDoc, validatePayment, type Customer, type DocType, type Rec,
 } from "./account";
 import { kindOf, PRODUCT_CATEGORIES, todayBkk, validateProduct, DEV_COLUMNS } from "./developers";
 import { normRole } from "./roles";
 import { productTypesOf, saveProduct, deleteProduct as deleteDevProduct, saveDeveloper, deleteDeveloper, DevError, addProductType, recordPaidClose } from "./developers-service";
 import { casWrite, dedupeCode } from "./row-guard";
 import { createCardsForJobs, deleteCardsForJobs, renameProductInContent } from "./content-service";
-import { appendRows, atomicWrite, casRow, ensureTabColumns, patchById, readTabs, toRow, updateById } from "./sheets";
+import { appendRows, atomicWrite, casRow, ensureTabColumns, patchById, readTabs, readWhere, toRow, updateById } from "./sheets";
+import { BUY_NEEDS, SELL_NEEDS, SELL_SOLD } from "./lead-options";
 
 export class AccError extends Error {
   constructor(public status: number, message: string, public code: string, public extra: { fields?: Record<string, string> } = {}) { super(message); }
@@ -109,8 +110,8 @@ function docRecord(v: { doc: Rec; totals: ReturnType<typeof calcTotals> }, cust:
   };
 }
 /** groups = กลุ่ม Product ปัจจุบัน → เก็บลงบรรทัด ณ วันที่ออกเอกสาร (เปลี่ยนกลุ่มทีหลังไม่กระทบเอกสารที่ออกแล้ว) */
-const lineRows = (docId: string, lines: { product: string; category: string; description: string; qty: number; unit_price: number; amount: number; start_date: string; end_date: string }[], groups: Record<string, string> = {}): Rec[] =>
-  lines.map((l, i) => ({ ...Object.fromEntries(LINE_COLUMNS.map((c) => [c, ""])), line_id: crypto.randomUUID(), doc_id: docId, line_no: String(i + 1), product: l.product, category: l.category, description: l.description, qty: String(l.qty), unit_price: String(l.unit_price), amount: String(l.amount), start_date: l.start_date, end_date: l.end_date, product_group: groups[l.product] ?? "" }));
+const lineRows = (docId: string, lines: { product: string; category: string; description: string; qty: number; unit_price: number; amount: number; start_date: string; end_date: string; buyer_lead_id?: string; seller_lead_id?: string }[], groups: Record<string, string> = {}): Rec[] =>
+  lines.map((l, i) => ({ ...Object.fromEntries(LINE_COLUMNS.map((c) => [c, ""])), line_id: crypto.randomUUID(), doc_id: docId, line_no: String(i + 1), product: l.product, category: l.category, description: l.description, qty: String(l.qty), unit_price: String(l.unit_price), amount: String(l.amount), start_date: l.start_date, end_date: l.end_date, product_group: groups[l.product] ?? "", buyer_lead_id: l.buyer_lead_id ?? "", seller_lead_id: l.seller_lead_id ?? "" }));
 
 export async function saveDoc(input: Record<string, unknown>, actor: string) {
   const t = await load();
@@ -118,6 +119,7 @@ export async function saveDoc(input: Record<string, unknown>, actor: string) {
   const v = validateDoc(input, types, PRODUCT_CATEGORIES);
   if (!v.ok) throw new AccError(422, "ข้อมูลเอกสารไม่ถูกต้อง กรุณาตรวจช่องที่ระบุ", "VALIDATION", { fields: v.errors });
   const prevEvent = t.ACC_DOCS.rows.find((d) => d.doc_id === String(input.doc_id ?? ""))?.event ?? "";
+  await checkLineLeads(v.lines);
   if (v.doc.event && !events.includes(v.doc.event) && v.doc.event !== prevEvent) throw new AccError(422, "เลือกอีเวนต์จากรายการ (ตั้งได้ที่ ตั้งค่า → ตั้งค่าระบบ → อีเวนต์)", "VALIDATION", { fields: { event: "เลือกอีเวนต์จากรายการ" } });
   const cust = customersOf(t).find((c) => c.developer_id === v.doc.customer_id);
   if (!cust) throw new AccError(422, "ไม่พบลูกค้านี้ในรายชื่อ Developer / Home Builder", "VALIDATION", { fields: { customer_id: "เลือกลูกค้าจากรายชื่อ" } });
@@ -304,11 +306,13 @@ export async function confirmPayment(id: string, input: Record<string, unknown>,
   // บันทึกชำระแล้ว แต่เริ่มงานล้มเหลว (เช่น Sheets ขัดข้อง) → ไม่ให้ทั้งคำขอล้ม: แจ้งเหตุผล และให้กดปุ่ม "เริ่มงาน" ซ้ำได้ (applyWork ตรวจก่อนเขียน)
   let receipt: Rec | null = null, receiptError = "";
   try { receipt = await createReceipt(t, rec, pay, paid === 0 && p.full, actor); } catch (e) { receiptError = e instanceof Error ? e.message : "ออกใบเสร็จไม่สำเร็จ"; }
+  // ใบเสร็จรับเงินแล้ว → Lead ผู้ขาย (ทรัพย์) ของบรรทัดค่าคอม ย้ายเป็น ขายแล้ว (8/12/2026)
+  const sold = await markSellersSold(t.ACC_LINES.rows.filter((l) => l.doc_id === id), actor);
   let fileError = "";
   try { await attachFile(id, pid, file, actor); } catch (e) { fileError = e instanceof Error ? e.message : "แนบไฟล์ไม่สำเร็จ"; }
   let started: Awaited<ReturnType<typeof applyWork>> | null = null, startError = "";
   if (willStart) { try { started = await applyWork(t, rec, actor); } catch (e) { startError = e instanceof Error ? e.message : "เริ่มงานไม่สำเร็จ"; } }
-  return { payment: pay, doc: pick(DOC_COLUMNS, rec), receipt: receipt ? pick(DOC_COLUMNS, receipt) : null, receiptError, fileError, full: p.full, started, startError, canStart: !started && !root.work_started_at };
+  return { payment: pay, doc: pick(DOC_COLUMNS, rec), receipt: receipt ? pick(DOC_COLUMNS, receipt) : null, receiptError, fileError, sold, full: p.full, started, startError, canStart: !started && !root.work_started_at };
 }
 
 /**
@@ -685,6 +689,79 @@ export async function setChainEvent(id: string, eventRaw: unknown, actor: string
   for (const d of chain) if ((d.event ?? "") !== ev) await patchById("ACC_DOCS", "doc_id", d.doc_id, { event: ev, updated_by: actor, updated_at: now });
   await writeAudit(actor, "account_doc_event", "account_doc", id, `${doc.doc_no}: อีเวนต์ "${doc.event ?? ""}" → "${ev}" (ทั้งสาย ${chain.length} ใบ)`);
   return { event: ev, docs: chain.length };
+}
+
+// ── Lead ของบรรทัดค่าคอมมิชชัน (8/12/2026): Lead ผู้ซื้อ → AE ซื้อ · Lead ผู้ขาย (ทรัพย์) → AE ขาย ──
+type LeadRow = Record<string, string>;
+async function leadsByIds(ids: string[]): Promise<Map<string, LeadRow>> {
+  const want = [...new Set(ids.filter(Boolean))];
+  if (!want.length) return new Map();
+  const rows = want.length <= 3 ? (await Promise.all(want.map((id) => readWhere("LEADS", { lead_id: id })))).flatMap((x) => x.rows) : (await readTabs(["LEADS"])).LEADS.rows;
+  return new Map(rows.filter((r) => want.includes(r.lead_id)).map((r) => [r.lead_id, r]));
+}
+/** Lead ผู้ซื้อต้องเป็น Need ซื้อ / เช่า / สร้าง · Lead ผู้ขายต้องเป็น Need ขาย */
+async function checkLineLeads(lines: { product: string; buyer_lead_id?: string; seller_lead_id?: string }[], at = (i: number) => `lines.${i}`) {
+  const m = await leadsByIds(lines.flatMap((l) => [l.buyer_lead_id ?? "", l.seller_lead_id ?? ""]));
+  const errors: Record<string, string> = {};
+  lines.forEach((l, i) => {
+    const b = l.buyer_lead_id ? m.get(l.buyer_lead_id) : null, s = l.seller_lead_id ? m.get(l.seller_lead_id) : null;
+    if (l.buyer_lead_id && (!b || !BUY_NEEDS.includes(b.need))) errors[`${at(i)}.buyer_lead_id`] = "เลือก Lead ผู้ซื้อ (Need ซื้อ / เช่า / สร้าง) จากรายการ";
+    if (l.seller_lead_id && (!s || !SELL_NEEDS.includes(s.need))) errors[`${at(i)}.seller_lead_id`] = "เลือก Lead ผู้ขาย (Need ขาย) จากรายการ";
+  });
+  if (Object.keys(errors).length) throw new AccError(422, "Lead ที่เลือกไม่ถูกต้อง", "VALIDATION", { fields: errors });
+}
+/** ย้าย Lead ผู้ขายของบรรทัดค่าคอมเป็น "ขายแล้ว" (ถ้ายังไม่ใช่) — พลาดไม่ทำให้การรับเงินล้ม คืนรายการที่ย้าย/ย้ายไม่ได้ */
+export async function markSellersSold(lines: Rec[], actor: string): Promise<{ moved: string[]; errors: string[] }> {
+  const ids = [...new Set(lines.filter((l) => isCommissionProduct(l.product) && l.seller_lead_id).map((l) => l.seller_lead_id))];
+  const out = { moved: [] as string[], errors: [] as string[] };
+  if (!ids.length) return out;
+  const { changeLeadStatus } = await import("./leads-service"); // import ตอนใช้ ไม่ให้วนกับ leads-service
+  for (const id of ids) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const lead = (await readWhere("LEADS", { lead_id: id })).rows[0];
+        if (!lead) { out.errors.push(`ไม่พบ Lead ${id}`); break; }
+        if (lead.sell_status === SELL_SOLD) break;
+        await changeLeadStatus(id, "sell_status", SELL_SOLD, lead.updated_at, actor);
+        out.moved.push(lead.lead_code || id); break;
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        if (code === "STALE" && attempt === 0) continue; // มีคนแก้ Lead พร้อมกัน → อ่านใหม่แล้วลองอีกครั้ง
+        out.errors.push(`${id}: ${e instanceof Error ? e.message : "ย้ายไม่สำเร็จ"}`); break;
+      }
+    }
+  }
+  if (out.moved.length) await writeAudit(actor, "lead_auto_sold", "lead", ids.join(","), `ใบเสร็จค่าคอมรับเงินแล้ว → ย้าย Lead ผู้ขายเป็น ขายแล้ว: ${out.moved.join(", ")}`);
+  return out;
+}
+/** รายชื่อ Lead ให้เลือกในบรรทัดค่าคอม (ผู้ซื้อ = Need ซื้อ/เช่า/สร้าง · ผู้ขาย = Need ขาย) */
+export async function listCommissionLeads() {
+  const rows = (await readTabs(["LEADS"])).LEADS.rows.filter((r) => r.lead_id && (BUY_NEEDS.includes(r.need) || SELL_NEEDS.includes(r.need)));
+  const out = rows.map((r) => ({ lead_id: r.lead_id, lead_code: r.lead_code, name: r.customer_name || r.company_name || "", staff: r.staff ?? "", side: SELL_NEEDS.includes(r.need) ? "seller" : "buyer", status: SELL_NEEDS.includes(r.need) ? r.sell_status || "รอติดต่อ" : r.call_status || "รอติดต่อ" }));
+  return { leads: out.sort((a, b) => b.lead_code.localeCompare(a.lead_code)) };
+}
+/**
+ * เลือก/เปลี่ยน Lead ของบรรทัดค่าคอมในเอกสารที่ออกแล้ว (แม้ชำระแล้ว) — แก้ทุกใบในสายที่คัดลอกบรรทัดนี้ (ลำดับ + Product เดียวกัน)
+ * สายนี้รับเงินแล้ว → ย้าย Lead ผู้ขายเป็น ขายแล้ว
+ */
+export async function setLineLeads(docId: string, lineId: string, input: { buyer_lead_id?: unknown; seller_lead_id?: unknown }, actor: string) {
+  const t = await load();
+  const doc = t.ACC_DOCS.rows.find((d) => d.doc_id === docId);
+  if (!doc) throw new AccError(404, "ไม่พบเอกสาร", "NOT_FOUND");
+  const line = t.ACC_LINES.rows.find((l) => l.line_id === lineId && l.doc_id === docId);
+  if (!line) throw new AccError(404, "ไม่พบรายการนี้ในเอกสาร (อาจถูกแก้ไข) กรุณาโหลดใหม่", "NOT_FOUND");
+  if (!isCommissionProduct(line.product)) throw new AccError(422, "เลือก Lead ได้เฉพาะบรรทัดค่าคอมมิชชัน", "VALIDATION");
+  const H = t.ACC_LINES.headers;
+  if (!H.includes("buyer_lead_id")) throw new AccError(409, "ยังเพิ่มช่อง Lead ไม่ได้ — ให้ Super Admin กด เตรียม Google Sheet", "SHEET_NOT_READY");
+  const next = { buyer_lead_id: String(input.buyer_lead_id ?? "").trim(), seller_lead_id: String(input.seller_lead_id ?? "").trim() };
+  await checkLineLeads([{ product: line.product, ...next }], () => "line");
+  const chain = new Set(chainOf(t, doc.root_id || doc.doc_id).map((d) => d.doc_id));
+  const same = t.ACC_LINES.rows.filter((l) => l.line_id && chain.has(l.doc_id) && l.line_no === line.line_no && l.product === line.product);
+  await atomicWrite(same.map((l) => ({ update: "ACC_LINES", idCol: "line_id", id: l.line_id, values: toRow(H, { ...l, ...next }) })));
+  await writeAudit(actor, "account_line_leads", "account_doc", docId, `${doc.doc_no} บรรทัด ${line.line_no} (${line.product}): ผู้ซื้อ ${next.buyer_lead_id || "-"} · ผู้ขาย ${next.seller_lead_id || "-"} (${same.length} ใบในสาย)`);
+  const paid = chainPaidOf(t, doc.root_id || doc.doc_id) > 0;
+  const sold = paid ? await markSellersSold([{ ...line, ...next }], actor) : { moved: [], errors: [] };
+  return { updated: same.length, sold };
 }
 
 export { addProductType };

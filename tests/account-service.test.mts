@@ -396,6 +396,34 @@ await t("8/12/2026 อีเวนต์: ตั้งรายการ · เ�
   assert.equal(rows("ACC_DOCS").find((d) => d.doc_id === q.doc_id)!.event, "Top deal", "เอาออกจากรายการ เอกสารเดิมยังเก็บป้ายเดิม");
   await A.setChainEvent(q.doc_id, "", ADMIN); assert.ok(rows("ACC_DOCS").filter((d) => (d.root_id || d.doc_id) === q.doc_id).every((d) => d.event === ""));
 });
+await t("8/12/2026 ค่าคอม: เลือก Lead ผู้ซื้อ / ผู้ขาย ในบรรทัดค่าคอม (ผิดฝั่ง → 422) · รับเงินแล้ว Lead ผู้ขายย้ายเป็น ขายแล้ว · เลือกทีหลังได้ทั้งสาย", async () => {
+  const { saveLead } = await import("../src/lib/leads-service");
+  await A.addProduct("ค่าคอมมิชชัน", ADMIN, "", "Pure Product");
+  const buyer = (await saveLead({ received_at: today, source_channel: "Referral", customer_name: "ผู้ซื้อคอม", phone: "0861111111", need: "ซื้อ" }, ADMIN)).lead;
+  const seller = (await saveLead({ received_at: today, source_channel: "Referral", customer_name: "ผู้ขายคอม", phone: "0862222222", need: "ขาย" }, ADMIN)).lead;
+  const seller2 = (await saveLead({ received_at: today, source_channel: "Referral", customer_name: "ผู้ขายคอม 2", phone: "0863333333", need: "ขาย" }, ADMIN)).lead;
+  const commLine = (o: Record<string, unknown>) => ({ product: "ค่าคอมมิชชัน", category: "Service", description: "", qty: 1, unit_price: 30000, start_date: today, end_date: today, ...o });
+  await fails(A.saveDoc(form({ lines: [commLine({ buyer_lead_id: seller.lead_id })] }), ADMIN), "VALIDATION");
+  await fails(A.saveDoc(form({ lines: [commLine({ seller_lead_id: buyer.lead_id })] }), ADMIN), "VALIDATION");
+  const q = (await A.saveDoc(form({ lines: [commLine({ buyer_lead_id: buyer.lead_id, seller_lead_id: seller.lead_id }), { ...form().lines[0], buyer_lead_id: buyer.lead_id }] }), ADMIN)).doc;
+  const ls = rows("ACC_LINES").filter((l) => l.doc_id === q.doc_id);
+  assert.equal(ls.find((l) => l.product === "ค่าคอมมิชชัน")!.seller_lead_id, seller.lead_id); assert.equal(ls.find((l) => l.product !== "ค่าคอมมิชชัน")!.buyer_lead_id, "", "บรรทัดที่ไม่ใช่ค่าคอมไม่เก็บ Lead");
+  const qd = rows("ACC_DOCS").find((d) => d.doc_id === q.doc_id)!;
+  const r = await payNow(q.doc_id, { amount: 10000, paid_at: today, method: "โอนเงิน", updated_at_seen: qd.updated_at }, ADMIN); // มัดจำก็นับว่ารับเงินแล้ว
+  assert.deepEqual(r.sold.moved, [seller.lead_code]); const { readWhere } = await import("../src/lib/sheets"); assert.equal((await readWhere("LEADS", { lead_id: seller.lead_id })).rows[0].sell_status, "ขายแล้ว");
+  if (D1MODE) assert.ok(rows("LEAD_STATUS_LOG").some((l) => l.lead_id === seller.lead_id && l.to_status === "ขายแล้ว"), "บันทึกประวัติสถานะ (ใช้นับตัวชี้วัด)");
+  assert.equal(rows("ACC_LINES").find((l) => l.doc_id === r.receipt!.doc_id)!.seller_lead_id, "", "ใบเสร็จมัดจำเป็นบรรทัด ชำระ… ไม่มี Lead");
+  // เลือก Lead ทีหลัง (เอกสารชำระแล้ว): แก้ทุกใบในสาย + สายรับเงินแล้ว → ย้าย Lead ผู้ขายใหม่เป็น ขายแล้ว
+  const iv2 = (await A.convertDoc(q.doc_id, "invoice", ADMIN)).doc;
+  const line = rows("ACC_LINES").find((l) => l.doc_id === q.doc_id && l.product === "ค่าคอมมิชชัน")!;
+  await fails(A.setLineLeads(q.doc_id, line.line_id, { seller_lead_id: buyer.lead_id }, ADMIN), "VALIDATION");
+  const s2 = await A.setLineLeads(q.doc_id, line.line_id, { buyer_lead_id: buyer.lead_id, seller_lead_id: seller2.lead_id }, ADMIN);
+  assert.equal(s2.updated, 2); assert.deepEqual(s2.sold.moved, [seller2.lead_code]);
+  assert.equal(rows("ACC_LINES").find((l) => l.doc_id === iv2.doc_id && l.product === "ค่าคอมมิชชัน")!.seller_lead_id, seller2.lead_id);
+  const nonComm = rows("ACC_LINES").find((l) => l.doc_id === q.doc_id && l.product !== "ค่าคอมมิชชัน")!;
+  await fails(A.setLineLeads(q.doc_id, nonComm.line_id, {}, ADMIN), "VALIDATION");
+  const ll = await A.listCommissionLeads(); assert.ok(ll.leads.some((x) => x.lead_id === seller.lead_id && x.side === "seller")); assert.ok(ll.leads.some((x) => x.lead_id === buyer.lead_id && x.side === "buyer"));
+});
 if (D1MODE) await t("(D1) ต้นทุนงาน + GP: เพิ่มหลายรายการ (แนบไฟล์ได้) · GP = รับเงินแล้วของบรรทัด Production (หลังส่วนลด ก่อน VAT) − ต้นทุน · ลบได้ · ช่องใหม่ในตารางเดิมเพิ่มให้เอง", async () => {
   const JC = await import("../src/lib/job-cost-service");
   await A.addProduct("ค่าบูธ", ADMIN, "", "Event");

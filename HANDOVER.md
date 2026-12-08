@@ -184,6 +184,9 @@
 - **ตัวชี้วัด**: Sale developer / Home builder `event_customers` (ลูกค้าที่รับเงินในเดือนจากเอกสารติดป้าย · 1 ต่อลูกค้าต่อเดือน) · `event_sales` (เงินที่รับ × ยอดหลังส่วนลดก่อน VAT ÷ ยอดที่ต้องโอน) · AE ซื้อ `event_commission` (ค่าคอมจากใบเสร็จติดป้าย) — ยังไม่ตั้งเป้าตั้งต้น
 - **ต้นทุนงาน / GP**: Production → แท็บ "ต้นทุนงาน / GP" (`/production/costs`, Admin ขึ้นไป) · ตาราง D1 `JOB_COSTS` ผูก `root_id` ของสายเอกสาร · ไฟล์แนบใน KV `cost/<root>/<cost_id>`
   - GP = Σ เงินที่รับ × (ยอดบรรทัดกลุ่ม Production หลังส่วนลดตามสัดส่วน ÷ ยอดที่ต้องโอน) − ต้นทุนรวม (`src/lib/job-cost.ts`)
+- **Lead ของบรรทัดค่าคอมมิชชัน** (Product ชื่อมี ค่าคอม / คอมมิชชัน): `ACC_LINES.buyer_lead_id` / `seller_lead_id` · เลือกตอนออกเอกสาร หรือทีหลังที่แถบ 👥 บนหน้าเอกสาร (แก้ทุกใบในสาย, PATCH `/api/account/[id]` + `line_id`)
+  - ตัวชี้วัด: `ae_buy.commission` = Staff ของ Lead ผู้ซื้อ (ไม่เลือก = `seller_name` เดิม) · `ae_sell.commission` (ใหม่) = Staff ของ Lead ผู้ขาย
+  - ยืนยันรับเงินที่ใบที่มีบรรทัดค่าคอม (รวมมัดจำ) หรือเลือก Lead ทีหลังในสายที่รับเงินแล้ว → Lead ผู้ขายย้ายเป็น "ขายแล้ว" ผ่าน `changeLeadStatus` (มีประวัติสถานะ/แจ้งเตือนเหมือนลากเอง) (`markSellersSold`)
 
 ### 4.10 ดึงข้อมูล Facebook อัตโนมัติ (2/12/2026)
 - `worker.ts` = จุดเริ่มของ Worker (OpenNext + `scheduled`) · Cron `0 1 1 * *` → POST `/api/cron/meta-sync` ภายใน Worker พร้อม `x-cron-key` = HMAC(AUTH_SECRET, "nayoo-cron") (`src/lib/cron-key.ts`)

@@ -11,6 +11,7 @@ import { isTrue, REPORT_STAGES } from "./content";
 import { addWorkdays, isWorkday, waitSummary, workdaysBetween, type WaitRow } from "./workdays";
 import { METRICS, metricsOf, PENALTY_PER_ITEM, positionLabel, TEAM_GOOD, type Metric } from "./perf";
 import { computeAdmin } from "./perf-admin";
+import { isCommissionProduct } from "./account";
 
 export type Row = Record<string, string>;
 export type CalcUser = { email: string; name: string; positions: string[] };
@@ -218,22 +219,31 @@ export function computeMonth(inp: CalcInput): CalcResult {
   }
 
   // ── ค่าคอมมิชชันจากใบเสร็จรับเงิน (รายการสินค้า "ค่าคอมมิชชัน") ──
-  const isComm = (name: string) => /คอมมิชชั่?น|ค่าคอม/.test(name);
+  // แต่ละบรรทัดค่าคอม: AE ซื้อ = Staff ของ Lead ผู้ซื้อ (ไม่ได้เลือก = ผู้ขายในเอกสาร) · AE ขาย = Staff ของ Lead ผู้ขาย (8/12/2026)
+  const isComm = isCommissionProduct;
   const linesOf = new Map<string, Row[]>();
   for (const l of inp.accLines ?? []) if (l.doc_id) (linesOf.get(l.doc_id) ?? linesOf.set(l.doc_id, []).get(l.doc_id)!).push(l);
   const docById = new Map((inp.accDocs ?? []).map((d) => [d.doc_id, d]));
+  const leadById = new Map((inp.leads ?? []).filter((l) => l.lead_id).map((l) => [l.lead_id, l]));
   for (const d of inp.accDocs ?? []) {
     if (d.doc_type !== "receipt" || !d.doc_id || String(d.doc_date ?? "").slice(0, 7) !== month) continue;
-    let amt = (linesOf.get(d.doc_id) ?? []).filter((l) => isComm(l.product ?? "")).reduce((a, l) => a + Number(l.amount || 0), 0);
-    if (!amt) { // ใบเสร็จชำระบางส่วน มีบรรทัดเดียว "ชำระ…" → คิดตามสัดส่วนค่าคอมของใบต้นทาง
+    let parts = (linesOf.get(d.doc_id) ?? []).filter((l) => isComm(l.product)).map((l) => ({ l, amt: Number(l.amount || 0) }));
+    if (!parts.length) { // ใบเสร็จชำระบางส่วน มีบรรทัดเดียว "ชำระ…" → คิดตามสัดส่วนค่าคอมของใบต้นทาง
       const par = docById.get(d.parent_doc_id ?? ""), pl = par ? linesOf.get(par.doc_id) ?? [] : [];
-      const all = pl.reduce((a, l) => a + Number(l.amount || 0), 0), com = pl.filter((l) => isComm(l.product ?? "")).reduce((a, l) => a + Number(l.amount || 0), 0);
-      if (all > 0 && com > 0) amt = (com / all) * Number(d.total || 0);
+      const all = pl.reduce((a, l) => a + Number(l.amount || 0), 0);
+      if (all > 0) parts = pl.filter((l) => isComm(l.product)).map((l) => ({ l, amt: (Number(l.amount || 0) / all) * Number(d.total || 0) }));
     }
-    if (!amt) continue;
-    const who = resolve(d.seller_name ?? "", "", "ใบเสร็จ (ผู้ขาย)", "ae_buy"), v = Math.round(amt * 100) / 100;
-    add(who, "ae_buy.commission", v);
-    if (d.event || docById.get(d.parent_doc_id ?? "")?.event) add(who, "ae_buy.event_commission", v); // ใบเสร็จติดป้ายอีเวนต์ (8/12/2026)
+    const isEvent = !!(d.event || docById.get(d.parent_doc_id ?? "")?.event);
+    for (const { l, amt } of parts) {
+      if (!amt) continue;
+      const v = Math.round(amt * 100) / 100;
+      const buyer = leadById.get(l.buyer_lead_id ?? "");
+      const who = buyer ? resolve(buyer.staff ?? "", "", "Lead ผู้ซื้อ (ค่าคอม)", "ae_buy") : resolve(d.seller_name ?? "", "", "ใบเสร็จ (ผู้ขาย)", "ae_buy");
+      add(who, "ae_buy.commission", v);
+      if (isEvent) add(who, "ae_buy.event_commission", v); // ใบเสร็จติดป้ายอีเวนต์ (8/12/2026)
+      const seller = leadById.get(l.seller_lead_id ?? "");
+      if (seller) add(resolve(seller.staff ?? "", "", "Lead ผู้ขาย (ค่าคอม)", "ae_sell"), "ae_sell.commission", v);
+    }
   }
 
   // ── อีเวนต์ของ Sale developer / Home builder (8/12/2026): การรับเงินในเดือนนี้ของเอกสารที่ติดป้ายอีเวนต์ ──
@@ -251,7 +261,7 @@ export function computeMonth(inp: CalcInput): CalcResult {
     add(who, `${o.pos}.event_sales`, Math.round(Number(p.amount || 0) * (payable > 0 && net >= 0 ? net / payable : 1) * 100) / 100);
     const k = `${o.pos}|${d.customer_id}`; if (!eventCust.has(k)) { eventCust.add(k); add(who, `${o.pos}.event_customers`, 1); }
   }
-  for (const u of inp.users) for (const k of ["ae_buy.event_commission", "sale_developer.event_sales", "sale_home_builder.event_sales"]) { const v = actuals[u.email][k]; if (typeof v === "number") actuals[u.email][k] = Math.round(v * 100) / 100; }
+  for (const u of inp.users) for (const k of ["ae_buy.commission", "ae_sell.commission", "ae_buy.event_commission", "sale_developer.event_sales", "sale_home_builder.event_sales"]) { const v = actuals[u.email][k]; if (typeof v === "number") actuals[u.email][k] = Math.round(v * 100) / 100; }
 
   // ── สรุปอัตราส่วน ──
   for (const [key, m] of ratio) for (const [email, x] of m) actuals[email][key] = x.d ? Math.min(100, Math.round((x.n / x.d) * 1000) / 10) : null;

@@ -262,4 +262,23 @@ await t("อีเวนต์ (8/12/2026): ลูกค้าเข้าร่
   assert.equal(Hb["sale_home_builder.event_customers"], 1); assert.equal(Hb["sale_home_builder.event_sales"], 10000);
   assert.equal(A["ae_buy.commission"], 8000); assert.equal(A["ae_buy.event_commission"], 5000);
 });
+await t("ค่าคอม (8/12/2026): AE ซื้อ = Staff ของ Lead ผู้ซื้อ (ไม่เลือก = ผู้ขายในเอกสาร) · AE ขาย = Staff ของ Lead ผู้ขาย · ใบเสร็จบางส่วนคิดตามสัดส่วน", () => {
+  const us = [{ email: "b1@x.com", name: "บี", positions: ["ae_buy"] }, { email: "a@x.com", name: "สมชาย", positions: ["ae_buy"] }, { email: "s1@x.com", name: "เอส", positions: ["ae_sell"] }];
+  const empty = { devs: [], products: [], logs: [], contacts: [] };
+  const r = C.computeMonth({ month: M, users: us, cards: [], members: [], history: [], leadLogs: [], developers: empty, homeBuilders: empty,
+    leads: [{ lead_id: "LB", staff: "บี", need: "ซื้อ" }, { lead_id: "LS", staff: "เอส", need: "ขาย" }],
+    accDocs: [
+      { doc_id: "rc1", doc_type: "receipt", doc_date: "2026-11-10", seller_name: "สมชาย", total: "30000", parent_doc_id: "" },
+      { doc_id: "rc2", doc_type: "receipt", doc_date: "2026-11-11", seller_name: "สมชาย", total: "2000", parent_doc_id: "" },
+      { doc_id: "q3", doc_type: "quotation", doc_date: "2026-11-01" }, { doc_id: "rc3", doc_type: "receipt", doc_date: "2026-11-12", seller_name: "สมชาย", total: "5000", parent_doc_id: "q3" },
+    ],
+    accLines: [
+      { doc_id: "rc1", product: "ค่าคอมมิชชัน", amount: "30000", buyer_lead_id: "LB", seller_lead_id: "LS" },
+      { doc_id: "rc2", product: "ค่าคอมมิชชัน", amount: "2000", buyer_lead_id: "", seller_lead_id: "" },
+      { doc_id: "q3", product: "ค่าคอมมิชชัน", amount: "10000", buyer_lead_id: "LB", seller_lead_id: "LS" }, { doc_id: "rc3", product: "ชำระบางส่วน / มัดจำ ตามใบเสนอราคา QT1", amount: "5000" },
+    ] });
+  assert.equal(r.actuals["b1@x.com"]["ae_buy.commission"], 35000, "30,000 + มัดจำ 5,000 (สัดส่วนค่าคอม 100%)");
+  assert.equal(r.actuals["a@x.com"]["ae_buy.commission"], 2000, "ไม่ได้เลือก Lead → ผู้ขายในเอกสาร");
+  assert.equal(r.actuals["s1@x.com"]["ae_sell.commission"], 35000);
+});
 console.log("perf-calc: ผ่านทั้งหมด");
