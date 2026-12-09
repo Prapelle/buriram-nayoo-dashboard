@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { Notice } from "@/components/Toast";
 import { thDate, thDateTime, thMonth, thDayMonth } from "@/lib/thdate";
 import Link from "next/link";
-import { BoardScroller, BoardTabs } from "@/components/Board";
+import { BoardScroller, BoardTabs, byDate } from "@/components/Board";
 import { useAsk } from "@/components/AskDialog";
 import { RecordModal } from "@/components/RecordModal";
 import { DevDetails } from "@/components/DevDetails";
@@ -41,7 +41,7 @@ export function DevBoard({ kind = "developer", readOnly = false }: { kind?: DevK
   const activeOf = useMemo(() => { const m = new Map<string, DevProduct[]>(); for (const p of products) if (productState(p, today) !== "expired") { if (!m.has(p.developer_id)) m.set(p.developer_id, []); m.get(p.developer_id)!.push(p); } return m; }, [products, today]);
   const locked = (d: Dev) => AUTO_STATUS.includes(d.status) || (activeOf.get(d.developer_id) ?? []).some((p) => productState(p, today) === "active");
   const shown = useMemo(() => { const s = q.trim().toLowerCase(); return all.filter((d) => (!staffF || d.staff === staffF) && (!tierF || d.tier === tierF) && (!s || [d.dev_code, d.company_name, d.project_main, d.project_sub1, d.project_sub2, d.contact_name, d.phone].some((x) => (x ?? "").toLowerCase().includes(s)))); }, [all, q, staffF, tierF]);
-  const cols = useMemo(() => { const m: Record<string, Dev[]> = Object.fromEntries(DEV_STATUS.map((s) => [s, []])); for (const d of shown) (m[d.status || DEV_DEFAULT] ?? m[DEV_DEFAULT]).push(d); return m; }, [shown]);
+  const cols = useMemo(() => { const m: Record<string, Dev[]> = Object.fromEntries(DEV_STATUS.map((s) => [s, []])); for (const d of shown) (m[d.status || DEV_DEFAULT] ?? m[DEV_DEFAULT]).push(d); for (const k of Object.keys(m)) m[k] = byDate(m[k], (d) => d.next_follow_up_at); return m; }, [shown]); // วันติดต่อใกล้ถึงอยู่บน
 
   async function move(id: string, to: string) {
     const d = all.find((x) => x.developer_id === id);

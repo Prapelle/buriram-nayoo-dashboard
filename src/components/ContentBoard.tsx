@@ -4,7 +4,7 @@ import { ART_DUTIES, ART_STAGE } from "@/lib/notify";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { Skeleton } from "@/components/Skeleton";
 import { Notice, type Msg } from "@/components/Toast";
-import { BoardScroller, BoardTabs } from "@/components/Board";
+import { BoardScroller, BoardTabs, byDate } from "@/components/Board";
 import { ContentCalendar } from "@/components/ContentCalendar";
 import { CardComments } from "@/components/CardComments";
 import { ContentArchive } from "@/components/ContentArchive";
@@ -101,7 +101,10 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
   const shown = useMemo(() => (b?.cards ?? []).filter((c) =>
     (!salesOnly || c.sales_tag === "TRUE") && (!crcOnly || c.crc_tag === "TRUE") && (!cust || c.developer_id === cust) && (!who || c.members.some((m) => m.email === who)) &&
     (!q || `${c.title} ${c.card_code} ${c.customer_name} ${c.product}`.toLowerCase().includes(q.toLowerCase()))), [b, q, who, cust, salesOnly, crcOnly]);
-  const cols = useMemo(() => { const m: Record<string, Card[]> = Object.fromEntries(STAGES.map((s) => [s, []])); for (const c of shown) (m[c.stage] ?? (m[c.stage] = [])).push(c); return m; }, [shown]);
+  const cols = useMemo(() => { const m: Record<string, Card[]> = Object.fromEntries(STAGES.map((s) => [s, []])); for (const c of shown) (m[c.stage] ?? (m[c.stage] = [])).push(c);
+    // วันใกล้ถึงอยู่บน: ช่วงรายงาน = วันครบกำหนดรายงาน · ช่วงผลิต = วันลง (รวมที่เลื่อนเพราะรอลูกค้า)
+    for (const k of Object.keys(m)) m[k] = byDate(m[k], (c) => (isReportStage(c.stage) ? c.wait.report_due_eff || c.report_due_date : c.wait.planned_eff || c.planned_date));
+    return m; }, [shown]);
   const active = STAGES.includes(tab) ? tab : STAGES[0];
 
   async function move(id: string, to: string) {

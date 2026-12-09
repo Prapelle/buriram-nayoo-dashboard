@@ -35,6 +35,7 @@ echo "== perf-admin (Admin office + คะแนนถ่วงน้ำหน�
 echo "== commission (ตัวคำนวณค่าคอม)"; npx tsx tests/commission.test.mts
 echo "== commission-service (หน้าค่าคอม)"; npx tsx tests/commission-service.test.mts
 echo "== meetings (บันทึกประชุม)"; npx tsx tests/meetings.test.mts
+echo "== board-sort (เรียงการ์ดตามวันที่)"; npx tsx tests/board-sort.test.mts
 echo "== import-missing (คอลัมน์สำคัญของ Meta Ads)"; npx tsx tests/import-missing.test.mts
 echo "== next-contact (วันติดต่อครั้งถัดไปเมื่อย้ายสถานะ)"; npx tsx tests/next-contact.test.mts
 echo "== audit-fixes (แก้จากการตรวจโค้ด 10/11/2026)"; npx tsx tests/audit-fixes.test.mts

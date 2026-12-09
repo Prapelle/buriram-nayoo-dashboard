@@ -38,3 +38,13 @@ export function BoardScroller({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
+
+/**
+ * เรียงการ์ดในคอลัมน์ตามวันที่: วันที่ใกล้ถึง (รวมที่เลยกำหนดแล้ว) อยู่บน ไล่ลงไปวันหลัง ๆ · การ์ดที่ไม่มีวันที่อยู่ล่างสุด (9/12/2026)
+ * วันเท่ากันคงลำดับเดิม
+ */
+export function byDate<T>(list: T[], dateOf: (x: T) => string | undefined | null): T[] {
+  return list.map((x, i) => ({ x, i, d: String(dateOf(x) ?? "").slice(0, 10) }))
+    .sort((a, b) => (a.d && b.d ? a.d.localeCompare(b.d) : a.d ? -1 : b.d ? 1 : 0) || a.i - b.i)
+    .map((y) => y.x);
+}

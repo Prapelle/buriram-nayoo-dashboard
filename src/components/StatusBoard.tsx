@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { Notice } from "@/components/Toast";
 import { thDate, thDateTime, thMonth, thDayMonth } from "@/lib/thdate";
 import Link from "next/link";
-import { BoardScroller, BoardTabs } from "@/components/Board";
+import { BoardScroller, BoardTabs, byDate } from "@/components/Board";
 import { useAsk } from "@/components/AskDialog";
 import { telHref } from "@/lib/contact-links";
 import { RecordModal } from "@/components/RecordModal";
@@ -77,6 +77,7 @@ export function StatusBoard({ kind, readOnly = false }: { kind: "seller" | "buye
   const cols = useMemo(() => {
     const m: Record<string, Lead[]> = Object.fromEntries([...statuses, OTHER].map((s) => [s, []]));
     for (const r of shown) m[colOf(r)].push(r);
+    for (const k of Object.keys(m)) m[k] = byDate(m[k], (r) => r.next_follow_up_at); // วันติดตามใกล้ถึงอยู่บน
     return m;
   }, [shown, statuses, colOf]);
   const today = todayBkk();
