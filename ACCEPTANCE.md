@@ -151,3 +151,4 @@
 - [x] HANDOVER.md: ตารางใหม่ทุกตาราง · ไฟล์ที่แก้แต่ละเฟส · วิธีใช้แต่ละหน้า · OPERATIONS.md: cron ใหม่ + การดูแล Google Calendar · SETUP.md: secret ใหม่
 - [x] ล็อกอินแต่ละ Role (Admin/admin_office · AE · Marketing · Production · Observer) เรียกข้อมูลรายคนของคนอื่นทุกตัว → ถูกปฏิเสธทั้งหมด (135 กรณีระดับ service + ชุด HTTP เดิม)
 - [ ] เจ้าของระบบ: นำเข้าเนื้อหา JD · ตั้ง secret Google Calendar · ตั้ง NAYOO_CAL_KEY ทั้งสอง Worker · ใส่วันจัดงานอีเวนต์บริษัท
+- [x] ตั้งค่า → ข้อมูลบริษัท: อีเวนต์ + วันจัดงาน · วันหยุดบริษัท · สิ่งที่รอจากลูกค้า อยู่หน้าเดียว · Admin แก้ได้ · Role อื่นเข้าไม่ได้

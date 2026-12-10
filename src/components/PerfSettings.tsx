@@ -22,7 +22,7 @@ async function call(body: Record<string, unknown>) {
   return j;
 }
 
-/** ตั้งค่าประสิทธิภาพรายคน (Super Admin): ตำแหน่ง · เป้ารายเดือน · วันหยุดบริษัท */
+/** ตั้งค่าประสิทธิภาพรายคน (Super Admin): ตำแหน่ง · เป้ารายเดือน (วันหยุด / สิ่งที่รอจากลูกค้า ย้ายไป ตั้งค่า → ข้อมูลบริษัท 10/12/2026) */
 export function PerfSettings() {
   const [month, setMonth] = useState(monthNow());
   const [data, setData] = useState<Settings | null>(null);
@@ -154,36 +154,7 @@ export function PerfSettings() {
         </button>
       </section>
 
-      <section className={card}>
-        <h2 className="font-semibold">4. วันหยุดบริษัท</h2>
-        <p className="text-xs text-slate-500">วันทำการ = จันทร์–เสาร์ (ตัดวันอาทิตย์) และตัดวันในรายการนี้ · ใช้นับเวลาที่รอลูกค้าและความทันเวลาของงาน</p>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">วันที่</span><DateInput aria-label="วันที่หยุด" value={hol.date} onChange={(e) => setHol({ ...hol, date: e.target.value })} className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" /></label>
-          <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">ชื่อวันหยุด</span><input aria-label="ชื่อวันหยุด" value={hol.name} onChange={(e) => setHol({ ...hol, name: e.target.value })} className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" /></label>
-          <button onClick={addHoliday} disabled={busy === "hol" || !hol.date || !hol.name.trim()} className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-40">เพิ่ม</button>
-        </div>
-        {data.holidays.length === 0 ? <p className="text-sm text-slate-500">ยังไม่มีวันหยุดบริษัท</p> : (
-          <ul className="divide-y divide-slate-100 text-sm">{data.holidays.map((h) => (
-            <li key={h.date} className="flex items-center justify-between gap-3 py-1.5"><span><span className="tabular-nums">{thDate(h.date)}</span> · {h.name}</span>
-              <button onClick={() => delHoliday(h)} disabled={busy === `del:${h.date}`} className="text-xs text-red-600 underline disabled:opacity-40">ลบ</button></li>
-          ))}</ul>
-        )}
-      </section>
-
-      <section className={card}>
-        <h2 className="font-semibold">5. สิ่งที่รอจากลูกค้า (การ์ด Content งานขาย)</h2>
-        <p className="text-xs text-slate-500">รายการที่ให้เลือกตอนกด “เริ่มรอลูกค้า” — เพิ่ม/แก้ชื่อ/ลบได้ 1–12 รายการ · ที่เคยบันทึกไปแล้วยังนับวันรอตามเดิม</p>
-        <div className="space-y-1.5">{shownKinds.map((k, i) => (
-          <div key={i} className="flex gap-1.5">
-            <input aria-label={`รายการที่ ${i + 1}`} value={k} maxLength={40} onChange={(e) => setKinds(shownKinds.map((x, j) => (j === i ? e.target.value : x)))} className="w-64 rounded-md border border-slate-300 px-2 py-1.5 text-sm" />
-            <button type="button" aria-label="ลบรายการ" disabled={shownKinds.length <= 1} onClick={() => setKinds(shownKinds.filter((_, j) => j !== i))} className="px-2 text-slate-500 disabled:opacity-30">✕</button>
-          </div>))}
-        </div>
-        <div className="flex gap-2">
-          <button type="button" disabled={shownKinds.length >= 12} onClick={() => setKinds([...shownKinds, ""])} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40">＋ เพิ่มรายการ</button>
-          <button type="button" onClick={saveKinds} disabled={busy === "kinds" || !kindsChanged} className="rounded-lg bg-brand-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-40">{busy === "kinds" ? "กำลังบันทึก..." : "บันทึกรายการ"}</button>
-        </div>
-      </section>
+      <p className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600">วันหยุดบริษัท และ สิ่งที่รอจากลูกค้า ย้ายไปที่ <a href="/settings/company" className="font-medium text-brand-700 underline">ตั้งค่า → ข้อมูลบริษัท</a> (Admin แก้ได้)</p>
     </div>
   );
 }

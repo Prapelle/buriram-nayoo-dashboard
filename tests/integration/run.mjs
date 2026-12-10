@@ -184,6 +184,20 @@ try {
   // หน้าสาธารณะสำหรับ Google OAuth consent screen (Privacy / Terms) เปิดได้โดยไม่ต้องล็อกอิน
   for (const pg of ["/privacy", "/terms"]) { const r = await call(pg); assert.equal(r.status, 200, `${pg} ต้องเปิดได้โดยไม่ล็อกอิน`); assert.ok(!redirectedTo(r, "/login")); }
   assert.equal((await call(`/api/people/one-on-one?user=${encodeURIComponent(SALES)}`)).status, 401);
+  // ข้อมูลบริษัท (10/12/2026): Admin (IMP) อ่าน/แก้วันหยุด + สิ่งที่รอจากลูกค้า + วันจัดอีเวนต์ได้ · Role อื่น 403 / เปิดหน้าไม่ได้
+  { let r = await call("/settings/company", { as: IMP }); assert.equal(r.status, 200, "Admin เปิด /settings/company");
+    r = await call("/api/settings/company", { as: IMP }); assert.equal(r.status, 200, "Admin GET ข้อมูลบริษัท"); const kinds = r.json.waitKinds;
+    r = await call("/api/settings/company", { as: IMP, method: "POST", body: { action: "holiday_add", date: "2027-04-13", name: "สงกรานต์" } }); assert.equal(r.status, 200, "Admin เพิ่มวันหยุด");
+    r = await call("/api/settings/company", { as: IMP, method: "POST", body: { action: "holiday_delete", date: "2027-04-13" } }); assert.equal(r.status, 200, "Admin ลบวันหยุด");
+    r = await call("/api/settings/company", { as: IMP, method: "POST", body: { action: "wait_kinds", kinds } }); assert.equal(r.status, 200, "Admin แก้สิ่งที่รอจากลูกค้า");
+    r = await call("/api/account/events", { as: IMP, method: "PUT", body: { events: ["Home expo 2570"] } }); assert.equal(r.status, 200, "Admin แก้รายการอีเวนต์");
+    r = await call("/api/account/events", { as: IMP, method: "PUT", body: { detail: { name: "Home expo 2570", start: "2027-03-05", end: "2027-03-07", location: "" } } }); assert.equal(r.status, 200, "Admin ตั้งวันจัดอีเวนต์");
+    for (const who of [SALES, PRD, OBS, MKT]) {
+      assert.equal((await call("/api/settings/company", { as: who })).status, 403, `${who} GET ข้อมูลบริษัท`);
+      assert.equal((await call("/api/settings/company", { as: who, method: "POST", body: { action: "holiday_add", date: "2027-04-14", name: "x" } })).status, 403, `${who} เพิ่มวันหยุด`);
+      assert.ok(redirectedTo(await call("/settings/company", { as: who }), "/"), `${who} เปิด /settings/company ไม่ได้`);
+    }
+    ok("Login", "ข้อมูลบริษัท (ตั้งค่า → ข้อมูลบริษัท): Admin เปิดหน้า · แก้วันหยุด / สิ่งที่รอจากลูกค้า / อีเวนต์ / วันจัดอีเวนต์ได้ · AE / Production / Observer / Marketing → 403 และเปิดหน้าไม่ได้"); }
   ok("Login", "ระบบทีม 1:1 + JD + RACI + ปฏิทิน + พิชชิ่ง (คนอื่นนอกจาก Super Admin → 403 ทั้งจัดการรอบ ให้คะแนน สรุปตัดสิน และคะแนนรายคนของคนอื่น) (ทุก Role เปิด /raci, /calendar ได้ · แก้ RACI เฉพาะ Super Admin · Observer สร้างนัด/โน้ตไม่ได้): Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 · ตั้งค่า JD / ประเมิน JD → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
 
   console.log("1) Facebook Page Import");

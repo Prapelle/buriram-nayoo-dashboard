@@ -83,6 +83,7 @@ export const NAV: NavItem[] = [
   // ตั้งค่า: เมนูย่อย — ตั้งค่าระบบ (Admin) · คู่มือนำเข้าข้อมูล และ คำอธิบายตัวเลข (ทุก Role)
   { href: "/settings", label: "ตั้งค่า", roles: ALL, icon: "gear", system: "shared", children: [
     { href: "/settings", label: "ตั้งค่าระบบ", roles: SUPER, icon: "gear", system: "shared" },
+    { href: "/settings/company", label: "ข้อมูลบริษัท", roles: DATA, icon: "calendar", system: "shared" }, // 10/12/2026: อีเวนต์ + วันจัดงาน · วันหยุดบริษัท · สิ่งที่รอจากลูกค้า — Super Admin / Admin
     { href: "/settings/targets", label: "เป้าหมายรายเดือน", roles: ALL, icon: "target", system: "dashboard" },
     { href: "/settings/import-guide", label: "คู่มือนำเข้าข้อมูล", roles: ALL, icon: "book", system: "dashboard" },
     { href: "/settings/metrics", label: "คำอธิบายตัวเลข", roles: MKT, icon: "info", system: "shared" },
