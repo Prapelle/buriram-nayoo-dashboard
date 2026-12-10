@@ -1,7 +1,7 @@
 /**
  * จุดเริ่มของ Worker (2/12/2026): เว็บ Next.js (OpenNext) + งานตั้งเวลา (Cron)
  * - fetch = เว็บตามเดิม
- * - scheduled = Cron ใน wrangler.jsonc (ทุกวันที่ 1 เวลา 08:00 น. ไทย) → เรียก /api/cron/meta-sync ภายใน Worker เอง
+ * - scheduled = Cron ใน wrangler.jsonc: ทุกวันที่ 1 เวลา 08:00 น. ไทย → /api/cron/meta-sync · ทุกวัน 08:00 → /api/cron/team-daily (10/12/2026)
  *   ยืนยันด้วย x-cron-key = HMAC(AUTH_SECRET) — คนนอกเรียกไม่ได้
  */
 // @ts-ignore — ไฟล์นี้สร้างตอน build (opennextjs-cloudflare build)
@@ -13,9 +13,12 @@ type Ctx = { waitUntil(p: Promise<unknown>): void; passThroughOnException?(): vo
 
 export default {
   fetch: handler.fetch,
-  async scheduled(_event: unknown, env: Env, ctx: Ctx) {
+  async scheduled(event: { cron?: string }, env: Env, ctx: Ctx) {
     if (!env.AUTH_SECRET) { console.error("cron: AUTH_SECRET missing"); return; }
-    const req = new Request("https://cron.internal/api/cron/meta-sync", { method: "POST", headers: { "x-cron-key": await cronKey(env.AUTH_SECRET) } });
-    ctx.waitUntil(Promise.resolve(handler.fetch(req, env, ctx)).then(async (r: Response) => console.log("cron meta-sync", r.status, (await r.text()).slice(0, 2000))).catch((e: unknown) => console.error("cron meta-sync failed", e)));
+    const key = await cronKey(env.AUTH_SECRET);
+    // "0 1 1 * *" = ดึง Meta เดือนที่แล้ว (วันที่ 1) · "0 1 * * *" = งานรายวันของระบบทีม (แจ้งเตือน 1:1) (10/12/2026)
+    const path = event?.cron === "0 1 * * *" ? "/api/cron/team-daily" : "/api/cron/meta-sync";
+    const req = new Request(`https://cron.internal${path}`, { method: "POST", headers: { "x-cron-key": key } });
+    ctx.waitUntil(Promise.resolve(handler.fetch(req, env, ctx)).then(async (r: Response) => console.log("cron", path, r.status, (await r.text()).slice(0, 2000))).catch((e: unknown) => console.error("cron failed", path, e)));
   },
 };

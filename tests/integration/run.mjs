@@ -145,6 +145,16 @@ try {
   assert.equal((await call("/api/leads", { as: ADMIN, method: "POST", body: {}, headers: { "sec-fetch-site": "cross-site" } })).status, 403);
   ok("Login", "คำขอข้ามเว็บ (cross-site) แม้มีคุกกี้ Admin → 403");
 
+  // ระบบทีม 1:1 (10/12/2026): Admin / AE / Observer เปิดข้อมูลรายคนของคนอื่นไม่ได้ ทั้ง API และหน้าเว็บ
+  for (const [who, other] of [[IMP, SALES], [SALES, IMP], [OBS, SALES], [PRD, SALES]]) {
+    for (const q of [`?user=${encodeURIComponent(other)}`, `?user=${encodeURIComponent(other)}&month=2027-01`, "?overview=1"]) assert.equal((await call(`/api/people/one-on-one${q}`, { as: who })).status, 403, `${who} GET ${q}`);
+    for (const body of [{ action: "create", user: other, month: "2027-01" }, { action: "save", user: other, month: "2027-01", data: {} }, { action: "topic", user: other, text: "x" }]) if (who !== OBS) assert.equal((await call("/api/people/one-on-one", { as: who, method: "POST", body })).status, 403, `${who} POST ${body.action}`);
+    assert.ok(redirectedTo(await call(`/people/${encodeURIComponent(other)}`, { as: who }), `/people/${encodeURIComponent(who)}`), `${who} เปิดหน้าคนอื่น → ไปหน้าของตัวเอง`);
+    assert.ok(redirectedTo(await call("/people", { as: who }), `/people/${encodeURIComponent(who)}`), `${who} เปิด /people → ไปหน้าของตัวเอง`);
+  }
+  assert.equal((await call(`/api/people/one-on-one?user=${encodeURIComponent(SALES)}`)).status, 401);
+  ok("Login", "ระบบทีม 1:1: Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
+
   console.log("1) Facebook Page Import");
   const daily = { filename: "Sep-01-2026_Sep-30-2026_4677103402520791.csv", text: file("Sep-01-2026_Sep-30-2026_4677103402520791.csv") };
   assert.equal((await call("/api/import/plan", { as: MKT, method: "POST", body: daily })).status, 403); assert.equal((await call("/api/import/commit", { as: MKT, method: "POST", body: daily })).status, 403);

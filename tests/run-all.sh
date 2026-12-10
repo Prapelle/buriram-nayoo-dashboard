@@ -13,6 +13,7 @@ echo "== seller-leads-service"; npx tsx tests/sellerleads-service.test.mts
 echo "== lead-import (นำเข้า Lead จาก CSV)"; npx tsx tests/lead-import.test.mts
 echo "== notify (การแจ้งเตือน)"; npx tsx tests/notify.test.mts
 echo "== people-guard (สิทธิ์ข้อมูลรายคน · เมนูทีม)"; npx tsx tests/people-guard.test.mts
+echo "== one-on-one (1:1 รายเดือน)"; npx tsx tests/one-on-one.test.mts
 echo "== prod-notes (Production note)"; npx tsx tests/prod-notes.test.mts
 echo "== content-comments (ความคิดเห็นในการ์ด)"; npx tsx tests/content-comments.test.mts
 echo "== crc-sync (แท็ก CRC + ส่งโพสต์ไป CRC)"; npx tsx tests/crc-sync.test.mts

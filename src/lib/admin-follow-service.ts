@@ -7,6 +7,8 @@
 import { writeAudit } from "./audit";
 import { MEETING_TASKS_TAB, MEETINGS_TAB } from "./meetings-schema";
 import { meetingTaskRows } from "./meetings";
+import { OO_AGREEMENTS_TAB } from "./one-on-one-schema";
+import { sharedAgreementRows } from "./one-on-one";
 import { ADMIN_FOLLOW_COLUMNS, parsePositions, PerfError } from "./perf";
 import { followList, type FollowItem } from "./perf-admin";
 import { appendRows, readTabs, toRow } from "./sheets";
@@ -32,8 +34,8 @@ async function canAct(email: string, role: string): Promise<boolean> {
 }
 
 async function current() {
-  const t = await opt(["ACC_DOCS", "ACC_PAYMENTS", "CONTENT_CARDS", "CONTENT_WAITS", "CONTENT_HISTORY", "CONTENT_MEMBERS", "LEADS", "DEVELOPERS", "FOLLOWUP_LOG", "ADMIN_FOLLOW_LOG", "PERF_HOLIDAYS", "APP_USERS", MEETINGS_TAB, MEETING_TASKS_TAB]);
-  const items = followList({ meetingTasks: meetingTaskRows(t[MEETINGS_TAB], t[MEETING_TASKS_TAB], t.APP_USERS),
+  const t = await opt(["ACC_DOCS", "ACC_PAYMENTS", "CONTENT_CARDS", "CONTENT_WAITS", "CONTENT_HISTORY", "CONTENT_MEMBERS", "LEADS", "DEVELOPERS", "FOLLOWUP_LOG", "ADMIN_FOLLOW_LOG", "PERF_HOLIDAYS", "APP_USERS", MEETINGS_TAB, MEETING_TASKS_TAB, OO_AGREEMENTS_TAB]);
+  const items = followList({ meetingTasks: meetingTaskRows(t[MEETINGS_TAB], t[MEETING_TASKS_TAB], t.APP_USERS), agreements: sharedAgreementRows(t[OO_AGREEMENTS_TAB], t.APP_USERS),
     today: todayBkk(), holidays: new Set(t.PERF_HOLIDAYS.map((h) => h.holiday_date).filter(Boolean)),
     docs: t.ACC_DOCS, payments: t.ACC_PAYMENTS, cards: t.CONTENT_CARDS, waits: t.CONTENT_WAITS, history: t.CONTENT_HISTORY, members: t.CONTENT_MEMBERS,
     leads: t.LEADS.filter((l) => l.lead_id), devs: t.DEVELOPERS.filter((d) => d.developer_id), followups: t.FOLLOWUP_LOG, logs: t.ADMIN_FOLLOW_LOG,
@@ -63,4 +65,13 @@ export async function markFollow(input: { kind?: unknown; ref?: unknown; note?: 
   await writeAudit(actor.email, "admin_follow", kind, ref, `${{ dunning: "ทวงชำระ", customer: "ตามลูกค้า", team: "ตามทีม" }[kind]} ${it.code} ${it.title}${note ? ` · ${note}` : ""}`.slice(0, 900));
   // ตามทีม: ไม่ส่งการแจ้งเตือนแยก (2/12/2026) — งานนี้อยู่ใน "งานที่ต้องทำ" ของเจ้าของงานอยู่แล้ว ระบบเติมป้าย "Admin ตามแล้ว" ให้ (notify-service todosOf)
   return { ok: true, day: today };
+}
+
+/** งานของทีมที่เลยกำหนดของคนหนึ่ง (ใช้ใน 1:1 — ไม่ตรวจสิทธิ์ ผู้เรียกต้องตรวจ people-guard เอง) · ไม่รวมงานจากประชุม (ดึงแยก) */
+export async function teamFollowOf(email: string): Promise<{ code: string; title: string; since: string; href: string }[]> {
+  const { t, items } = await current();
+  const u = t.APP_USERS.find((x) => norm(x.email) === norm(email));
+  const names = new Set([norm(email), norm(u?.display_name)].filter(Boolean));
+  return items.filter((i) => i.kind === "team" && !i.ref.startsWith("meeting|") && i.owner.split(",").map(norm).some((n) => names.has(n)))
+    .map((i) => ({ code: i.code, title: i.title, since: i.since, href: i.href }));
 }

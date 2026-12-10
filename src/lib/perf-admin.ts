@@ -17,6 +17,7 @@ export type AdminInput = {
   docs: Row[]; payments: Row[]; cards: Row[]; waits: Row[]; history: Row[]; members?: Row[];
   leads: Row[]; devs: Row[]; followups: Row[]; logs: Row[];
   meetingTasks?: Row[]; // งานจากบันทึกประชุม (meetingTaskRows) — เลยกำหนดแล้วยังไม่เสร็จ = งานที่ต้องตาม (8/12/2026)
+  agreements?: Row[]; // ข้อตกลง 1:1 ที่ติ๊ก share_to_team (sharedAgreementRows) — แสดงแค่เนื้องาน + วันเสร็จ ไม่บอกว่ามาจาก 1:1 (10/12/2026)
 };
 export type AdminResult = { actuals: Record<string, number | null>; detail: Record<string, string> };
 
@@ -71,9 +72,9 @@ export function billChains(docs: Row[], payments: Row[]) {
 }
 const paidBy = (pays: Row[], day: string) => round2(pays.filter((p) => String(p.paid_at ?? "").slice(0, 10) <= day).reduce((s, p) => s + Number(p.amount || 0), 0));
 
-type TeamItem = { ref: string; kind: "lead" | "developer" | "home_builder" | "content" | "meeting"; id: string; code: string; title: string; staff: string; overdueDay: string; deadline: string; clearedDay: string; href: string };
+type TeamItem = { ref: string; kind: "lead" | "developer" | "home_builder" | "content" | "meeting" | "agreement"; id: string; code: string; title: string; staff: string; overdueDay: string; deadline: string; clearedDay: string; href: string };
 /** งานของทีมที่เลยกำหนด (ทั้งที่จบแล้วและยังค้าง) · clearedDay = วันที่เจ้าของงานลงมือ/ย้ายการ์ด ("" = ยังค้าง) */
-export function teamItems(inp: Pick<AdminInput, "today" | "holidays" | "leads" | "devs" | "followups" | "cards" | "waits" | "history" | "members" | "meetingTasks">): TeamItem[] {
+export function teamItems(inp: Pick<AdminInput, "today" | "holidays" | "leads" | "devs" | "followups" | "cards" | "waits" | "history" | "members" | "meetingTasks" | "agreements">): TeamItem[] {
   const { today, holidays: hol } = inp, out: TeamItem[] = [];
   // Lead / Developer / Home Builder: วันนัดติดต่อครั้งถัดไป (due) ผ่านไปโดยยังไม่ลงมือ → เลยกำหนดตั้งแต่วันถัดไป
   const fu = new Map<string, Row>();
@@ -127,6 +128,13 @@ export function teamItems(inp: Pick<AdminInput, "today" | "holidays" | "leads" |
     if (!t.task_id || !isDay(due) || due >= today || (done && done <= due)) continue;
     const overdueDay = nextDay(due);
     out.push({ ref: `meeting|${t.task_id}|${due}`, kind: "meeting", id: t.task_id, code: "ประชุม", title: `${t.what ?? ""} (${t.meeting_title ?? ""})`, staff: t.assignee_name || t.assignee || "", overdueDay, deadline: addWorkdays(overdueDay, FOLLOW_DAYS, hol), clearedDay: done, href: `/meetings?id=${encodeURIComponent(t.meeting_id ?? "")}` });
+  }
+  // ข้อตกลงที่แชร์ให้ทีม (ระบบทีม 1:1, 10/12/2026): กติกาเดียวกับงานจากประชุม · ไม่ลิงก์ไปบันทึก 1:1 (คนตามงานเปิดไม่ได้)
+  for (const a of inp.agreements ?? []) {
+    const due = String(a.due_date ?? "").slice(0, 10), done = a.status === "done" ? String(a.done_day ?? "") || due : "";
+    if (!a.agreement_id || !isDay(due) || due >= today || (done && done <= due)) continue;
+    const overdueDay = nextDay(due);
+    out.push({ ref: `agreement|${a.agreement_id}|${due}`, kind: "agreement", id: a.agreement_id, code: "งาน", title: a.what ?? "", staff: a.assignee_name || a.assignee || "", overdueDay, deadline: addWorkdays(overdueDay, FOLLOW_DAYS, hol), clearedDay: done, href: "/follow-up" });
   }
   return out;
 }

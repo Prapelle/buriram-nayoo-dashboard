@@ -51,8 +51,12 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   // Admin office (2/12/2026): งานต้องตาม — ทุก Role เปิดได้ แต่ service ยอมเฉพาะ Admin / ตำแหน่ง Admin office · บันทึกงานจิปาถะ: ทุก Role ยกเว้น Observer บันทึก
   "src/app/api/follow/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
   "src/app/api/worklog/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
+  // ระบบทีม 1:1 (10/12/2026): ทุก Role เรียกได้ แต่ service ตรวจ people-guard (Super Admin หรือเจ้าตัว) — ทดสอบใน one-on-one.test.mts
+  "src/app/api/people/one-on-one/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
+  "src/app/api/cron/team-daily/route.ts": "public", // Cron ของ Worker: x-cron-key — ตรวจด้านล่าง
 };
 assert.match(read("src/app/api/cron/meta-sync/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");
+assert.match(read("src/app/api/cron/team-daily/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");
 assert.deepEqual(routes.filter((r) => !(r in EXPECT)), [], "พบ API Route ใหม่ที่ยังไม่ได้กำหนดสิทธิ์ในเทสต์นี้ — ต้องตรวจสอบก่อน");
 for (const r of routes) {
   const exp = EXPECT[r]; if (exp === "public") continue;

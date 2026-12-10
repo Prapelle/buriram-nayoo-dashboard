@@ -13,7 +13,7 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // ค่าที่ไม่ลับ ตั้งตรงนี้ได้; ค่าลับ (AUTH_SECRET, AUTH_GOOGLE_SECRET, GOOGLE_PRIVATE_KEY) ใช้ `wrangler secret put`
   // ดึงข้อมูล Facebook Ads / Page ของเดือนที่แล้ว ทุกวันที่ 1 เวลา 01:00 UTC = 08:00 น. ไทย
-  "triggers": { "crons": ["0 1 1 * *"] },
+  "triggers": { "crons": ["0 1 1 * *", "0 1 * * *"] }, // + ทุกวัน 08:00 น. ไทย: แจ้งเตือน 1:1 (10/12/2026)
   // เก็บตัวแปรที่ตั้งในหน้า Cloudflare (เช่น CRC_SYNC_URL, META_PAGE_ID) ไว้ตอน deploy — ไม่มีบรรทัดนี้ deploy จะลบทิ้ง (2/12/2026)
   "keep_vars": true,
   "vars": {
