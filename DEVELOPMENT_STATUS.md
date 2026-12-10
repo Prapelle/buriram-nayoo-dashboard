@@ -23,6 +23,7 @@
 | — | ความคิดเห็นในการ์ด Content: ข้อความ + รูป/ไฟล์แนบ · แจ้งเตือนผู้ร่วมงาน (27/11/2026) | เสร็จ · เทสต์ทั้งชุดผ่าน |
 | — | แท็ก CRC (กรอบน้ำเงิน) + ส่งโพสต์ PUBLISHED ไป crc-marketing-dashboard "Post จาก Fact digital" (30/11/2026) | เสร็จ · รอตั้งรหัสลับใน Cloudflare |
 | — | คลังงาน Content (การ์ดเสร็จเกิน 90 วันเข้าคลังอัตโนมัติ · บอร์ดโหลดเฉพาะที่ใช้งาน) + CRC เก็บข้อมูลเอง (ไม่สั่งลบ) (30/11/2026) | เสร็จ |
+| ทีม 0 | ระบบทีม เฟส 0: helper สิทธิ์ข้อมูลรายคน (`people-guard.ts`) · เมนู "ทีม" · ตารางชื่อเล่น–อีเมล · ตรวจโน้ต To-do (10/12/2026) | เสร็จ · ผู้ใช้ยืนยันตารางชื่อ–อีเมลแล้ว (10/12/2026) · รายละเอียดหัวข้อ "ระบบทีม เฟส 0" ท้ายไฟล์ |
 
 ## ข้อจำกัดของ Audit รอบนี้ (ต้องอ่านก่อน)
 - ตรวจจาก **Source Code, ตัวสร้างโครงสร้าง Sheet (schema.ts) และไฟล์ตัวอย่าง CSV/Excel** เท่านั้น
@@ -1432,3 +1433,37 @@ Users 17,443 · Page Views 42,450 · PV/User 2.43 · Duration 1 นาที 0 �
 7. **ลบข้อมูลรายงานที่นำเข้า (Super Admin):** นำเข้า CSV → ประวัติการนำเข้า → ปุ่ม "ลบข้อมูล" (นับจำนวนแถวให้ดูก่อนยืนยัน) · ลบแถวของชุดนั้น + รายงานช่วงวันที่เดียวกันที่นำเข้าซ้ำ · ชุดนำเข้าเปลี่ยนเป็น deleted (ประวัติยังอยู่ · นำเข้าไฟล์เดิมใหม่ได้) · Audit Log `import_batch_delete` · ประวัติแสดง 100 รายการล่าสุด
 9. ข้อความหน้า Kanban: "เฉพาะ Admin และ Sales" → "Super Admin, Admin และ AE"
 - เทสต์ใหม่: `tests/import-delete.test.mts` (Sheets + D1 จำลอง) · perf-calc +2 · ปรับเทสต์ Pipeline/Staff ตามนิยามใหม่ · e2e ไม่ได้รัน (ไม่มีไฟล์ CSV ตัวอย่างในเครื่องที่ตรวจ)
+
+
+---
+
+## ระบบทีม เฟส 0: เตรียมพื้นฐาน (10/12/2026)
+Master Prompt: "ระบบทีม (หน้าบุคคล · 1:1 · JD · RACI · พิชชิ่ง · ปฏิทินบริษัท)"
+
+**ไฟล์ที่เพิ่ม/แก้**
+- `src/lib/people-guard.ts` (ใหม่): `canViewPerson` · `requireSuperAdmin` · `requireViewPerson` · `requireSelf` (เขียนได้เฉพาะเจ้าของ เช่น โน้ต) · `personScope` (null = ทุกคน / อีเมลตัวเอง) · `PeopleAccessError` (401/403) — ไม่ดูตำแหน่ง ดังนั้น Admin และ admin_office ไม่ได้สิทธิ์เพิ่ม
+- `src/lib/roles.ts`: เมนู "ทีม" (หน้าบุคคล `/people` · หน้าที่ของทีม `/raci`) + `TEAM_LIVE` ซ่อนรายการที่เฟสยังไม่ทำ (ตอนนี้ `/raci` ซ่อนและเข้าไม่ได้ จนกว่าเฟส 3)
+- `src/app/(app)/people/page.tsx`, `src/app/(app)/people/[id]/page.tsx` (ใหม่, โครงหน้า): Super Admin เห็นรายชื่อทีม · คนอื่นถูกส่งไปหน้าของตัวเอง · เปิดหน้าคนอื่นถูกส่งกลับหน้าของตัวเอง (ตรวจฝั่ง Server)
+- `tests/people-guard.test.mts` (ใหม่) + `tests/run-all.sh`
+
+**ผลทดสอบ:** `npm run build` ผ่าน · people-guard 13 รายการผ่าน (ทุก Role × ของตัวเอง/คนอื่น, ไม่ได้ล็อกอิน, อีเมลตัวพิมพ์ใหญ่, เมนูทีม) · ชุดหน่วยทั้งหมดใน run-all ผ่าน · http-integration ส่วน Login/สิทธิ์ผ่าน แต่ล้มที่ "Facebook Page Import" เพราะไม่มีไฟล์ CSV ตัวอย่างใน `tests/fixtures/` (ไฟล์จริงไม่อยู่ใน repo — ไม่เกี่ยวกับงานนี้)
+
+**ตรวจโน้ต To-do ของ Production Calendar (ใช้ในเฟส 5A):** ไม่มีบน main และไม่มีใน branch ใดบน GitHub (ค้นทุก branch) · D1 จริงมีแค่ `PROD_NOTES` (ที่เก็บรหัสระบบ) → เฟส 5A สร้าง `CAL_NOTES` ใหม่ และให้ Production Calendar ใช้ตารางนี้ ไม่มีงานค้างให้ย้าย
+
+**ตารางชื่อเล่น–อีเมล (จาก APP_USERS + PERF_POSITIONS บน D1 จริง 10/12/2026) — ผู้ใช้ยืนยันแล้ว 10/12/2026 · เก็บในโค้ดที่ `src/lib/team-nicknames.ts` (`emailOfNick` / `nickOfEmail`)**
+| ชื่อเล่น | อีเมล | Role | ตำแหน่ง |
+|---|---|---|---|
+| ผู้บริหาร (ปาร์ค) | jsuparkit@gmail.com ("Initial Admin") | super_admin | – |
+| ต้นสัก | tonsak.surinnayoo@gmail.com | production | production |
+| คเชน | kachen.surinnayoo@gmail.com (Shane) | production | production |
+| ออฟ | anusid.buriramnayoo@gmail.com (Aof) | production | production |
+| น้อง | jurawansrinual@gmail.com (Nong) | production | production |
+| บุ๋มบิ๋ม | peerasudanayoo@gmail.com (Bumbim) | admin (ผู้ใช้ปรับจาก super_admin 10/12/2026) | admin_office |
+| พิม | chnikarnpim.buriramnayoo@gmail.com | ae | sale_developer, production |
+| นุ๊กนิก | nooknick.nayoo@gmail.com | ae | ae_sell |
+| จ๋า | porntip.buriramnayoo@gmail.com (Jar) | ae | ae_buy |
+| Minta | hatailuk.surinnayoo@gmail.com | ae | sale_home_builder |
+| กิว | changyom.work@gmail.com | marketing | (ไม่มี — นักศึกษาฝึกงาน ไม่ต้องมี KPI) |
+
+**ตัดสินใจแล้ว:** Bumbim ปรับเป็น Admin แล้ว (ตรวจใน D1 จริง) · ผู้บริหาร = jsuparkit@gmail.com · Deer (khonkaennayoo004@gmail.com) ปรับเป็น Observer แล้ว → super_admin เหลือคนเดียวคือผู้บริหาร
+- ไฟล์เพิ่ม: `src/lib/team-nicknames.ts` + เทสต์ชื่อเล่นใน `tests/people-guard.test.mts` (รวม 13 รายการ)

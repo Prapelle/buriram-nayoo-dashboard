@@ -48,6 +48,9 @@ const FIN: Role[] = ["super_admin", "admin", "ae"]; // หน้าการเ�
 const DATA: Role[] = ["super_admin", "admin"]; // นำเข้า / ส่งออก / เป้าหมาย / คู่มือนำเข้า
 const SUPER: Role[] = ["super_admin"];
 
+/** เปิดเมนูระบบทีมตามเฟสที่ทำเสร็จ: false = ซ่อนเมนูและเข้าหน้าไม่ได้ (canAccess ใช้ NAV) · เฟส 1 = /people · เฟส 3 = /raci */
+export const TEAM_LIVE: Record<string, boolean> = { "/people": true, "/raci": false };
+
 // Marketing ไม่เห็น Leads/Sales (PII) ตามค่าเริ่มต้น
 export const NAV: NavItem[] = [
   // จัดกลุ่มเมนู (31/10/2026): group = หัวข้อกลุ่มในเมนูด้านข้าง · icon = ชื่อไอคอนใน Sidebar (แสดงเมื่อย่อเมนู)
@@ -88,6 +91,12 @@ export const NAV: NavItem[] = [
     { href: "/commission", label: "ค่าคอม", roles: ALL, icon: "money", system: "shared" }, // ค่าคอมรายเดือน (8/12/2026) — พนักงานเห็นของตัวเอง · Super Admin / Admin เห็นทุกคน // ผลงานเทียบเป้ารายเดือน (5/11/2026) — Admin เห็นทุกคน / AE, Production เห็นของตัวเอง · ย้ายเข้ากลุ่มตั้งค่า 2/12/2026
     { href: "/settings/performance", label: "ตั้งเป้าประสิทธิภาพรายคน", roles: SUPER, icon: "target", system: "shared" }, // ตำแหน่ง / เป้ารายคน / วันหยุด (5/11/2026)
   ] },
+  // ระบบทีม (10/12/2026): หน้าบุคคล (1:1 · JD · พิชชิ่ง · หน้าที่) · หน้าที่ของทีม (RACI) — รายการที่เฟสยังไม่ทำซ่อนด้วย TEAM_LIVE
+  // ทุก Role เปิดเมนูได้ แต่ข้อมูลรายคนตรวจที่ API/Service ด้วย people-guard.ts (เห็นเฉพาะ Super Admin และเจ้าตัว)
+  { href: "/people", label: "ทีม", roles: ALL, icon: "users", system: "shared", children: ([
+    { href: "/people", label: "หน้าบุคคล", roles: ALL, icon: "users", system: "shared" },
+    { href: "/raci", label: "หน้าที่ของทีม", roles: ALL, icon: "board", system: "shared" },
+  ] as NavItem[]).filter((c) => TEAM_LIVE[c.href] !== false) },
   // คู่มือการใช้งานแบบเป็นขั้นตอน (5/11/2026): อยู่ล่างสุดของเมนูแต่ละระบบ · Dashboard ไม่มี (มี คู่มือนำเข้าข้อมูล / คำอธิบายตัวเลข อยู่แล้ว)
   { href: "/work/manual", label: "คู่มือการใช้งาน", roles: SALES, icon: "book", system: "work" },
   { href: "/account/manual", label: "คู่มือการใช้งาน", roles: SALES, icon: "book", system: "account" },
