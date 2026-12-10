@@ -301,5 +301,65 @@
 - `tests/integration/browser-website.mjs`: เปิดหน้า Website ใน Chromium จริง อัปโหลดไฟล์จริง 9 ไฟล์ (รวม Reports snapshot) นำเข้า กรอกยอดผู้ใช้ แล้วตรวจหน้า Performance ต.ค. และ ก.ย. (ต้องมี Playwright)
 - ไฟล์ข้อมูลจริงไม่อยู่ใน repo (มีตัวเลขธุรกิจ) — ดู `tests/fixtures/README.md`
 
+## 9. ระบบทีม: หน้าบุคคล · 1:1 · JD · RACI · พิชชิ่ง · ปฏิทินบริษัท (10/12/2026)
+
+Master Prompt "ระบบทีม" เฟส 0–6 · รายละเอียดการตัดสินใจและผลทดสอบแต่ละเฟสอยู่ใน `DEVELOPMENT_STATUS.md` (หัวข้อ "ระบบทีม เฟส …") · เกณฑ์ตรวจรับใน `ACCEPTANCE.md`
+
+### 9.1 หลักสิทธิ์ (ข้อยกเว้นของ "ทุก Role เปิดได้ทุกหน้า")
+- ข้อมูลรายคน (1:1 · JD · คะแนนพิชชิ่ง · โน้ตปฏิทิน) เห็นเฉพาะ **Super Admin และเจ้าตัว** — Admin และตำแหน่ง admin_office ไม่เห็นของคนอื่น
+- ตรวจใน service ทุกฟังก์ชันผ่าน `src/lib/people-guard.ts` (`canViewPerson` · `requireSuperAdmin` · `requireViewPerson` · `requireSelf` · `personScope`) ไม่พึ่งการซ่อนเมนู · route handler เรียก `requireRole` แล้วส่ง viewer ต่อ
+- ชื่อเล่น ↔ อีเมล: `src/lib/team-nicknames.ts` (ใช้กับข้อมูลตั้งต้น JD / RACI และรับนัดจาก LILY) — เพิ่มคนใหม่ให้เพิ่มที่ไฟล์นี้
+
+### 9.2 ตารางใหม่ (ทั้งหมดอยู่บน D1 · ประกาศใน `src/lib/*-schema.ts` · อยู่ใน `NATIVE_TABS` ของ `d1-groups.ts` และ `NATIVE_DEFS` ของ `content.ts`)
+| เฟส | ไฟล์ schema | ตาราง |
+|---|---|---|
+| 1 | `one-on-one-schema.ts` | `ONE_ON_ONES` · `ONE_ON_ONE_TOPICS` · `ONE_ON_ONE_AGREEMENTS` |
+| 2 | `jd-schema.ts` | `JD_TEMPLATES` · `JD_ITEMS` (+`prev_item_id`) · `JD_ASSIGNMENTS` · `JD_PROGRESS` |
+| 3 | `raci-schema.ts` | `RACI_TASKS` · `RACI_CELLS` · `RACI_LOG` |
+| 4 | `pitch-schema.ts` | `PITCH_ROUNDS` · `PITCH_ENTRIES` · `PITCH_SCORES` (คอมเมนต์รวม = criterion_key `_comment`) |
+| 5A | `calendar-schema.ts` | `CAL_EVENTS` (+`remind_minutes`) · `CAL_ATTENDEES` (+`remind_morning_at`, `remind_before_at`) · `CAL_NOTES` (+`reminded_at`) |
+| อีเวนต์ | `APP_CONFIG` | คีย์ใหม่ `account_event_details` = JSON { ชื่ออีเวนต์: { start, end, location } } (ไม่แตะ `account_events` เดิม) |
+
+### 9.3 ไฟล์หลักแต่ละเฟส
+| เฟส | Server | API | หน้า / คอมโพเนนต์ | เทสต์ |
+|---|---|---|---|---|
+| 0 | `people-guard.ts` · `team-nicknames.ts` · เมนู ทีม ใน `roles.ts` (`TEAM_LIVE`) | – | – | `people-guard.test.mts` |
+| 1 | `one-on-one.ts` · `one-on-one-service.ts` · `admin-follow-service.ts` (`teamFollowOf`) · `perf-admin.ts` (ข้อตกลงที่แชร์) | `/api/people/one-on-one` · `/api/cron/team-daily` | `/people` `TeamOverview.tsx` · `/people/[id]` `PersonTabs.tsx` `OneOnOne.tsx` | `one-on-one.test.mts` |
+| 2 | `jd.ts` · `jd-service.ts` | `/api/jd` · `/api/people/jd` | `/settings/jd` `JdSettings.tsx` · `JdTab.tsx` | `jd.test.mts` |
+| 3 | `raci.ts` (CSV ตั้งต้น) · `raci-service.ts` | `/api/raci` | `/raci` `RaciBoard.tsx` · กล่องในหน้า `/staff-performance` | `raci.test.mts` |
+| 4 | `pitch.ts` · `pitch-service.ts` | `/api/pitch` · `/api/people/pitch` | `/pitching` · `/pitching/decision` `Pitching.tsx` | `pitch.test.mts` |
+| 5A | `calendar.ts` · `calendar-service.ts` · `account-service.ts` (`saveEventDetail`, `companyEvents`) | `/api/calendar` · `/api/cron/calendar` · `/api/account/events` (PUT `{detail}`) | `/calendar` `CompanyCalendar.tsx` · `ContentCalendar.tsx` / `ContentBoard.tsx` (โน้ต + แสดงนัดหมาย) · `EventsManager.tsx` | `calendar.test.mts` |
+| 5B | `gcal.ts` · `env.ts` (`env.gcal`) | (ผ่าน `/api/calendar` action `event_gcal_retry`) | ช่องติ๊กใน `CompanyCalendar.tsx` · หน้า `/terms` `/privacy` | `gcal.test.mts` |
+| 5C | `calendar-external.ts` | `/api/calendar/events/external` (คีย์ `x-nayoo-key`) | – | `lily-external.test.mts` |
+| 6 | `guides/manual.ts` (คู่มือ ทีมและปฏิทิน) | – | `/calendar/manual` | `team-permissions.test.mts` |
+
+### 9.4 วิธีใช้งาน (ย่อ — คู่มือเต็มในระบบ: ปฏิทิน → คู่มือทีมและปฏิทิน)
+- **หน้าบุคคล** (ทีม → หน้าบุคคล): ผู้บริหารเห็นรายชื่อทีม + สถานะ 1:1 / ข้อตกลงค้าง / % JD · พนักงานเข้าหน้าของตัวเอง · แท็บ 1:1 · เช็กลิสต์ JD · คะแนนพิชชิ่ง · หน้าที่
+- **1:1:** ผู้บริหาร ＋ เริ่มบันทึก (เดือนละฉบับ) → ข้อมูลสด KPI/งานค้าง/ข้อตกลงค้าง/หัวข้อ/JD → ฟอร์ม 5 ขั้น (บันทึกร่างอัตโนมัติ) → ✓ บันทึกเสร็จ (เก็บ snapshot + แจ้งพนักงาน) · พนักงานเพิ่มหัวข้อ / ติ๊กข้อตกลง
+- **JD:** ตั้งค่า → เช็กลิสต์ JD → สร้างข้อมูลตั้งต้น → นำเข้าจากข้อความ (# = section) → ผูกคน · พนักงานส่งหลักฐาน · ผู้บริหารประเมิน (ในแท็บ JD หรือระหว่าง 1:1)
+- **RACI:** ทีม → หน้าที่ของทีม · ผู้บริหารกดช่องวนรหัส + วันที่มีผล · ประวัติในแท็บ ประวัติการเปลี่ยน
+- **พิชชิ่ง:** ทีม → พิชชิ่ง → รอบใหม่ (เกณฑ์รวม 100%) → ให้คะแนน 1–5 ทีละผู้เสนอ → ปิดรอบ (ล็อก) · ทีม → สรุปตัดสิน (พิชชิ่ง 30% + ผลงาน 70% · baseline JD ไม่ผ่าน = ไม่คำนวณ)
+- **ปฏิทิน:** เมนูบนสุด ปฏิทิน · ＋ → นัดหมาย / โน้ต · ปฏิทินรวม / ของฉัน · ชั้นข้อมูล · ผู้บริหาร "ดูของ" · อีเวนต์บริษัทตั้งวันที่ ตั้งค่า → อีเวนต์ → 📅 วันจัดงาน
+
+### 9.5 Cron (worker.ts · wrangler.jsonc)
+| เวลา | cron | งาน |
+|---|---|---|
+| ทุกวันที่ 1 08:00 | `0 1 1 * *` | ดึง Meta (เดิม) |
+| ทุกวัน 08:00 | `0 1 * * *` | `/api/cron/team-daily`: วันที่ 1 เชิญเพิ่มหัวข้อ 1:1 · วันที่ 7 เตือนผู้บริหารว่ายังไม่ได้คุยกับใคร · ข้อตกลงครบกำหนดอีก 3 วัน |
+| ทุก 15 นาที | `*/15 * * * *` | `/api/cron/calendar`: เตือน 08:00 วันนัด + ก่อนเริ่ม · โน้ตตั้งเวลา · ลองส่ง Google Calendar ซ้ำ |
+
+### 9.6 Secret ใหม่ (Cloudflare → Worker → Variables and Secrets · ไม่ตั้ง = ฟีเจอร์นั้นปิดเงียบ ๆ)
+| Secret | ใช้กับ | วิธีตั้ง |
+|---|---|---|
+| `GCAL_CLIENT_ID` · `GCAL_CLIENT_SECRET` · `GCAL_REFRESH_TOKEN` | ส่งเชิญ Google Calendar + Meet จากบัญชีบริษัท | `SETUP.md` หัวข้อ Google Calendar |
+| `NAYOO_CAL_KEY` | รับนัดจาก LILY (ตั้งคีย์เดียวกันที่ Worker ของ LILY) | `SETUP.md` หัวข้อ รับนัดจาก LILY |
+
+### 9.7 ข้อจำกัด / สิ่งที่ต้องรู้
+- 1:1 กันซ้ำด้วยรหัส `oo:<เดือน>:<อีเมล>` + ตรวจก่อนบันทึก (ไม่มี unique index ระดับฐานข้อมูล — ทีมเล็ก ผู้บันทึกคนเดียว)
+- ข้อตกลงที่แชร์ขึ้นหน้างานต้องตามเฉพาะเมื่อเลยกำหนด และยังไม่นับคะแนน admin_office.team_follow
+- ชั้นงาน Production ในปฏิทินเรียก `getBoard()` (มี sync CRC / เก็บคลังอัตโนมัติแบบหน่วงเวลาเหมือนเปิดบอร์ด)
+- Meet ของบัญชี Gmail ฟรี: ประชุม 3 คนขึ้นไปจำกัด 60 นาที · บัญชี Gmail ต้อง Publish OAuth app (In production) ไม่เช่นนั้น refresh token หมดอายุ 7 วัน
+- เพิ่มพนักงานใหม่: เพิ่มผู้ใช้ + ตำแหน่ง (ตั้งค่าระบบ / ตั้งเป้าประสิทธิภาพ) และเพิ่มชื่อเล่นใน `team-nicknames.ts` ถ้าจะสั่งนัดผ่าน LILY ด้วยชื่อเล่น
+
 ## ดู Error ของเว็บจริง (1/11/2026)
 Cloudflare Dashboard → Workers & Pages → buriram-nayoo-dashboard → **Logs** — error จาก API และหน้าที่โหลดข้อมูลไม่สำเร็จบันทึกเป็น JSON `{ level: "error", where, name, message }` (ไม่มีข้อมูลลูกค้า) · เปิดไว้ใน `wrangler.jsonc` → `observability`

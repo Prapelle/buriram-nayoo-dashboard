@@ -64,6 +64,9 @@ Worker → **Settings → Variables and secrets → Add** (ชนิด **Secret
 
 ห้ามใช้คำนำหน้า `NEXT_PUBLIC_` กับค่าเหล่านี้ (จะถูกส่งไปที่ Browser) และห้ามใส่เครื่องหมายคำพูดครอบ `AUTH_GOOGLE_ID`
 
+
+**Secret เพิ่มเติมของระบบทีม (10/12/2026 · ไม่บังคับ — ไม่ตั้ง = ฟีเจอร์นั้นปิด ส่วนอื่นใช้ได้ปกติ):** `GCAL_CLIENT_ID` · `GCAL_CLIENT_SECRET` · `GCAL_REFRESH_TOKEN` (ส่งเชิญ Google Calendar + Meet — ดูหัวข้อ "Google Calendar + ลิงก์ Meet จากอีเมลบริษัท") · `NAYOO_CAL_KEY` (รับนัดจาก LILY — ดูหัวข้อ "รับนัดจาก LILY")
+
 ## 7) เปิดใช้งานครั้งแรก
 1. เปิด URL ของเว็บ → เข้าสู่ระบบด้วยอีเมลที่ตั้งเป็น `INITIAL_ADMIN_EMAIL`
 2. **ตั้งค่า → เตรียม Google Sheet** (สร้างแท็บทั้งหมด รันซ้ำได้ ไม่ลบข้อมูลเดิม)

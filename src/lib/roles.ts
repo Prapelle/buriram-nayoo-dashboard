@@ -76,7 +76,8 @@ export const NAV: NavItem[] = [
   { href: "/account/customers", label: "รายชื่อลูกค้า", roles: SALES, icon: "users", system: "account" },
   { href: "/account/products", label: "Product", roles: SALES, icon: "board", system: "account" },
   { href: "/production/content", label: "งาน Production", roles: ALL, icon: "board", system: "production" },
-  { href: "/calendar", label: "ปฏิทินบริษัท", roles: ALL, icon: "calendar", system: "calendar" }, // ระบบทีม เฟส 5A (10/12/2026): ทุก Role เปิดได้ · เห็นรายการตามสิทธิ์ (ตรวจที่ API)
+  { href: "/calendar", label: "ปฏิทินบริษัท", roles: ALL, icon: "calendar", system: "calendar" },
+  { href: "/calendar/manual", label: "คู่มือทีมและปฏิทิน", roles: ALL, icon: "book", system: "calendar" }, // เฟส 6 (10/12/2026) // ระบบทีม เฟส 5A (10/12/2026): ทุก Role เปิดได้ · เห็นรายการตามสิทธิ์ (ตรวจที่ API)
   { href: "/dashboard/import", label: "นำเข้า CSV", roles: ALL, group: "ข้อมูล", icon: "upload", system: "dashboard" },
   { href: "/dashboard/export", label: "ส่งออกข้อมูล", roles: DATA, group: "ข้อมูล", icon: "download", system: "dashboard" },
   // ตั้งค่า: เมนูย่อย — ตั้งค่าระบบ (Admin) · คู่มือนำเข้าข้อมูล และ คำอธิบายตัวเลข (ทุก Role)
