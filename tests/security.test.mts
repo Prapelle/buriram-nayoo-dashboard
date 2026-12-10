@@ -57,9 +57,12 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/jd/route.ts": ["super_admin"],
   "src/app/api/people/jd/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
   "src/app/api/raci/route.ts": { GET: VIEW, POST: ["super_admin"] }, // หน้าที่ของทีม (เฟส 3): ทุก Role อ่าน · แก้ = Super Admin
+  "src/app/api/calendar/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] }, // ปฏิทินบริษัท (เฟส 5A): สิทธิ์รายรายการตรวจใน service (calendar.test.mts)
+  "src/app/api/cron/calendar/route.ts": "public", // Cron ของ Worker: x-cron-key
   "src/app/api/cron/team-daily/route.ts": "public", // Cron ของ Worker: x-cron-key — ตรวจด้านล่าง
 };
 assert.match(read("src/app/api/cron/meta-sync/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");
+assert.match(read("src/app/api/cron/calendar/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");
 assert.match(read("src/app/api/cron/team-daily/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");
 assert.deepEqual(routes.filter((r) => !(r in EXPECT)), [], "พบ API Route ใหม่ที่ยังไม่ได้กำหนดสิทธิ์ในเทสต์นี้ — ต้องตรวจสอบก่อน");
 for (const r of routes) {
@@ -105,7 +108,7 @@ assert.ok(!navOfSystem(navFor("super_admin"), "dashboard").some((n) => n.href.en
 { const cfg = (await import("node:fs")).readFileSync("next.config.ts", "utf8"); const legacy = /const DASH = \[([^\]]*)\]/.exec(cfg)![1]; assert.ok(!legacy.includes('"staff-performance"'), "ชื่อหน้าชนกับ redirect เดิม"); }
 for (const n of NAV.flatMap((x) => ("children" in x && x.children ? x.children : [x]) as { href: string }[])) assert.ok(can("super_admin", n.href), `Super Admin ต้องเข้า ${n.href} ได้`);
 assert.equal(normRole("sales"), "ae"); assert.equal(normRole("Admin"), "admin"); assert.equal(normRole("x"), null); assert.equal(normRole("Observer"), "observer"); assert.equal(normRole("Production"), "production"); assert.equal(homeFor("marketing"), "/"); assert.equal(homeFor("ae"), "/");
-for (const r of ROLES_) assert.deepEqual(systemsFor(r).map((x) => x.id), ["dashboard", "work", "account", "production"], `${r}: ต้องเห็นทุกระบบ`);
+for (const r of ROLES_) assert.deepEqual(systemsFor(r).map((x) => x.id), ["dashboard", "work", "account", "production", "calendar"], `${r}: ต้องเห็นทุกระบบ`); // + ปฏิทินบริษัท (เฟส 5A)
 // หน้าแรกของระบบบัญชี: Role ที่ไม่เห็นการเงินไปหน้ารายชื่อลูกค้า
 for (const r of ["marketing", "production", "observer"] as const) assert.equal(systemsFor(r).find((x) => x.id === "account")!.href, "/account/customers");
 for (const r of ["super_admin", "admin", "ae"] as const) assert.equal(systemsFor(r).find((x) => x.id === "account")!.href, "/account");

@@ -37,7 +37,7 @@ export const canEditMarketing = (role: Role) => role === "super_admin" || role =
  * หน้าที่ใช้ร่วมกัน (รายงาน Lead, ตั้งค่า) อยู่ที่ path เดิม และแสดงในเมนูของทุกระบบ
  * บัญชี / Production: เปิดใช้ 5/11/2026
  */
-export type SystemId = "dashboard" | "work" | "account" | "production";
+export type SystemId = "dashboard" | "work" | "account" | "production" | "calendar";
 export type NavItem = { href: string; label: string; roles: Role[]; group?: string; icon?: string; children?: NavItem[]; system?: SystemId | "shared"; hideIn?: SystemId[] };
 
 const ALL: Role[] = ["super_admin", "admin", "ae", "marketing", "production", "observer"];
@@ -76,6 +76,7 @@ export const NAV: NavItem[] = [
   { href: "/account/customers", label: "รายชื่อลูกค้า", roles: SALES, icon: "users", system: "account" },
   { href: "/account/products", label: "Product", roles: SALES, icon: "board", system: "account" },
   { href: "/production/content", label: "งาน Production", roles: ALL, icon: "board", system: "production" },
+  { href: "/calendar", label: "ปฏิทินบริษัท", roles: ALL, icon: "calendar", system: "calendar" }, // ระบบทีม เฟส 5A (10/12/2026): ทุก Role เปิดได้ · เห็นรายการตามสิทธิ์ (ตรวจที่ API)
   { href: "/dashboard/import", label: "นำเข้า CSV", roles: ALL, group: "ข้อมูล", icon: "upload", system: "dashboard" },
   { href: "/dashboard/export", label: "ส่งออกข้อมูล", roles: DATA, group: "ข้อมูล", icon: "download", system: "dashboard" },
   // ตั้งค่า: เมนูย่อย — ตั้งค่าระบบ (Admin) · คู่มือนำเข้าข้อมูล และ คำอธิบายตัวเลข (ทุก Role)
@@ -120,6 +121,7 @@ export const SYSTEMS: SystemDef[] = [
   { id: "work", label: "ติดตามงาน", desc: "Leads คนต้องการซื้อ / ขาย · Developer · Home Builder", href: "/work/leads", prefix: "/work", roles: SALES },
   { id: "account", label: "บัญชี", desc: "ใบเสนอราคา · ใบวางบิล · ใบแจ้งหนี้ · ใบเสร็จ · สรุปยอดรอเรียกเก็บ · Revenue", href: "/account", prefix: "/account", roles: SALES },
   { id: "production", label: "Production", desc: "บอร์ด Content ผลิตถึงเผยแพร่ · รายงานลูกค้า · สร้างการ์ดอัตโนมัติเมื่อเปิด Job", href: "/production/content", prefix: "/production", roles: ALL },
+  { id: "calendar", label: "ปฏิทิน", desc: "นัดหมาย · งาน Production · งานจากประชุม · นัดลูกค้า · 1:1 · โน้ตส่วนตัว รวมในที่เดียว", href: "/calendar", prefix: "/calendar", roles: ALL },
 ];
 /** หน้าแรกของระบบสำหรับ Role = หน้าแรกที่เข้าได้ (เช่น บัญชีของ Role ที่ไม่เห็นการเงิน → รายชื่อลูกค้า) (11/11/2026) */
 export const systemHref = (role: Role, x: SystemDef) => {

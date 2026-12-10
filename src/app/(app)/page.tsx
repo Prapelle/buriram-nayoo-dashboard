@@ -11,6 +11,7 @@ const ICON: Record<string, string> = {
   work: "M9 11l2 2 4-4M5 4h14v16H5zM9 2v4M15 2v4",
   account: "M4 4h16v16H4zM8 8h8M8 12h8M8 16h5",
   production: "M3 21V9l6 4V9l6 4V5h6v16zM7 17h2M12 17h2M17 17h2",
+  calendar: "M3 5h18v16H3zM3 10h18M8 3v4M16 3v4",
 };
 
 /** หน้าเลือกระบบ (4/11/2026) — หน้าแรกหลังเข้าสู่ระบบ: Dashboard · ติดตามงาน · บัญชี · Production */

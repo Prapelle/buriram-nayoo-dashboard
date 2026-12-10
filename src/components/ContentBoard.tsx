@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/Skeleton";
 import { Notice, type Msg } from "@/components/Toast";
 import { BoardScroller, BoardTabs, byDate } from "@/components/Board";
 import { ContentCalendar } from "@/components/ContentCalendar";
+import { useCalendarExtras } from "@/components/CompanyCalendar";
 import { CardComments } from "@/components/CardComments";
 import { ContentArchive } from "@/components/ContentArchive";
 import { btn } from "@/components/PageHeader";
@@ -50,6 +51,10 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
   // มุมมอง บอร์ด / ปฏิทิน (10/11/2026) · จำใน URL (?view=calendar) ให้บุ๊กมาร์ก/รีเฟรชแล้วอยู่หน้าเดิม
   // + คลังงาน (30/11/2026)
   const [view, setView] = useState<"board" | "calendar" | "archive">("board");
+  // ปฏิทินบริษัท (เฟส 5A): โน้ต To-do (ตารางเดียวกับ /calendar) + "แสดงนัดหมาย" ที่ฉันถูกแท็ก — จำค่าในเบราว์เซอร์
+  const [showEvents, setShowEvents] = useState(false);
+  useEffect(() => { try { setShowEvents(localStorage.getItem("prodcal.events") === "1"); } catch { /* ไม่มี storage */ } }, []);
+  const cal = useCalendarExtras(showEvents);
   useEffect(() => { const v = new URLSearchParams(window.location.search).get("view"); if (v === "calendar" || v === "archive") setView(v); }, []);
   const [archCard, setArchCard] = useState<Card | null>(null); const [archKey, setArchKey] = useState(0);
   const openArchived = useCallback(async (id: string) => {
@@ -174,6 +179,8 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">ลูกค้า</span><select value={cust} onChange={(e) => setCust(e.target.value)} className="h-9 max-w-44 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"><option value="">ทั้งหมด</option>{b?.customers.map((u) => <option key={u.developer_id} value={u.developer_id}>{u.name}</option>)}</select></label>
         <label className="flex h-9 items-center gap-1.5 text-sm"><input type="checkbox" checked={salesOnly} onChange={(e) => setSalesOnly(e.target.checked)} />เฉพาะงานขาย</label>
         <label className="flex h-9 items-center gap-1.5 text-sm"><input type="checkbox" checked={crcOnly} onChange={(e) => setCrcOnly(e.target.checked)} />เฉพาะงาน CRC</label>
+        {view === "calendar" && <label className="flex h-9 items-center gap-1.5 text-sm" title="นัดหมายในปฏิทินบริษัทที่คุณถูกแท็ก (เช่น ออกกองถ่าย)"><input type="checkbox" checked={showEvents} onChange={(e) => { setShowEvents(e.target.checked); try { localStorage.setItem("prodcal.events", e.target.checked ? "1" : "0"); } catch { /* ไม่มี storage */ } }} />แสดงนัดหมาย</label>}
+        {view === "calendar" && cal.onAddNote && <button type="button" onClick={() => cal.onAddNote!(b?.today ?? "")} className="h-9 rounded-lg border border-yellow-300 bg-yellow-50 px-3 text-sm" title="โน้ตส่วนตัว — เห็นเฉพาะคุณและผู้บริหาร · ขึ้นในปฏิทินบริษัทด้วย">📝 โน้ต</button>}
         {view === "calendar" && (
           <select aria-label="กรองตามสถานะงาน" value={stageF} onChange={(e) => setStageF(e.target.value)} className={`h-9 rounded-lg border px-2.5 text-sm ${stageF ? "border-brand-600 bg-brand-50 font-medium text-brand-700" : "border-slate-300 bg-white"}`}>
             <option value="">สถานะ: ทั้งหมด</option>
@@ -188,7 +195,9 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
       {view === "archive" && <ContentArchive canRestore={!readOnly} reloadKey={archKey} onOpen={(id) => void openArchived(id)} onRestored={(code) => { setMsg({ type: "ok", text: `${code} นำกลับบอร์ดแล้ว` }); void load(true); }} />}
       {archCard && <CardView card={archCard} me={me} canComment={canComment} canModerate={canModerate} archived onClose={() => setArchCard(null)} onRestore={readOnly ? undefined : () => void archiveAct(archCard, "restore")} claiming={busy.has(archCard.card_id)} />}
       {state === "ok" && b && view === "calendar" && (
-        <ContentCalendar cards={stageF ? shown.filter((c) => (stageF === "__open" ? (PROD_STAGES as readonly string[]).slice(0, -1).includes(c.stage) : c.stage === stageF)) : shown} today={b.today} stageCls={HEAD} busy={busy} readOnly={readOnly} onOpen={(c) => setViewId(c.card_id)} onReschedule={(c, d) => void reschedule(c, d)} onAdd={(d) => { setNewDay(d); setEdit("new"); }} />)}
+        <ContentCalendar cards={stageF ? shown.filter((c) => (stageF === "__open" ? (PROD_STAGES as readonly string[]).slice(0, -1).includes(c.stage) : c.stage === stageF)) : shown} today={b.today} stageCls={HEAD} busy={busy} readOnly={readOnly} onOpen={(c) => setViewId(c.card_id)} onReschedule={(c, d) => void reschedule(c, d)} onAdd={(d) => { setNewDay(d); setEdit("new"); }}
+          extras={cal.extras} onExtra={cal.onExtra} onAddNote={cal.onAddNote} onRange={cal.onRange} />)}
+      {view === "calendar" && cal.dialogs}
       {state === "ok" && b && view === "board" && (
         <>
           <BoardTabs tabs={STAGES.map((k) => ({ key: k, label: k, count: cols[k]?.length ?? 0, cls: HEAD[k] }))} active={active} onPick={setTab} />

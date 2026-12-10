@@ -165,8 +165,12 @@ try {
   // หน้าที่ของทีม RACI (เฟส 3): ทุก Role เปิดหน้า /raci ได้ · แก้รหัส = Super Admin (คนอื่น 403)
   for (const who of [IMP, SALES, PRD]) assert.equal((await call("/api/raci", { as: who, method: "POST", body: { task_id: "raci-seed-01", user_email: who, code: "R" } })).status, 403, `${who} แก้ RACI`);
   for (const who of [IMP, SALES, PRD, OBS, MKT]) { const r = await call("/raci", { as: who }); assert.ok(r.status === 200 && !redirectedTo(r, "/"), `${who} เปิด /raci ได้`); }
+  // ปฏิทินบริษัท (เฟส 5A): ทุก Role เปิด /calendar ได้ · Observer สร้างนัด/โน้ตไม่ได้ (403) · ไม่ล็อกอิน 401
+  for (const who of [IMP, SALES, PRD, OBS, MKT]) { const r = await call("/calendar", { as: who }); assert.ok(r.status === 200 && !redirectedTo(r, "/"), `${who} เปิด /calendar ได้`); }
+  for (const action of ["event_save", "note_save", "event_cancel", "note_delete"]) assert.equal((await call("/api/calendar", { as: OBS, method: "POST", body: { action, data: {} } })).status, 403, `Observer ${action}`);
+  assert.equal((await call("/api/calendar?from=2027-01-01&to=2027-01-31")).status, 401);
   assert.equal((await call(`/api/people/one-on-one?user=${encodeURIComponent(SALES)}`)).status, 401);
-  ok("Login", "ระบบทีม 1:1 + JD + RACI (ทุก Role เปิด /raci ได้ แก้ได้เฉพาะ Super Admin): Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 · ตั้งค่า JD / ประเมิน JD → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
+  ok("Login", "ระบบทีม 1:1 + JD + RACI + ปฏิทิน (ทุก Role เปิด /raci, /calendar ได้ · แก้ RACI เฉพาะ Super Admin · Observer สร้างนัด/โน้ตไม่ได้): Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 · ตั้งค่า JD / ประเมิน JD → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
 
   console.log("1) Facebook Page Import");
   const daily = { filename: "Sep-01-2026_Sep-30-2026_4677103402520791.csv", text: file("Sep-01-2026_Sep-30-2026_4677103402520791.csv") };

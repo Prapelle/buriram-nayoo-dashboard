@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { Item as CalItem } from "./CompanyCalendar";
 
 /**
  * ปฏิทินของบอร์ด Content (10/11/2026)
@@ -23,12 +24,20 @@ const dayLabel = (d: string) => new Intl.DateTimeFormat("th-TH", { weekday: "sho
 export const calDayOf = (c: CalCard) => (c.published_at ? bkkDay(c.published_at) : c.wait.planned_eff || c.planned_date || "");
 const reportDayOf = (c: CalCard) => (!c.report_sent_at && !DONE_REPORT.has(c.stage) ? c.wait.report_due_eff || c.report_due_date || "" : "");
 
-export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, busy, readOnly = false, onOpen, onReschedule, onAdd }: {
+export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, busy, readOnly = false, onOpen, onReschedule, onAdd, extras = [], onExtra, onAddNote, onRange }: {
   cards: C[]; today: string; stageCls: Record<string, string>; busy: Set<string>; readOnly?: boolean;
   onOpen: (c: C) => void; onReschedule: (c: C, day: string) => void;
   /** กดวันในปฏิทิน → เพิ่ม Content ที่มีวันลงเป็นวันนั้น (30/11/2026) */ onAdd?: (day: string) => void;
+  /** โน้ต To-do ของฉัน + นัดที่ฉันถูกแท็ก (ปฏิทินบริษัท เฟส 5A — ข้อมูลชุดเดียวกับ /calendar) */ extras?: CalItem[]; onExtra?: (i: CalItem) => void; onAddNote?: (day: string) => void;
+  /** แจ้งช่วงวันที่ของเดือนที่แสดง (ให้โหลดโน้ต/นัด) */ onRange?: (from: string, to: string) => void;
 }) {
   const [ym, setYm] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 }));
+  useEffect(() => { onRange?.(iso(ym.y, ym.m, 1), iso(ym.y, ym.m, new Date(Date.UTC(ym.y, ym.m + 1, 0)).getUTCDate())); }, [ym, onRange]);
+  const extraBy = useMemo(() => { const m = new Map<string, CalItem[]>(); for (const i of extras) { const d = i.start.slice(0, 10); (m.get(d) ?? m.set(d, []).get(d)!).push(i); } return m; }, [extras]);
+  const extraChip = (i: CalItem) => (
+    <button key={i.layer + i.id} type="button" onClick={() => onExtra?.(i)} title={i.layer === "note" ? `โน้ต: ${i.title}` : `นัด: ${i.title}`}
+      className={`block w-full truncate rounded border px-1.5 py-0.5 text-left text-[11px] ${i.layer === "note" ? "border-yellow-300 bg-yellow-50 text-yellow-900" : "border-indigo-200 bg-indigo-50 text-indigo-900"} ${i.done || i.cancelled ? "line-through opacity-60" : ""}`}>
+      {i.layer === "note" ? "📝" : "📅"} {i.all_day ? "" : <b>{i.start.slice(11, 16)} </b>}{i.title}</button>);
   const [dragId, setDragId] = useState(""); const [over, setOver] = useState("");
   const [open, setOpen] = useState(""); // วันที่กดดูทั้งหมด
 
@@ -106,6 +115,8 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
                   <span className={d === today ? "rounded-full bg-brand-600 px-1.5 text-white" : ""}>{Number(d.slice(8))}</span>
                   <span className="flex items-center gap-1">
                     {ps.length > 0 && <span className="text-[10px] text-slate-400">{ps.length}</span>}
+                    {onAddNote && <button type="button" onClick={() => onAddNote(d)} aria-label={`เพิ่มโน้ตวันที่ ${dayLabel(d)}`} title="เพิ่มโน้ต (To-do) — เห็นเฉพาะคุณและผู้บริหาร"
+                      className="rounded px-0.5 text-xs leading-none opacity-40 hover:bg-yellow-100 hover:opacity-100 focus:opacity-100 group-hover:opacity-100">📝</button>}
                     {add && <button type="button" onClick={() => add(d)} aria-label={`เพิ่ม Content วันที่ ${dayLabel(d)}`} title="เพิ่ม Content วันนี้"
                       className="rounded px-1 text-sm font-semibold leading-none text-brand-700 opacity-40 hover:bg-brand-100 hover:opacity-100 focus:opacity-100 group-hover:opacity-100">＋</button>}
                   </span>
@@ -113,6 +124,7 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
                 {(all ? ps : ps.slice(0, MAX)).map((c) => item(c, true))}
                 {ps.length > MAX && <button type="button" onClick={() => setOpen(all ? "" : d)} className="w-full text-left text-[11px] text-sky-700 underline">{all ? "ย่อ" : `+${ps.length - MAX} รายการ`}</button>}
                 {rs.map(reportTag)}
+                {(extraBy.get(d) ?? []).map(extraChip)}
               </div>);
           })}
         </div>
@@ -121,13 +133,14 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
       {/* มือถือ: รายการตามวันของเดือนนี้ */}
       <div className="space-y-2 md:hidden">
         {(() => {
-          const ds = [...new Set([...posts.keys(), ...reports.keys()])].filter(inMonth).sort();
+          const ds = [...new Set([...posts.keys(), ...reports.keys(), ...extraBy.keys()])].filter(inMonth).sort();
           if (!ds.length) return <p className="rounded-lg border border-slate-200 bg-white p-4 text-center text-sm text-slate-500">ไม่มีงานในเดือนนี้</p>;
           return ds.map((d) => (
             <div key={d} className="rounded-lg border border-slate-200 bg-white p-2">
               <div className={`mb-1 flex items-center text-sm font-semibold ${d === today ? "text-brand-700" : ""}`}>{dayLabel(d)}{d === today && " · วันนี้"}
-                {add && <button type="button" onClick={() => add(d)} aria-label={`เพิ่ม Content วันที่ ${dayLabel(d)}`} className="ml-auto rounded px-2 text-base text-brand-700">＋</button>}</div>
-              <div className="space-y-1">{(posts.get(d) ?? []).map((c) => item(c, false))}{(reports.get(d) ?? []).map(reportTag)}</div>
+                {onAddNote && <button type="button" onClick={() => onAddNote(d)} aria-label={`เพิ่มโน้ตวันที่ ${dayLabel(d)}`} className="ml-auto rounded px-2 text-sm">📝</button>}
+                {add && <button type="button" onClick={() => add(d)} aria-label={`เพิ่ม Content วันที่ ${dayLabel(d)}`} className={`${onAddNote ? "" : "ml-auto "}rounded px-2 text-base text-brand-700`}>＋</button>}</div>
+              <div className="space-y-1">{(posts.get(d) ?? []).map((c) => item(c, false))}{(reports.get(d) ?? []).map(reportTag)}{(extraBy.get(d) ?? []).map(extraChip)}</div>
             </div>));
         })()}
         {!readOnly && <p className="text-xs text-slate-500">เลื่อนวันลงบนมือถือ: กดการ์ด → แก้ "วันลง (กำหนดเผยแพร่)"</p>}

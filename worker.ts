@@ -17,7 +17,8 @@ export default {
     if (!env.AUTH_SECRET) { console.error("cron: AUTH_SECRET missing"); return; }
     const key = await cronKey(env.AUTH_SECRET);
     // "0 1 1 * *" = ดึง Meta เดือนที่แล้ว (วันที่ 1) · "0 1 * * *" = งานรายวันของระบบทีม (แจ้งเตือน 1:1) (10/12/2026)
-    const path = event?.cron === "0 1 * * *" ? "/api/cron/team-daily" : "/api/cron/meta-sync";
+    // "*/15 * * * *" = เตือนนัด/โน้ตในปฏิทิน (เฟส 5A)
+    const path = event?.cron === "0 1 * * *" ? "/api/cron/team-daily" : event?.cron === "*/15 * * * *" ? "/api/cron/calendar" : "/api/cron/meta-sync";
     const req = new Request(`https://cron.internal${path}`, { method: "POST", headers: { "x-cron-key": key } });
     ctx.waitUntil(Promise.resolve(handler.fetch(req, env, ctx)).then(async (r: Response) => console.log("cron", path, r.status, (await r.text()).slice(0, 2000))).catch((e: unknown) => console.error("cron failed", path, e)));
   },
