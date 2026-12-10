@@ -10,13 +10,14 @@ import { btn } from "./PageHeader";
  * สิทธิ์ทั้งหมดตรวจที่ API — หน้านี้แสดงเฉพาะสิ่งที่ API ส่งมา
  */
 export type Item = { id: string; layer: Layer; title: string; start: string; end: string; all_day: boolean; href: string; done: boolean; cancelled?: boolean; mine: boolean; sub?: string; meta?: Record<string, string> };
-type Layer = "event" | "production" | "meeting" | "client" | "oo" | "note";
+type Layer = "event" | "company" | "production" | "meeting" | "client" | "oo" | "note";
 type Person = { email: string; name: string };
 type Feed = { from: string; to: string; today: string; me: string; canWrite: boolean; superAdmin: boolean; people: Person[]; taggable: Person[]; items: Item[] };
 type EventDetail = { event: Record<string, string> & { all_day: boolean; creator_name: string }; attendees: Person[]; canEdit: boolean };
 
 export const LAYER_UI: Record<Layer, { label: string; icon: string; cls: string; dot: string }> = {
   event: { label: "นัดหมาย", icon: "📅", cls: "bg-indigo-50 text-indigo-900 border-indigo-200", dot: "bg-indigo-600" },
+  company: { label: "อีเวนต์บริษัท", icon: "🎪", cls: "bg-rose-100 text-rose-900 border-rose-300 font-semibold", dot: "bg-rose-600" },
   production: { label: "งาน Production", icon: "🎬", cls: "bg-pink-50 text-pink-900 border-pink-200", dot: "bg-pink-500" },
   meeting: { label: "งานจากประชุม", icon: "✅", cls: "bg-amber-50 text-amber-900 border-amber-200", dot: "bg-amber-500" },
   client: { label: "นัดลูกค้า", icon: "🤝", cls: "bg-emerald-50 text-emerald-900 border-emerald-200", dot: "bg-emerald-600" },
@@ -180,6 +181,7 @@ export function CompanyCalendar() {
   const [d, setD] = useState<Feed | null>(null); const [msg, setMsg] = useState<Msg>(null); const [loading, setLoading] = useState(false);
   const [addFor, setAddFor] = useState<string | null>(null); const [noteDlg, setNoteDlg] = useState<{ note?: Item; day: string } | null>(null);
   const [evView, setEvView] = useState<string | null>(null); const [evForm, setEvForm] = useState<{ id?: string; day: string; d?: EventDetail } | null>(null);
+  const [company, setCompany] = useState<Item | null>(null);
 
   // ค่าเริ่มต้น: มือถือ = รายการ · จำมุมมอง/ชั้นในเบราว์เซอร์ · ?event= / ?date= จากลิงก์แจ้งเตือน
   useEffect(() => {
@@ -211,7 +213,7 @@ export function CompanyCalendar() {
 
   const shown = useMemo(() => (d?.items ?? []).filter((i) => !hidden.has(i.layer) && (!hidden.has("done") || !(i.done || i.cancelled))), [d, hidden]);
   const byDay = useMemo(() => { const m = new Map<string, Item[]>(); for (const i of shown) for (const x of daysOf(i)) (m.get(x) ?? m.set(x, []).get(x)!).push(i); for (const l of m.values()) l.sort((a, b) => Number(!a.all_day) - Number(!b.all_day) || a.start.localeCompare(b.start)); return m; }, [shown]);
-  const open = (i: Item) => { if (i.layer === "event") setEvView(i.id); else if (i.layer === "note") setNoteDlg({ note: i, day: i.start.slice(0, 10) }); else if (i.href) window.location.href = i.href; };
+  const open = (i: Item) => { if (i.layer === "company") setCompany(i); else if (i.layer === "event") setEvView(i.id); else if (i.layer === "note") setNoteDlg({ note: i, day: i.start.slice(0, 10) }); else if (i.href) window.location.href = i.href; };
   const done = (m: string) => { setMsg({ type: "ok", text: m }); setNoteDlg(null); setEvForm(null); setEvView(null); void load(); };
   const shift = (n: number) => setAnchor((a) => (mode === "week" ? addDays(a, 7 * n) : (() => { const [y, mo] = a.split("-").map(Number); const t = new Date(Date.UTC(y, mo - 1 + n, 1)); return t.toISOString().slice(0, 10); })()));
   const toggleLayer = (k: string) => { const n = new Set(hidden); if (n.has(k)) n.delete(k); else n.add(k); setHidden(n); setPref("cal.hidden", JSON.stringify([...n])); };
@@ -286,6 +288,14 @@ export function CompanyCalendar() {
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => { setEvForm({ day: addFor }); setAddFor(null); }} className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-left"><div className="text-2xl">📅</div><div className="font-semibold">นัดหมาย</div><div className="text-xs text-slate-600">แท็กคน · แจ้งเตือน</div></button>
             <button type="button" onClick={() => { setNoteDlg({ day: addFor }); setAddFor(null); }} className="rounded-xl border border-yellow-300 bg-yellow-50 p-4 text-left"><div className="text-2xl">📝</div><div className="font-semibold">โน้ต (To-do)</div><div className="text-xs text-slate-600">เห็นเฉพาะคุณและผู้บริหาร</div></button>
+          </div>
+        </Modal>)}
+      {company && (
+        <Modal title={`🎪 ${company.title}`} onClose={() => setCompany(null)}>
+          <div className="space-y-2 text-sm">
+            <p>🗓 {dayLabel(company.start)}{company.end && company.end !== company.start ? ` – ${dayLabel(company.end)}` : ""}</p>
+            {company.meta?.location && <p>📍 {company.meta.location}</p>}
+            <p className="text-xs text-slate-500">อีเวนต์บริษัท · แก้วันจัดงาน / สถานที่ ได้ที่ ตั้งค่า → ตั้งค่าระบบ → อีเวนต์ (ผู้บริหาร)</p>
           </div>
         </Modal>)}
       {noteDlg && <NoteDialog note={noteDlg.note} day={noteDlg.day} source="calendar" onClose={() => setNoteDlg(null)} onSaved={done} />}

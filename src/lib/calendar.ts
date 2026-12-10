@@ -5,9 +5,9 @@
 export type Row = Record<string, string>;
 export const EVENT_KINDS = ["ประชุม", "อีเวนต์บริษัท", "นัดลูกค้า", "ลงพื้นที่", "ถ่ายงาน", "อื่นๆ"] as const;
 export const VISIBILITY = ["company", "attendees"] as const;
-export const LAYERS = ["event", "production", "meeting", "client", "oo", "note"] as const;
+export const LAYERS = ["event", "company", "production", "meeting", "client", "oo", "note"] as const;
 export type Layer = (typeof LAYERS)[number];
-export const LAYER_LABEL: Record<Layer, string> = { event: "นัดหมาย", production: "งาน Production", meeting: "งานจากประชุม", client: "นัดลูกค้า", oo: "1:1", note: "โน้ต" };
+export const LAYER_LABEL: Record<Layer, string> = { event: "นัดหมาย", company: "อีเวนต์บริษัท", production: "งาน Production", meeting: "งานจากประชุม", client: "นัดลูกค้า", oo: "1:1", note: "โน้ต" };
 /** กลุ่มสำหรับแท็ก (จากตำแหน่งใน PERF_POSITIONS) */
 export const GROUPS = { "ทุกคน": null, "ทีม Production": ["production"], "ทีมขาย": ["ae_sell", "ae_buy", "sale_developer", "sale_home_builder"] } as const;
 export type GroupName = keyof typeof GROUPS;

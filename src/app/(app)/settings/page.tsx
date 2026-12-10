@@ -23,7 +23,7 @@ export default async function SettingsPage() {
       </div>
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="mb-1 font-semibold">อีเวนต์ (เอกสารบัญชี)</h2>
-        <p className="mb-4 text-sm text-slate-600">รายการที่เลือกได้ในช่อง "อีเวนต์" ของเอกสารบัญชี · ใช้นับตัวชี้วัด ลูกค้าเข้าร่วมอีเวนต์ / ยอดขายอีเวนต์ / ค่าคอมจากดีลในอีเวนต์</p>
+        <p className="mb-4 text-sm text-slate-600">รายการที่เลือกได้ในช่อง "อีเวนต์" ของเอกสารบัญชี · ใช้นับตัวชี้วัด ลูกค้าเข้าร่วมอีเวนต์ / ยอดขายอีเวนต์ / ค่าคอมจากดีลในอีเวนต์ · ใส่วันจัดงาน (และสถานที่) แล้วอีเวนต์จะขึ้นในปฏิทินบริษัทให้ทุกคนเห็น</p>
         <EventsManager />
       </div>
       <div className="rounded-xl border border-slate-200 bg-white p-5">

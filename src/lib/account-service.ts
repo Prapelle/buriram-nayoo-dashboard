@@ -658,10 +658,48 @@ const EVENTS_KEY = "account_events";
 function eventsOf(t: Record<string, Tab>): string[] {
   try { const v = JSON.parse(t.APP_CONFIG.rows.find((r) => r.config_key === EVENTS_KEY)?.config_value || "[]"); return Array.isArray(v) ? v.map((x) => String(x ?? "").trim()).filter(Boolean) : []; } catch { return []; }
 }
+// วันจัดงาน / สถานที่ ของแต่ละอีเวนต์ (10/12/2026 · ปฏิทินบริษัทชั้น "อีเวนต์บริษัท") — เก็บแยกคีย์ "account_event_details" = JSON { ชื่อ: { start, end, location } }
+// ไม่เปลี่ยนรูปแบบ "account_events" เดิม (ระบบบัญชีอ่านรายชื่อจากคีย์เดิมเหมือนเดิม)
+const EVENT_DETAILS_KEY = "account_event_details";
+export type EventDetail = { start: string; end: string; location: string };
+function eventDetailsOf(t: Record<string, Tab>): Record<string, EventDetail> {
+  try {
+    const v = JSON.parse(t.APP_CONFIG.rows.find((r) => r.config_key === EVENT_DETAILS_KEY)?.config_value || "{}");
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    const out: Record<string, EventDetail> = {};
+    for (const [k, x] of Object.entries(v as Record<string, Partial<EventDetail>>)) out[k] = { start: String(x?.start ?? ""), end: String(x?.end ?? ""), location: String(x?.location ?? "") };
+    return out;
+  } catch { return {}; }
+}
+/** อีเวนต์ที่อยู่ในรายการและมีวันจัดงาน (ปฏิทินบริษัทใช้) */
+export async function companyEvents(): Promise<{ name: string; start: string; end: string; location: string }[]> {
+  const t = await readTabs(["APP_CONFIG"]) as Record<string, Tab>, det = eventDetailsOf(t);
+  return eventsOf(t).filter((n) => det[n]?.start).map((n) => ({ name: n, ...det[n], end: det[n].end || det[n].start }));
+}
 export async function listEvents() {
   const t = await readTabs(["APP_CONFIG", "ACC_DOCS"]);
   const used = new Map<string, number>(); for (const d of t.ACC_DOCS.rows) if (d.doc_id && d.event) used.set(d.event, (used.get(d.event) ?? 0) + 1);
-  return { events: eventsOf(t as Record<string, Tab>).map((name) => ({ name, docs: used.get(name) ?? 0 })) };
+  const det = eventDetailsOf(t as Record<string, Tab>);
+  return { events: eventsOf(t as Record<string, Tab>).map((name) => ({ name, docs: used.get(name) ?? 0, start: det[name]?.start ?? "", end: det[name]?.end ?? "", location: det[name]?.location ?? "" })) };
+}
+const isYmd = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + "T00:00:00Z"));
+/** ตั้งวันจัดงาน / สถานที่ ของอีเวนต์หนึ่ง (start ว่าง = ไม่แสดงในปฏิทิน) */
+export async function saveEventDetail(input: { name?: unknown; start?: unknown; end?: unknown; location?: unknown }, actor: string) {
+  const name = String(input.name ?? "").trim(), start = String(input.start ?? "").trim(), end = String(input.end ?? "").trim() || start, location = String(input.location ?? "").replace(/\s+/g, " ").trim();
+  const fields: Record<string, string> = {};
+  if (start && !isYmd(start)) fields.start = "วันที่ไม่ถูกต้อง";
+  if (end && !isYmd(end)) fields.end = "วันที่ไม่ถูกต้อง"; else if (start && end < start) fields.end = "วันจบต้องไม่ก่อนวันเริ่ม";
+  if (!start && end && end !== start) fields.start = "ใส่วันเริ่ม";
+  if (location.length > 300) fields.location = "ยาวเกิน 300 ตัวอักษร";
+  if (Object.keys(fields).length) throw new AccError(422, "ข้อมูลไม่ถูกต้อง", "VALIDATION", { fields });
+  const t = await readTabs(["APP_CONFIG"]) as Record<string, Tab>;
+  if (!eventsOf(t).includes(name)) throw new AccError(404, "ไม่พบอีเวนต์นี้ในรายการ", "NOT_FOUND");
+  const det = eventDetailsOf(t), prev = det[name];
+  if (start || location) det[name] = { start, end: start ? end : "", location }; else delete det[name];
+  // ชื่อที่เอาออกจากรายการ: วันจัดงานยังเก็บไว้ (ใส่ชื่อกลับ = วันเดิมกลับมา) · ปฏิทินแสดงเฉพาะชื่อที่อยู่ในรายการ
+  await writeConfig(t, EVENT_DETAILS_KEY, JSON.stringify(det), "วันจัดงาน / สถานที่ ของอีเวนต์ (JSON) — ปฏิทินบริษัท");
+  await writeAudit(actor, "account_event_detail", "config", EVENT_DETAILS_KEY, `${name}: ${prev?.start || "-"}–${prev?.end || "-"} ${prev?.location ?? ""} → ${start || "-"}–${start ? end : "-"} ${location}`.slice(0, 900));
+  return listEvents();
 }
 /** บันทึกรายการอีเวนต์ทั้งชุด (เรียงตามที่ส่งมา) · ลบชื่อออกจากรายการ = เลือกใหม่ไม่ได้ แต่เอกสารเดิมยังเก็บป้ายเดิม */
 export async function saveEvents(raw: unknown, actor: string) {

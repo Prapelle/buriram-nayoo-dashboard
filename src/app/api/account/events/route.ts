@@ -2,7 +2,7 @@ import { logError } from "@/lib/log";
 import { NextResponse } from "next/server";
 import { migratingResponse } from "@/lib/http-errors";
 import { requireRole } from "@/lib/guard";
-import { AccError, listEvents, saveEvents } from "@/lib/account-service";
+import { AccError, listEvents, saveEventDetail, saveEvents } from "@/lib/account-service";
 
 export const dynamic = "force-dynamic";
 
@@ -20,5 +20,6 @@ export async function GET() {
 export async function PUT(req: Request) {
   const g = await requireRole(["admin"]);
   if (!g.ok) return g.res;
-  try { return NextResponse.json(await saveEvents(((await req.json()) as { events?: unknown }).events, g.email)); } catch (e) { return fail(e); }
+  // body { events: [...] } = รายชื่อทั้งชุด (เดิม) · { detail: { name, start, end, location } } = วันจัดงาน / สถานที่ ของอีเวนต์หนึ่ง (10/12/2026)
+  try { const b = (await req.json()) as { events?: unknown; detail?: Record<string, unknown> }; return NextResponse.json(b.detail ? await saveEventDetail(b.detail, g.email) : await saveEvents(b.events, g.email)); } catch (e) { return fail(e); }
 }

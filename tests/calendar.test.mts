@@ -154,4 +154,22 @@ await t("cron เตือน: ส่งแล้วบันทึกเวล�
   await C.saveEvent(va, { title: "ประชุมเช้า", start_at: `${d(1)}T11:00`, end_at: `${d(1)}T12:00`, attendees: [B] }, id);
   assert.ok(((await C.runCalendarReminders(L.bkkMs(`${d(1)}T10:15`))) as { reminders: number }).reminders >= 1);
 });
+await t("อีเวนต์บริษัท: ใส่วันจัดงานใน ตั้งค่า → อีเวนต์ แล้วขึ้นในปฏิทินของทุกคน (ปฏิทินรวมและของฉัน) · ไม่มีวัน/เอาออกจากรายการ = ไม่ขึ้น", async () => {
+  const A2 = await import("../src/lib/account-service");
+  await A2.saveEvents(["Home expo 2570", "Top deal 2570"], SUPER);
+  await fails(A2.saveEventDetail({ name: "Home expo 2570", start: d(10), end: d(9) }, SUPER), "VALIDATION");
+  await fails(A2.saveEventDetail({ name: "งานที่ไม่มี", start: d(10) }, SUPER), "NOT_FOUND");
+  await A2.saveEventDetail({ name: "Home expo 2570", start: d(10), end: d(12), location: "เซ็นทรัลบุรีรัมย์" }, SUPER);
+  const ev = (await A2.listEvents()).events.find((e) => e.name === "Home expo 2570")!;
+  assert.deepEqual([ev.start, ev.end, ev.location], [d(10), d(12), "เซ็นทรัลบุรีรัมย์"]);
+  for (const v of [vb, vo, office]) for (const view of ["all", "mine"]) {
+    const items = (await feed(v, { view })).items.filter((i) => i.layer === "company");
+    assert.deepEqual(items.map((i) => [i.title, i.start, i.end]), [["Home expo 2570", d(10), d(12)]], `${v.email} ${view}`);
+  }
+  await A2.saveEvents(["Top deal 2570"], SUPER);
+  assert.equal((await feed(vb)).items.filter((i) => i.layer === "company").length, 0, "เอาออกจากรายการแล้วไม่ขึ้น");
+  await A2.saveEvents(["Top deal 2570", "Home expo 2570"], SUPER);
+  assert.equal((await A2.listEvents()).events.find((e) => e.name === "Home expo 2570")!.start, d(10), "ใส่ชื่อกลับเข้ารายการ = วันจัดงานเดิมกลับมา");
+  assert.equal((await feed(vb)).items.filter((i) => i.layer === "company").length, 1);
+});
 console.log("calendar: ผ่านทั้งหมด");

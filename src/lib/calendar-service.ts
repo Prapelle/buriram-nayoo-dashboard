@@ -72,6 +72,17 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
         sub: [ev.kind, ev.location].filter(Boolean).join(" · "), meta: { kind: ev.kind, location: ev.location, meet_url: ev.meet_url, attendees: String(att.length) } });
     }
   }
+  if (want.has("company")) {
+    // อีเวนต์บริษัท (Top deal / Home expo / Celebrate night): จาก ตั้งค่า → รายการอีเวนต์ (ที่ใส่วันจัดงานแล้ว) · ทุกคนเห็น · นับเป็น "ของฉัน" ของทุกคน
+    try {
+      const { companyEvents } = await import("./account-service");
+      const everyone = users.map((u) => lc(u.email));
+      for (const ce of await companyEvents()) {
+        if (!inRange(ce.start, ce.end, from, to)) continue;
+        items.push({ id: `company:${ce.name}`, layer: "company", title: ce.name, start: ce.start, end: ce.end, all_day: true, href: "", done: false, involved: everyone, visibleTo: null, sub: ce.location, meta: { location: ce.location } });
+      }
+    } catch (e) { logError("calendar.company", e); }
+  }
   if (want.has("note")) {
     for (const n of t[CAL_NOTES_TAB].rows) {
       if (!n.note_id || !inRange(n.note_date, n.note_date, from, to)) continue;
