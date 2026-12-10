@@ -190,3 +190,28 @@ Facebook Ads ระดับแอด → `META_ADS` · โพสต์เพจ
 8. Deploy → เปิด ตั้งค่าระบบ → กด **ทดสอบการเชื่อมต่อ** (ต้องเห็นชื่อบัญชีโฆษณาและชื่อเพจ) → กด **ดึงข้อมูลตอนนี้** เพื่อลองเดือนที่แล้ว
 
 หมายเหตุ: token ห้ามใส่ในโค้ด · token เสีย/ถูกถอนสิทธิ์ → หน้าตั้งค่าระบบแจ้ง "หมดอายุหรือไม่ถูกต้อง" ให้สร้างใหม่ (ข้อ 5) · Meta เลิกตัวชี้วัด Reach แบบเก่า (post_impressions_unique) ปี 2026 จึงใช้ "Unique viewers" (post_total_media_view_unique) แทน — ตัวเลขอาจต่างจากไฟล์ส่งออกเก่าเล็กน้อย
+
+## Google Calendar + ลิงก์ Meet จากอีเมลบริษัท (ระบบทีม เฟส 5B, 10/12/2026)
+
+ปฏิทินบริษัทส่งเชิญนัดเข้า Google Calendar และสร้างลิงก์ Meet ได้ **จากบัญชีกลางของบริษัทบน Google Workspace** (ไม่ใช้บัญชีส่วนตัวของใคร) · **ไม่ใส่ Secret = ฟีเจอร์นี้ปิดเงียบ ๆ** (ช่องติ๊กไม่ขึ้น ปฏิทินอื่นใช้ได้ครบ)
+
+1. **Google Workspace Admin:** สร้างบัญชี `calendar@<โดเมนบริษัท>` (หรือใช้ admin@ ที่มีอยู่) — อีเมลเชิญทุกฉบับจะส่งจากบัญชีนี้
+2. ล็อกอินบัญชีนั้นที่ [console.cloud.google.com](https://console.cloud.google.com) → สร้างโปรเจกต์ (เช่น `nayoo-calendar`) → **APIs & Services → Library → Google Calendar API → Enable**
+3. **OAuth consent screen:** User type **Internal** · ใส่ชื่อแอป/อีเมลติดต่อ · Scopes: เพิ่ม `https://www.googleapis.com/auth/calendar.events` **อย่างเดียว**
+4. **Credentials → Create credentials → OAuth client ID** แบบ **Web application** · Authorized redirect URIs ใส่ `https://developers.google.com/oauthplayground` → จด Client ID / Client secret
+5. รับ refresh token ครั้งเดียวผ่าน [OAuth Playground](https://developers.google.com/oauthplayground) (ล็อกอินด้วยบัญชี calendar@):
+   - ⚙ (มุมขวาบน) → ติ๊ก **Use your own OAuth credentials** → ใส่ Client ID / secret (Playground ส่ง `access_type=offline` และ `prompt=consent` ให้)
+   - Step 1: พิมพ์ scope `https://www.googleapis.com/auth/calendar.events` → Authorize APIs → อนุญาต
+   - Step 2: **Exchange authorization code for tokens** → คัดลอก **Refresh token**
+6. **Cloudflare → Workers & Pages → Worker ของแดชบอร์ด → Settings → Variables and Secrets** ใส่ 3 ค่า (ชนิด Secret) แล้ว Deploy ใหม่:
+
+   | ชื่อ | ค่า |
+   |---|---|
+   | `GCAL_CLIENT_ID` | Client ID จากข้อ 4 |
+   | `GCAL_CLIENT_SECRET` | Client secret จากข้อ 4 |
+   | `GCAL_REFRESH_TOKEN` | Refresh token จากข้อ 5 |
+
+7. **ทดสอบ:** ปฏิทิน → ＋ → นัดหมาย → ติ๊ก "ส่งเชิญเข้า Google Calendar" + "ออนไลน์ (Google Meet)" → แท็กตัวเอง → บันทึก → ต้องได้อีเมลเชิญจาก calendar@ และรายละเอียดนัดในแดชบอร์ดมีปุ่ม "เข้าประชุมออนไลน์"
+
+**การทำงาน:** ผู้เข้าร่วม = อีเมลที่ล็อกอินแดชบอร์ดของคนที่ถูกแท็ก · แก้วันเวลา/สถานที่/ผู้เข้าร่วม → อัปเดตใน Google และส่งอีเมลแจ้ง · ยกเลิกนัด → ยกเลิกใน Google · เลิกติ๊กส่งเชิญ → ยกเลิกใน Google · Google ล่ม/Secret ผิด → นัดยังบันทึกในแดชบอร์ด ขึ้นป้าย "ยังไม่ได้ส่งเชิญ" + ปุ่มลองใหม่ และ cron (ทุก 15 นาที) ลองซ้ำให้ · ใช้รหัสนัดของแดชบอร์ดเป็นรหัสใน Google จึงไม่เกิดนัดซ้ำแม้กดซ้ำ
+**แก้ปัญหา:** ป้าย "ยังไม่ได้ส่งเชิญ" ค้าง → ดู Logs ของ Worker หา `calendar.gcal` · `invalid_grant` = refresh token หมดอายุ/ถูกเพิกถอน (ทำข้อ 5 ใหม่แล้วอัปเดต `GCAL_REFRESH_TOKEN`) · 403 = ยังไม่ Enable Calendar API หรือ scope ไม่ตรง

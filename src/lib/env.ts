@@ -21,4 +21,9 @@ export const env = {
   // รองรับทั้งกรณีใส่ \n เป็นตัวอักษร และขึ้นบรรทัดจริง
   get saKey() { return normalizePem(req("GOOGLE_PRIVATE_KEY")); },
   get initialAdmin() { return (process.env.INITIAL_ADMIN_EMAIL ?? "").trim().toLowerCase(); },
+  /** Google Calendar ของบัญชีกลางบริษัท (ระบบทีม เฟส 5B, 10/12/2026) — ไม่ครบ 3 ค่า = null (ปิดฟีเจอร์เงียบ ๆ) · scope calendar.events อย่างเดียว */
+  get gcal(): { clientId: string; clientSecret: string; refreshToken: string } | null {
+    const clientId = (process.env.GCAL_CLIENT_ID ?? "").trim(), clientSecret = (process.env.GCAL_CLIENT_SECRET ?? "").trim(), refreshToken = (process.env.GCAL_REFRESH_TOKEN ?? "").trim();
+    return clientId && clientSecret && refreshToken ? { clientId, clientSecret, refreshToken } : null;
+  },
 };

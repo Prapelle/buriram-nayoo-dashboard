@@ -12,7 +12,7 @@ import { btn } from "./PageHeader";
 export type Item = { id: string; layer: Layer; title: string; start: string; end: string; all_day: boolean; href: string; done: boolean; cancelled?: boolean; mine: boolean; sub?: string; meta?: Record<string, string> };
 type Layer = "event" | "company" | "production" | "meeting" | "client" | "oo" | "note";
 type Person = { email: string; name: string };
-type Feed = { from: string; to: string; today: string; me: string; canWrite: boolean; superAdmin: boolean; people: Person[]; taggable: Person[]; items: Item[] };
+type Feed = { from: string; to: string; today: string; me: string; canWrite: boolean; superAdmin: boolean; gcalEnabled?: boolean; people: Person[]; taggable: Person[]; items: Item[] };
 type EventDetail = { event: Record<string, string> & { all_day: boolean; creator_name: string }; attendees: Person[]; canEdit: boolean };
 
 export const LAYER_UI: Record<Layer, { label: string; icon: string; cls: string; dot: string }> = {
@@ -101,6 +101,7 @@ export function EventView({ id, onClose, onEdit, onChanged }: { id: string; onCl
   const [d, setD] = useState<EventDetail | null>(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   useEffect(() => { void (async () => { try { setD(await api(`/api/calendar?event=${encodeURIComponent(id)}`)); } catch (e) { setErr(e instanceof Error ? e.message : "โหลดไม่สำเร็จ"); } })(); }, [id]);
   const cancel = async () => { if (!window.confirm("ยกเลิกนัดนี้? ผู้เข้าร่วมจะได้รับแจ้งเตือน")) return; setBusy(true); try { await api("/api/calendar", { action: "event_cancel", id }); onChanged("ยกเลิกนัดแล้ว · แจ้งผู้เข้าร่วมแล้ว"); } catch (e) { setErr(e instanceof Error ? e.message : "ผิดพลาด"); } finally { setBusy(false); } };
+  const retry = async () => { setBusy(true); setErr(""); try { const r = await api("/api/calendar", { action: "event_gcal_retry", id }); if (r.gcal_sync === "failed") setErr("ยังส่งไม่สำเร็จ — ระบบจะลองซ้ำให้อัตโนมัติ"); setD(await api(`/api/calendar?event=${encodeURIComponent(id)}`)); } catch (e) { setErr(e instanceof Error ? e.message : "ผิดพลาด"); } finally { setBusy(false); } };
   const ev = d?.event, cancelled = ev?.status === "cancelled";
   return (
     <Modal title={ev ? ev.title : "นัดหมาย"} onClose={onClose}>
@@ -111,6 +112,10 @@ export function EventView({ id, onClose, onEdit, onChanged }: { id: string; onCl
           {cancelled && <p className="rounded bg-red-50 px-2 py-1 text-red-700">นัดนี้ถูกยกเลิกแล้ว</p>}
           <p className={cancelled ? "line-through" : ""}>🕑 {ev.all_day ? `${dayLabel(ev.start_at)}${ev.end_at !== ev.start_at ? ` – ${dayLabel(ev.end_at)}` : ""} (ทั้งวัน)` : `${dayLabel(ev.start_at.slice(0, 10))} ${timeOf(ev.start_at)}–${ev.end_at.slice(0, 10) !== ev.start_at.slice(0, 10) ? dayLabel(ev.end_at.slice(0, 10)) + " " : ""}${timeOf(ev.end_at)}`}</p>
           <p className="text-slate-600">{ev.kind}{ev.location ? ` · 📍 ${ev.location}` : ""} · {ev.visibility === "attendees" ? "🔒 เฉพาะคนที่ถูกแท็ก" : "ทั้งบริษัท"}</p>
+          {(ev.gcal_sync === "failed" || ev.gcal_sync === "pending") && !cancelled && (
+            <div className="flex flex-wrap items-center gap-2 rounded bg-amber-50 px-2 py-1 text-amber-800">⚠ ยังไม่ได้ส่งเชิญเข้า Google Calendar
+              {d!.canEdit && <button type="button" disabled={busy} onClick={retry} className="rounded border border-amber-400 px-2 text-xs">ลองใหม่</button>}<span className="text-xs">(ระบบลองซ้ำให้อัตโนมัติ)</span></div>)}
+          {ev.gcal_sync === "ok" && !cancelled && <p className="text-xs text-emerald-700">✓ ส่งเชิญเข้า Google Calendar จากอีเมลบริษัทแล้ว</p>}
           {ev.meet_url && <a href={ev.meet_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white">🎥 เข้าประชุมออนไลน์</a>}
           {ev.detail && <p className="whitespace-pre-wrap rounded bg-slate-50 p-2">{ev.detail}</p>}
           <p><span className="text-slate-500">ผู้เข้าร่วม:</span> {d!.attendees.map((a) => a.name).join(", ") || "—"}</p>
@@ -122,7 +127,7 @@ export function EventView({ id, onClose, onEdit, onChanged }: { id: string; onCl
 }
 
 // ── ฟอร์มนัด ──
-function EventForm({ init, people, onClose, onSaved }: { init: { id?: string; day: string; d?: EventDetail }; people: Person[]; onClose: () => void; onSaved: (msg: string, id: string) => void }) {
+function EventForm({ init, people, gcal, onClose, onSaved }: { init: { id?: string; day: string; d?: EventDetail }; people: Person[]; gcal: boolean; onClose: () => void; onSaved: (msg: string, id: string) => void }) {
   const ev = init.d?.event;
   const [f, setF] = useState(() => ({
     title: ev?.title ?? "", kind: ev?.kind ?? "ประชุม", all_day: ev ? ev.all_day : false,
@@ -130,13 +135,14 @@ function EventForm({ init, people, onClose, onSaved }: { init: { id?: string; da
     ed: ev ? ev.end_at.slice(0, 10) : init.day, et: ev && !ev.all_day ? timeOf(ev.end_at) : "11:00",
     location: ev?.location ?? "", detail: ev?.detail ?? "", visibility: ev?.visibility ?? "company", meet_url: ev?.meet_url ?? "", remind_minutes: ev?.remind_minutes || "60",
     attendees: init.d?.attendees.map((a) => a.email) ?? [] as string[], groups: [] as string[],
+    invite_google: ev ? !!ev.gcal_sync && ev.gcal_sync !== "off" : false, online: ev ? ev.online === "y" : false,
   }));
   const [errs, setErrs] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const e = (k: string) => (errs[k] ? <span role="alert" className="block text-xs text-red-600">⚠ {errs[k]}</span> : null);
   const save = async () => {
     setBusy(true); setErr("");
-    const data = { title: f.title, kind: f.kind, all_day: f.all_day, start_at: f.all_day ? f.sd : `${f.sd}T${f.st}`, end_at: f.all_day ? f.ed : `${f.ed}T${f.et}`, location: f.location, detail: f.detail, visibility: f.visibility, meet_url: f.meet_url, remind_minutes: Number(f.remind_minutes), attendees: f.attendees, groups: f.groups };
-    try { const r = await api("/api/calendar", { action: "event_save", id: init.id, data }); onSaved(`บันทึกนัดแล้ว${r.notified ? ` · แจ้งเตือน ${r.notified} คน` : ""}`, r.event_id); }
+    const data = { title: f.title, kind: f.kind, all_day: f.all_day, start_at: f.all_day ? f.sd : `${f.sd}T${f.st}`, end_at: f.all_day ? f.ed : `${f.ed}T${f.et}`, location: f.location, detail: f.detail, visibility: f.visibility, meet_url: f.meet_url, remind_minutes: Number(f.remind_minutes), attendees: f.attendees, groups: f.groups, invite_google: gcal && f.invite_google, online: gcal && f.online };
+    try { const r = await api("/api/calendar", { action: "event_save", id: init.id, data }); onSaved(`บันทึกนัดแล้ว${r.notified ? ` · แจ้งเตือน ${r.notified} คน` : ""}${r.gcal_sync === "ok" ? " · ส่งเชิญ Google Calendar แล้ว" : r.gcal_sync === "failed" ? " · ⚠ ยังส่งเชิญ Google ไม่สำเร็จ (ระบบจะลองซ้ำ)" : ""}`, r.event_id); }
     catch (x) { setErrs((x as { fields?: Record<string, string> }).fields ?? {}); setErr(x instanceof Error ? x.message : "ผิดพลาด"); } finally { setBusy(false); }
   };
   const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -152,6 +158,11 @@ function EventForm({ init, people, onClose, onSaved }: { init: { id?: string; da
         <label className="text-sm">จบ<input type="date" value={f.ed} onChange={(x) => setF({ ...f, ed: x.target.value })} className={inp} />{!f.all_day && <input type="time" value={f.et} onChange={(x) => setF({ ...f, et: x.target.value })} className={`${inp} mt-1`} aria-label="เวลาจบ" />}{e("end_at")}</label>
       </div>
       <label className="block text-sm">สถานที่<input value={f.location} onChange={(x) => setF({ ...f, location: x.target.value })} maxLength={300} className={inp} />{e("location")}</label>
+      {gcal && (
+        <div className="space-y-1 rounded-md bg-emerald-50 p-2 text-sm">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={f.invite_google} onChange={(x) => setF({ ...f, invite_google: x.target.checked, online: x.target.checked ? f.online : false })} /> ส่งเชิญเข้า Google Calendar <span className="text-xs text-slate-500">(จากอีเมลบริษัท ถึงอีเมลของคนที่ถูกแท็ก)</span></label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={f.online} onChange={(x) => setF({ ...f, online: x.target.checked, invite_google: x.target.checked ? true : f.invite_google })} /> ออนไลน์ (Google Meet) <span className="text-xs text-slate-500">สร้างลิงก์ Meet ให้อัตโนมัติ</span></label>
+        </div>)}
       <div className="text-sm">ลิงก์ประชุม (ถ้ามี)
         <div className="flex gap-2"><input value={f.meet_url} onChange={(x) => setF({ ...f, meet_url: x.target.value })} placeholder="https://meet.google.com/…" className={inp} /><a href="https://meet.new" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap rounded-md border border-slate-300 px-2 py-1.5 text-xs">เปิด meet.new</a></div>{e("meet_url")}
       </div>
@@ -300,7 +311,7 @@ export function CompanyCalendar() {
         </Modal>)}
       {noteDlg && <NoteDialog note={noteDlg.note} day={noteDlg.day} source="calendar" onClose={() => setNoteDlg(null)} onSaved={done} />}
       {evView && <EventView id={evView} onClose={() => setEvView(null)} onChanged={done} onEdit={(x) => { setEvView(null); setEvForm({ id: x.event.event_id, day: x.event.start_at.slice(0, 10), d: x }); }} />}
-      {evForm && d && <EventForm init={evForm} people={d.taggable} onClose={() => setEvForm(null)} onSaved={(m) => done(m)} />}
+      {evForm && d && <EventForm init={evForm} people={d.taggable} gcal={!!d.gcalEnabled} onClose={() => setEvForm(null)} onSaved={(m) => done(m)} />}
     </div>
   );
 }

@@ -24,6 +24,7 @@ import { SELL_NEEDS } from "./lead-options";
 import { parsePositions, staffNameOf } from "./perf";
 import { normRole } from "./roles";
 import { atomicWrite, readTabs, toRow, type AtomicOp } from "./sheets";
+import { cancelEvent as gcalCancel, gcalEnabled, insertEvent as gcalInsert, patchEvent as gcalPatch, type GEvent } from "./gcal";
 
 export class CalendarError extends Error {
   constructor(public status: number, message: string, public code: string, public fields?: Record<string, string>) { super(message); }
@@ -138,7 +139,7 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
   const view = q.view === "mine" ? "mine" : "all";
   const shown = filterItems(items, { me, superAdmin: superA, view, as: q.as, layers });
   return {
-    from, to, today: todayBkk(), me, canWrite: canWrite(viewer), superAdmin: superA,
+    from, to, today: todayBkk(), me, canWrite: canWrite(viewer), superAdmin: superA, gcalEnabled: gcalEnabled(),
     // ตัวเลือก "ดูของ" เฉพาะ Super Admin · ผู้ใช้ที่แท็กได้ (ฟอร์มนัด) · ไม่ส่งข้อมูลภายในอื่น
     people: superA ? users.map((u) => ({ email: lc(u.email), name: staffNameOf(u) })).sort((a, b) => a.name.localeCompare(b.name, "th")) : [],
     taggable: taggable(t).map((e) => ({ email: e, name: name(e) })).sort((a, b) => a.name.localeCompare(b.name, "th")),
@@ -166,12 +167,15 @@ export async function saveEvent(viewer: V, input: Record<string, unknown>, idRaw
   if (id && (!prev || !canSeeEvent(viewer, prev, attendeesOf(t, id)))) throw new CalendarError(404, "ไม่พบนัดนี้", "NOT_FOUND");
   if (prev && !canEditEvent(viewer, prev)) throw new CalendarError(403, "แก้นัดได้เฉพาะคนสร้างและผู้บริหาร", "FORBIDDEN");
   if (prev?.status === "cancelled") throw new CalendarError(409, "นัดนี้ถูกยกเลิกแล้ว", "CANCELLED");
+  const useG = gcalEnabled();
   const members = taggable(t), memberSet = new Set(members);
   if (v.attendees.some((e) => !memberSet.has(e))) throw new CalendarError(422, "คนที่แท็กต้องเป็นผู้ใช้ในระบบ", "VALIDATION", { attendees: "มีคนที่ไม่อยู่ในระบบ" });
   const att = [...new Set([...v.attendees, ...expandGroups(v.groups, members, positionsMap(t))])];
   const now = new Date().toISOString(), actor = lc(viewer.email), eventId = prev?.event_id ?? newEventId();
   const rec: Row = { ...Object.fromEntries(CAL_EVENT_COLUMNS.map((c) => [c, ""])), ...(prev ?? {}), event_id: eventId, title: v.title, kind: v.kind, all_day: v.all_day ? "y" : "n", start_at: v.start_at, end_at: v.end_at,
-    location: v.location, detail: v.detail, visibility: v.visibility, online: v.meet_url ? "y" : (prev?.online ?? "n"), meet_url: v.meet_url, gcal_sync: prev?.gcal_sync || "off", status: "active",
+    location: v.location, detail: v.detail, visibility: v.visibility, online: useG && v.online ? "y" : "n", meet_url: v.meet_url,
+    // Google: ติ๊กส่งเชิญ = pending (ซิงก์ต่อด้านล่าง) · ไม่ติ๊ก = off · ไม่มี Secret = off เสมอ
+    gcal_sync: useG && v.invite_google ? "pending" : "off", status: "active",
     created_by: prev?.created_by || actor, created_at: prev?.created_at || now, updated_by: actor, updated_at: now, remind_minutes: String(v.remind_minutes) };
   const before = prev ? attendeesOf(t, eventId) : [];
   const oldSet = new Map(before.map((a) => [lc(a.user_email), a]));
@@ -189,6 +193,10 @@ export async function saveEvent(viewer: V, input: Record<string, unknown>, idRaw
     ...(attRows.length ? [{ insert: CAL_ATTENDEES_TAB, rows: attRows.map((r) => toRow(AH, r)) } as AtomicOp] : []),
   ];
   await atomicWrite(ops);
+  // Google Calendar (เฟส 5B): ส่งเชิญ/แก้/ยกเลิกในปฏิทินบริษัท ก่อนแจ้งเตือน (จะได้แนบลิงก์ Meet) · ล้มเหลว = นัดยังบันทึกปกติ gcal_sync=failed
+  const prevMeet = rec.meet_url;
+  if (useG && (rec.gcal_sync === "pending" || (prev && prev.gcal_sync && prev.gcal_sync !== "off"))) Object.assign(rec, await syncGoogle(t, rec, att, prev));
+  if (rec.meet_url !== prevMeet && !changed.includes("ลิงก์ประชุม") && prev) changed.push("ลิงก์ประชุม");
   // แจ้งเตือน: ถูกแท็ก · นัดเปลี่ยนวันเวลา/สถานที่/ลิงก์ · ถูกเอาออก (แนบลิงก์ประชุมถ้ามี)
   const when = whenText(rec), meet = rec.meet_url ? ` · ${rec.meet_url}` : "", href = eventHref(eventId), items: Pending[] = [];
   const base = { kind: "calendar" as const, href, ref_type: "cal_event", ref_id: eventId };
@@ -198,7 +206,52 @@ export async function saveEvent(viewer: V, input: Record<string, unknown>, idRaw
   const notified = await notify(items, actor);
   await writeAudit(actor, prev ? "cal_event_update" : "cal_event_create", "cal_event", eventId,
     `${rec.title} · ${when}${prev ? ` · เปลี่ยน ${changed.join(", ") || "รายละเอียด"}` : ""} · ผู้เข้าร่วม ${oldSet.size} → ${att.length}`.slice(0, 900));
-  return { event_id: eventId, notified };
+  return { event_id: eventId, notified, gcal_sync: rec.gcal_sync, meet_url: rec.meet_url };
+}
+
+// ── Google Calendar (เฟส 5B) ──
+const gEventOf = (t: Record<string, Tab>, rec: Row, att: string[]): GEvent => ({
+  id: rec.event_id, title: rec.title, allDay: yes(rec.all_day), start: rec.start_at, end: rec.end_at, location: rec.location,
+  description: [rec.detail, rec.meet_url && rec.online !== "y" ? `ลิงก์ประชุม: ${rec.meet_url}` : ""].filter(Boolean).join("\n\n"),
+  attendees: att.map((e) => ({ email: e, name: nameOf(t)(e) })), online: rec.online === "y",
+});
+/** ซิงก์นัดหนึ่งกับ Google แล้วบันทึกผล (gcal_event_id / meet_url / gcal_sync) · ไม่ throw */
+async function syncGoogle(t: Record<string, Tab>, rec: Row, att: string[], prev?: Row): Promise<Partial<Row>> {
+  let out: Partial<Row>;
+  try {
+    if (rec.status === "cancelled" || rec.gcal_sync === "off") {
+      // ยกเลิกนัด หรือเลิกติ๊กส่งเชิญ → ยกเลิกใน Google ด้วย
+      if (prev?.gcal_event_id || rec.gcal_event_id) await gcalCancel(rec.gcal_event_id || prev!.gcal_event_id);
+      out = { gcal_sync: rec.status === "cancelled" ? "ok" : "off" };
+    } else {
+      const g = prev?.gcal_event_id || rec.gcal_event_id ? await gcalPatch(gEventOf(t, rec, att)) : await gcalInsert(gEventOf(t, rec, att));
+      out = { gcal_event_id: g.id, gcal_sync: "ok", ...(rec.online === "y" && g.meetUrl ? { meet_url: g.meetUrl } : {}) };
+    }
+  } catch (e) {
+    logError("calendar.gcal", e); // ข้อความไม่มี token (gcal.ts ตัดไว้แล้ว)
+    out = { gcal_sync: "failed" };
+  }
+  await atomicWrite([{ update: CAL_EVENTS_TAB, idCol: "event_id", id: rec.event_id, values: toRow(t[CAL_EVENTS_TAB].headers, { ...rec, ...out }) }]);
+  return out;
+}
+/** ปุ่ม "ลองส่งเชิญอีกครั้ง" (คนสร้าง / Super Admin) */
+export async function retryGoogle(viewer: V, id: string) {
+  if (!gcalEnabled()) throw new CalendarError(409, "ยังไม่ได้ตั้งค่า Google Calendar", "GCAL_OFF");
+  const t = await load(), ev = t[CAL_EVENTS_TAB].rows.find((x) => x.event_id === id), att = ev ? attendeesOf(t, id) : [];
+  if (!ev || !canSeeEvent(viewer, ev, att)) throw new CalendarError(404, "ไม่พบนัดนี้", "NOT_FOUND");
+  if (!canEditEvent(viewer, ev)) throw new CalendarError(403, "เฉพาะคนสร้างและผู้บริหาร", "FORBIDDEN");
+  if (ev.gcal_sync === "off") throw new CalendarError(409, "นัดนี้ไม่ได้ติ๊กส่งเชิญเข้า Google Calendar", "GCAL_OFF");
+  const res = await syncGoogle(t, ev, att.map((a) => lc(a.user_email)), ev.gcal_event_id ? ev : undefined);
+  return { event_id: id, gcal_sync: res.gcal_sync, meet_url: res.meet_url ?? ev.meet_url };
+}
+/** cron: ลองซ้ำนัดที่ส่ง Google ไม่สำเร็จ (ยังไม่จบเกิน 1 วัน) */
+export async function retryFailedGoogle(now = Date.now()) {
+  if (!gcalEnabled() || !(await getD1())) return { retried: 0, ok: 0 };
+  const t = await load(), cutoff = todayBkk(now - 864e5);
+  const due = t[CAL_EVENTS_TAB].rows.filter((e) => e.event_id && (e.gcal_sync === "failed" || (e.gcal_sync === "pending" && now - Date.parse(e.updated_at || "0") > 10 * 60e3)) && dayOf(e.end_at || e.start_at) >= cutoff).slice(0, 20);
+  let ok = 0;
+  for (const ev of due) { const r = await syncGoogle(t, ev, attendeesOf(t, ev.event_id).map((a) => lc(a.user_email)), ev.gcal_event_id ? ev : undefined); if (r.gcal_sync !== "failed") ok++; }
+  return { retried: due.length, ok };
 }
 
 export async function cancelEvent(viewer: V, id: string) {
@@ -209,7 +262,10 @@ export async function cancelEvent(viewer: V, id: string) {
   if (ev.status === "cancelled") return { event_id: id, status: "cancelled" };
   const now = new Date().toISOString(), actor = lc(viewer.email);
   // ยกเลิก = แสดงขีดฆ่า ไม่ลบทิ้ง (gcal_sync ใช้ในเฟส 5B)
-  await atomicWrite([{ update: CAL_EVENTS_TAB, idCol: "event_id", id, values: toRow(t[CAL_EVENTS_TAB].headers, { ...ev, status: "cancelled", updated_by: actor, updated_at: now }) }]);
+  const cancelled = { ...ev, status: "cancelled", updated_by: actor, updated_at: now };
+  await atomicWrite([{ update: CAL_EVENTS_TAB, idCol: "event_id", id, values: toRow(t[CAL_EVENTS_TAB].headers, cancelled) }]);
+  // ยกเลิกใน Google ด้วย (ถ้าเคยส่งเชิญ) · ล้มเหลว = gcal_sync=failed ให้ cron ลองซ้ำ
+  if (gcalEnabled() && ev.gcal_sync && ev.gcal_sync !== "off" && ev.gcal_event_id) await syncGoogle(t, cancelled, [], ev);
   await notify(att.map((a) => ({ to: lc(a.user_email), kind: "calendar" as const, title: `ยกเลิกนัด: ${ev.title}`.slice(0, 300), body: whenText(ev), href: eventHref(id), ref_type: "cal_event_cancel", ref_id: id })), actor);
   await writeAudit(actor, "cal_event_cancel", "cal_event", id, `ยกเลิกนัด ${ev.title} · ${whenText(ev)}`.slice(0, 900));
   return { event_id: id, status: "cancelled" };

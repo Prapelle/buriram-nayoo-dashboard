@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { logError } from "@/lib/log";
 import { migratingResponse } from "@/lib/http-errors";
 import { requireRole } from "@/lib/guard";
-import { calendarFeed, CalendarError, cancelEvent, deleteNote, getEvent, myNotes, saveEvent, saveNote, setNoteDone } from "@/lib/calendar-service";
+import { calendarFeed, CalendarError, cancelEvent, deleteNote, getEvent, myNotes, retryGoogle, saveEvent, saveNote, setNoteDone } from "@/lib/calendar-service";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
     return NextResponse.json(await calendarFeed(v, { from: q.get("from") ?? "", to: q.get("to") ?? "", view: q.get("view") ?? "", as: q.get("as") ?? "", layers: q.get("layers") ?? "" }));
   } catch (e) { return fail(e); }
 }
-// action: event_save · event_cancel · note_save · note_done · note_delete
+// action: event_save · event_cancel · event_gcal_retry · note_save · note_done · note_delete
 export async function POST(req: Request) {
   const g = await requireRole(["admin", "ae", "marketing", "production"]);
   if (!g.ok) return g.res;
@@ -34,6 +34,7 @@ export async function POST(req: Request) {
     switch (b.action) {
       case "event_save": return NextResponse.json(await saveEvent(v, (b.data ?? {}) as Record<string, unknown>, id || undefined));
       case "event_cancel": return NextResponse.json(await cancelEvent(v, id));
+      case "event_gcal_retry": return NextResponse.json(await retryGoogle(v, id)); // เฟส 5B: ลองส่งเชิญ Google อีกครั้ง
       case "note_save": return NextResponse.json(await saveNote(v, (b.data ?? {}) as Record<string, unknown>, id || undefined, b.source === "production" ? "production" : "calendar"));
       case "note_done": return NextResponse.json(await setNoteDone(v, id, b.done === true));
       case "note_delete": return NextResponse.json(await deleteNote(v, id));

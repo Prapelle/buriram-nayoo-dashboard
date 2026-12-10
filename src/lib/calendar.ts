@@ -36,7 +36,8 @@ export function newEventId(): string {
 }
 export const isEventId = (s: string) => /^[a-v0-9]{26}$/.test(s);
 
-export type EventInput = { title: string; kind: string; all_day: boolean; start_at: string; end_at: string; location: string; detail: string; visibility: "company" | "attendees"; meet_url: string; attendees: string[]; groups: string[]; remind_minutes: number };
+export type EventInput = { title: string; kind: string; all_day: boolean; start_at: string; end_at: string; location: string; detail: string; visibility: "company" | "attendees"; meet_url: string; attendees: string[]; groups: string[]; remind_minutes: number;
+  /** เฟส 5B: ส่งเชิญเข้า Google Calendar จากบัญชีบริษัท · ออนไลน์ = สร้างลิงก์ Meet (ต้องส่งเชิญด้วย) */ invite_google: boolean; online: boolean };
 /** ตรวจฟอร์มนัด (all_day: start/end = วันที่ · มีเวลา: start/end = วันที่+เวลา) */
 export function validateEvent(input: Record<string, unknown>): { ok: true; v: EventInput } | { ok: false; errors: Record<string, string> } {
   const s = (k: string) => String(input[k] ?? "").replace(/\r\n?/g, "\n").trim();
@@ -46,7 +47,8 @@ export function validateEvent(input: Record<string, unknown>): { ok: true; v: Ev
     visibility: s("visibility") === "attendees" ? "attendees" : "company", meet_url: s("meet_url"),
     attendees: [...new Set((Array.isArray(input.attendees) ? input.attendees : []).map(lc).filter(Boolean))],
     groups: [...new Set((Array.isArray(input.groups) ? input.groups : []).map((x) => String(x)).filter(Boolean))],
-    remind_minutes: input.remind_minutes === undefined || input.remind_minutes === "" ? DEFAULT_REMIND_MINUTES : Number(input.remind_minutes) };
+    remind_minutes: input.remind_minutes === undefined || input.remind_minutes === "" ? DEFAULT_REMIND_MINUTES : Number(input.remind_minutes),
+    online: input.online === true || yes(input.online), invite_google: input.invite_google === true || yes(input.invite_google) || input.online === true || yes(input.online) };
   if (!v.title) errors.title = "ใส่ชื่อนัด"; else if (v.title.length > 200) errors.title = "ยาวเกิน 200 ตัวอักษร";
   if (!(EVENT_KINDS as readonly string[]).includes(v.kind)) errors.kind = "เลือกประเภท";
   const okStart = all_day ? isDay(v.start_at) : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v.start_at) && isDay(v.start_at.slice(0, 10)) && isTime(v.start_at.slice(11));
