@@ -223,3 +223,18 @@ Facebook Ads ระดับแอด → `META_ADS` · โพสต์เพจ
 **ทางลัด:** ใช้โปรเจกต์ Google Cloud เดิมที่ทำไว้ตอนตั้งค่าล็อกอินแดชบอร์ด (Publish แล้ว มีหน้า Privacy อยู่แล้ว) → เปิด Calendar API + เพิ่ม scope calendar.events ใน Data Access + สร้าง OAuth client ใหม่ตามข้อ 4 · ข้อ 5 ยังล็อกอินด้วยบัญชีบริษัท (การล็อกอินแดชบอร์ดไม่กระทบ เพราะขอแค่ openid/email/profile เหมือนเดิม)
 
 **แก้ปัญหา:** ป้าย "ยังไม่ได้ส่งเชิญ" ค้าง → ดู Logs ของ Worker หา `calendar.gcal` · `invalid_grant` = refresh token หมดอายุ/ถูกเพิกถอน (ทำข้อ 5 ใหม่แล้วอัปเดต `GCAL_REFRESH_TOKEN`) · 403 = ยังไม่ Enable Calendar API หรือ scope ไม่ตรง
+
+## รับนัดจาก LILY (ระบบทีม เฟส 5C, 10/12/2026)
+
+ให้ผู้บริหารสั่งนัดทีมผ่าน LINE (LILY) แล้วแดชบอร์ดเป็นคนสร้างนัด แจ้งเตือนกระดิ่ง และส่งเชิญจากอีเมลบริษัท (ถ้าตั้งค่าเฟส 5B แล้ว)
+
+1. สร้างคีย์ลับยาว ๆ (อย่างน้อย 24 ตัวอักษร) เช่นรันในเครื่อง `openssl rand -hex 32` หรือใช้ตัวสร้างรหัสผ่าน
+2. **Cloudflare → Worker `buriram-nayoo-dashboard` → Settings → Variables and Secrets** เพิ่ม Secret `NAYOO_CAL_KEY` = คีย์จากข้อ 1 → Deploy
+3. **Cloudflare → Worker ของ LILY** เพิ่ม Secret `NAYOO_CAL_KEY` = คีย์เดียวกัน (ใช้ในเฟส L ของ repo lily) และตั้ง `NAYOO_URL` = `https://buriram-nayoo-dashboard.jsuparkit.workers.dev`
+4. ไม่ตั้ง Secret ในข้อ 2 = endpoint ปิด (ตอบ 401 ทุกคำขอ) · เปลี่ยนคีย์ = แก้ทั้งสองฝั่งให้ตรงกัน
+
+**API (สำหรับ LILY)** — header `x-nayoo-key: <คีย์>`
+- `POST /api/calendar/events/external` body `{ request_id, title, start_at, end_at, all_day, location, detail, online, invite_google, visibility, attendees: [ชื่อเล่น | อีเมล | "ทุกคน" | "ทีม Production" | "ทีมขาย"], created_by_email }`
+  → 200 `{ event_id, meet_url, gcal_sync, attendees: [{ name, email }], url }` · ส่ง request_id ซ้ำ = นัดเดิม (`duplicate: true`) · ชื่อไม่รู้จัก = 422 `{ unmatched: [...] }` ไม่สร้างนัด · คีย์ผิด = 401
+  · เวลา: `YYYY-MM-DDTHH:mm` (เวลาไทย) หรือ ISO มีโซน · ทั้งวัน: `YYYY-MM-DD` · created_by_email = อีเมลผู้บริหารที่ล็อกอินแดชบอร์ด
+- `GET /api/calendar/events/external?date=YYYY-MM-DD[&for=อีเมล]` → `{ date, events: [...] }` นัดทั้งบริษัทของวันนั้น (ไม่รวมที่ยกเลิก) + นัดเฉพาะคนที่ถูกแท็กที่ `for` เกี่ยวข้อง — ใช้ทำสรุปเช้า

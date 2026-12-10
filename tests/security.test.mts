@@ -61,9 +61,11 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/people/pitch/route.ts": { GET: VIEW }, // คะแนนพิชชิ่งรายคน: people-guard ใน service (pitch.test.mts)
   "src/app/api/calendar/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] }, // ปฏิทินบริษัท (เฟส 5A): สิทธิ์รายรายการตรวจใน service (calendar.test.mts)
   "src/app/api/cron/calendar/route.ts": "public", // Cron ของ Worker: x-cron-key
+  "src/app/api/calendar/events/external/route.ts": "public", // รับนัดจาก LILY (เฟส 5C): x-nayoo-key — ตรวจด้านล่าง
   "src/app/api/cron/team-daily/route.ts": "public", // Cron ของ Worker: x-cron-key — ตรวจด้านล่าง
 };
 assert.match(read("src/app/api/cron/meta-sync/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");
+{ const ext = read("src/app/api/calendar/events/external/route.ts"); assert.equal((ext.match(/if \(!\(await isLilyRequest\(req\)\)\) return NextResponse\.json\(\{ error: "unauthorized" \}, \{ status: 401 \}\)/g) ?? []).length, 2, "LILY endpoint ต้องตรวจคีย์ก่อนทำงานทั้ง GET และ POST"); }
 assert.match(read("src/app/api/cron/calendar/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");
 assert.match(read("src/app/api/cron/team-daily/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");
 assert.deepEqual(routes.filter((r) => !(r in EXPECT)), [], "พบ API Route ใหม่ที่ยังไม่ได้กำหนดสิทธิ์ในเทสต์นี้ — ต้องตรวจสอบก่อน");

@@ -19,6 +19,7 @@ echo "== raci (หน้าที่ของทีม)"; npx tsx tests/raci.tes
 echo "== calendar (ปฏิทินบริษัท)"; npx tsx tests/calendar.test.mts
 echo "== pitch (คะแนนพิชชิ่ง)"; npx tsx tests/pitch.test.mts
 echo "== gcal (Google Calendar · mock)"; npx tsx tests/gcal.test.mts
+echo "== lily-external (รับนัดจาก LILY)"; npx tsx tests/lily-external.test.mts
 echo "== prod-notes (Production note)"; npx tsx tests/prod-notes.test.mts
 echo "== content-comments (ความคิดเห็นในการ์ด)"; npx tsx tests/content-comments.test.mts
 echo "== crc-sync (แท็ก CRC + ส่งโพสต์ไป CRC)"; npx tsx tests/crc-sync.test.mts

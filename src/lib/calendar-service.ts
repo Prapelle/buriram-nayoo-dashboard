@@ -158,7 +158,8 @@ export async function getEvent(viewer: V, id: string) {
 }
 
 type Pending = NotifInput;
-export async function saveEvent(viewer: V, input: Record<string, unknown>, idRaw?: string) {
+/** opts (เฟส 5C): eventId กำหนดเอง (จาก request_id ของ LILY) · link_type / link_id = ที่มาของนัด */
+export async function saveEvent(viewer: V, input: Record<string, unknown>, idRaw?: string, opts?: { eventId?: string; linkType?: string; linkId?: string }) {
   if (!canWrite(viewer)) throw new CalendarError(403, "Observer สร้างหรือแก้นัดไม่ได้", "FORBIDDEN");
   const val = validateEvent(input);
   if (!val.ok) throw new CalendarError(422, "ข้อมูลไม่ครบหรือไม่ถูกต้อง กรุณาตรวจช่องที่ระบุ", "VALIDATION", val.errors);
@@ -171,12 +172,13 @@ export async function saveEvent(viewer: V, input: Record<string, unknown>, idRaw
   const members = taggable(t), memberSet = new Set(members);
   if (v.attendees.some((e) => !memberSet.has(e))) throw new CalendarError(422, "คนที่แท็กต้องเป็นผู้ใช้ในระบบ", "VALIDATION", { attendees: "มีคนที่ไม่อยู่ในระบบ" });
   const att = [...new Set([...v.attendees, ...expandGroups(v.groups, members, positionsMap(t))])];
-  const now = new Date().toISOString(), actor = lc(viewer.email), eventId = prev?.event_id ?? newEventId();
+  const now = new Date().toISOString(), actor = lc(viewer.email), eventId = prev?.event_id ?? (opts?.eventId && isEventId(opts.eventId) ? opts.eventId : newEventId());
   const rec: Row = { ...Object.fromEntries(CAL_EVENT_COLUMNS.map((c) => [c, ""])), ...(prev ?? {}), event_id: eventId, title: v.title, kind: v.kind, all_day: v.all_day ? "y" : "n", start_at: v.start_at, end_at: v.end_at,
     location: v.location, detail: v.detail, visibility: v.visibility, online: useG && v.online ? "y" : "n", meet_url: v.meet_url,
     // Google: ติ๊กส่งเชิญ = pending (ซิงก์ต่อด้านล่าง) · ไม่ติ๊ก = off · ไม่มี Secret = off เสมอ
     gcal_sync: useG && v.invite_google ? "pending" : "off", status: "active",
-    created_by: prev?.created_by || actor, created_at: prev?.created_at || now, updated_by: actor, updated_at: now, remind_minutes: String(v.remind_minutes) };
+    created_by: prev?.created_by || actor, created_at: prev?.created_at || now, updated_by: actor, updated_at: now, remind_minutes: String(v.remind_minutes),
+    ...(opts?.linkType ? { link_type: opts.linkType, link_id: opts.linkId ?? "" } : {}) };
   const before = prev ? attendeesOf(t, eventId) : [];
   const oldSet = new Map(before.map((a) => [lc(a.user_email), a]));
   const changed = prev ? changedFields(prev, rec) : [];

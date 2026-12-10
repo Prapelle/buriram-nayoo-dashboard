@@ -176,6 +176,11 @@ try {
     assert.equal((await call(`/api/people/pitch?user=${encodeURIComponent(other)}`, { as: who })).status, 403, `${who} คะแนนพิชชิ่งของคนอื่น`);
     for (const pg of ["/pitching", "/pitching/decision"]) assert.ok(redirectedTo(await call(pg, { as: who }), "/"), `${who} เปิด ${pg} ไม่ได้`);
   }
+  // รับนัดจาก LILY (เฟส 5C): ไม่ใช้คุกกี้ล็อกอิน · ไม่มีคีย์/คีย์ผิด = 401 (แม้มีคุกกี้ Super Admin)
+  for (const [m, body] of [["POST", { request_id: "x" }], ["GET", undefined]]) {
+    assert.equal((await call(`/api/calendar/events/external${m === "GET" ? "?date=2027-01-22" : ""}`, { method: m, body })).status, 401);
+    assert.equal((await call(`/api/calendar/events/external${m === "GET" ? "?date=2027-01-22" : ""}`, { as: ADMIN, method: m, body })).status, 401, "คุกกี้ล็อกอินใช้แทนคีย์ไม่ได้");
+  }
   // หน้าสาธารณะสำหรับ Google OAuth consent screen (Privacy / Terms) เปิดได้โดยไม่ต้องล็อกอิน
   for (const pg of ["/privacy", "/terms"]) { const r = await call(pg); assert.equal(r.status, 200, `${pg} ต้องเปิดได้โดยไม่ล็อกอิน`); assert.ok(!redirectedTo(r, "/login")); }
   assert.equal((await call(`/api/people/one-on-one?user=${encodeURIComponent(SALES)}`)).status, 401);

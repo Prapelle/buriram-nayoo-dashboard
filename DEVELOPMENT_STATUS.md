@@ -30,6 +30,7 @@
 | ทีม 4 | ระบบทีม เฟส 4: คะแนนพิชชิ่ง (10/12/2026) | เสร็จ · merge เข้า main แล้ว (10/12/2026) · รายละเอียดหัวข้อ "ระบบทีม เฟส 4" ท้ายไฟล์ |
 | ทีม 5A | ระบบทีม เฟส 5A: ปฏิทินบริษัท (10/12/2026) | เสร็จ · merge เข้า main แล้ว (10/12/2026) · ชั้นอีเวนต์บริษัท merge แล้ว · รายละเอียดหัวข้อ "ระบบทีม เฟส 5A" ท้ายไฟล์ |
 | ทีม 5B | ระบบทีม เฟส 5B: Google Calendar + ลิงก์ Meet จากอีเมลบริษัท (10/12/2026) | เสร็จ · merge เข้า main แล้ว (10/12/2026) · ผู้ใช้ต้องใส่ Secret 3 ค่า (SETUP.md) · รายละเอียดหัวข้อ "ระบบทีม เฟส 5B" ท้ายไฟล์ |
+| ทีม 5C | ระบบทีม เฟส 5C: รับนัดจาก LILY (10/12/2026) | เสร็จ (branch team/phase-5c · ยังไม่ merge) · ผู้ใช้ต้องตั้ง Secret NAYOO_CAL_KEY ทั้งสองฝั่ง (SETUP.md) · รายละเอียดหัวข้อ "ระบบทีม เฟส 5C" ท้ายไฟล์ |
 
 ## ข้อจำกัดของ Audit รอบนี้ (ต้องอ่านก่อน)
 - ตรวจจาก **Source Code, ตัวสร้างโครงสร้าง Sheet (schema.ts) และไฟล์ตัวอย่าง CSV/Excel** เท่านั้น
@@ -1631,3 +1632,19 @@ Master Prompt: "ระบบทีม (หน้าบุคคล · 1:1 · JD 
 
 **ผลทดสอบ:** `npm run build` ผ่าน · gcal 8 · run-all ผ่านทั้งหมด (504) · ยังไม่ได้ทดสอบกับ Google จริง (รอผู้ใช้ใส่ Secret แล้วทำข้อ 7 ใน SETUP.md)
 - เพิ่ม (10/12/2026): หน้าสาธารณะ `/terms` (เงื่อนไขการใช้งาน) + อัปเดต `/privacy` เรื่องสิทธิ์ calendar.events ของบัญชีปฏิทินบริษัท · ลิงก์ Terms ในหน้า login · ใช้กรอก Branding ของ OAuth consent screen เพื่อ Publish app กรณีใช้ Gmail ธรรมดา · HTTP: /privacy, /terms เปิดได้โดยไม่ล็อกอิน
+
+
+---
+
+## ระบบทีม เฟส 5C: รับนัดจาก LILY (10/12/2026)
+
+**ไฟล์ใหม่**
+- `src/lib/calendar-external.ts` — ตรวจคีย์ `x-nayoo-key` = Secret `NAYOO_CAL_KEY` (เทียบ hash เวลาคงที่ · ไม่ตั้ง/สั้นกว่า 24 ตัว = ปิด) · event_id = base32hex ของ SHA-256(`lily:` + request_id) → ส่งซ้ำได้นัดเดิม · จับคู่ชื่อเล่น (team-nicknames) / อีเมล / display_name / กลุ่ม (รวมคำพ้อง ทีมคอนเท้น → ทีม Production, ทั้งทีม → ทุกคน) · แปลงเวลา ISO มีโซน → เวลาไทย · GET รายวัน (ไม่รวมนัดยกเลิก · นัดเฉพาะคนที่ถูกแท็กแสดงเมื่อ `for` เกี่ยวข้อง) · audit ทั้งสร้างและอ่าน
+- `src/app/api/calendar/events/external/route.ts` — POST / GET (ไม่ใช้คุกกี้ล็อกอิน)
+- `tests/lily-external.test.mts` (7 รายการ)
+
+**ไฟล์ที่แก้:** `calendar-service.ts` (`saveEvent` รับ opts: eventId / link_type="lily" / link_id=request_id) · `tests/security.test.mts` (ตรวจว่าทั้ง GET/POST เช็กคีย์ก่อน) · `tests/integration/run.mjs` (ไม่มีคีย์ = 401 แม้มีคุกกี้ Super Admin) · `tests/run-all.sh` · `SETUP.md` (ตั้งคีย์ + สเปก API)
+
+**ใช้ service เดียวกับฟอร์ม:** แจ้งเตือนกระดิ่ง (ถูกแท็ก) · Google Calendar/Meet ตามเฟส 5B (ถ้าตั้งค่าแล้ว) · ผู้สร้างนัด = `created_by_email` (ต้องเป็นผู้ใช้ที่ใช้งานอยู่ ไม่ใช่ Observer)
+
+**ผลทดสอบ:** `npm run build` ผ่าน · lily-external 7 · run-all ผ่านทั้งหมด (511) · HTTP: ไม่มีคีย์ = 401 แม้มีคุกกี้ล็อกอิน
