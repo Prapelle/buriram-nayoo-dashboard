@@ -1661,3 +1661,8 @@ Master Prompt: "ระบบทีม (หน้าบุคคล · 1:1 · JD 
 - API ใหม่ `/api/settings/company` (Admin ขึ้นไป) ใช้ฟังก์ชันเดิม `addHoliday` / `deleteHoliday` / `saveWaitKinds` (+ `getCompanySettings`) · ไม่เปลี่ยนตารางหรือข้อมูล · audit เหมือนเดิม
 - หน้า ตั้งค่าระบบ / ตั้งเป้าประสิทธิภาพรายคน เอาส่วนเหล่านั้นออก เหลือข้อความชี้ไปหน้าใหม่ · คู่มือในระบบและ HANDOVER / OPERATIONS อัปเดตตาม
 - ทดสอบ: security (เมนู + สิทธิ์ API) · HTTP: Admin เปิดหน้า/แก้วันหยุด/สิ่งที่รอ/อีเวนต์/วันจัดงานได้ · AE / Production / Observer / Marketing → 403 · run-all ✓ 520
+
+## ระบบทีม เฟส L: LILY สั่งนัดทีม (repo Prapelle/lily, branch `phase-l` · 10/12/2026)
+- LILY: `team-appt.js` — `นัดทีม …` → AI ร่าง → `ยืนยันนัดทีม` → POST `/api/calendar/events/external` (คีย์ใน header · request_id คงที่ต่อร่าง · created_by_email = OWNER_EMAIL) · `นัดทีมวันนี้/พรุ่งนี้` → GET · สรุปเช้ามีบล็อก "นัดทีมวันนี้" · `สถานะ` ตรวจคีย์ · ไม่ตั้งคีย์ = ปิดเงียบ ๆ
+- ทดสอบ: lily `tests/team-appt.test.mjs` (10 รายการ) + ทดสอบสัญญา API กับ route handler จริงของแดชบอร์ด (สร้างนัด → ขึ้นปฏิทินของคนที่ถูกแท็ก + แจ้งเตือน → นัดทีมพรุ่งนี้แสดงถูก) ผ่าน
+- แดชบอร์ดไม่ต้องแก้โค้ด (ใช้ API เฟส 5C)
