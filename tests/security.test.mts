@@ -56,6 +56,7 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   // ระบบทีม JD (10/12/2026): ตั้งค่า JD = Super Admin · รายคน = ทุก Role เรียกได้ แต่ service ตรวจ people-guard (jd.test.mts)
   "src/app/api/jd/route.ts": ["super_admin"],
   "src/app/api/people/jd/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
+  "src/app/api/raci/route.ts": { GET: VIEW, POST: ["super_admin"] }, // หน้าที่ของทีม (เฟส 3): ทุก Role อ่าน · แก้ = Super Admin
   "src/app/api/cron/team-daily/route.ts": "public", // Cron ของ Worker: x-cron-key — ตรวจด้านล่าง
 };
 assert.match(read("src/app/api/cron/meta-sync/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");

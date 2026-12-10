@@ -162,8 +162,11 @@ try {
     }
     assert.ok(redirectedTo(await call("/settings/jd", { as: who }), "/"), `${who} เปิด /settings/jd ไม่ได้`);
   }
+  // หน้าที่ของทีม RACI (เฟส 3): ทุก Role เปิดหน้า /raci ได้ · แก้รหัส = Super Admin (คนอื่น 403)
+  for (const who of [IMP, SALES, PRD]) assert.equal((await call("/api/raci", { as: who, method: "POST", body: { task_id: "raci-seed-01", user_email: who, code: "R" } })).status, 403, `${who} แก้ RACI`);
+  for (const who of [IMP, SALES, PRD, OBS, MKT]) { const r = await call("/raci", { as: who }); assert.ok(r.status === 200 && !redirectedTo(r, "/"), `${who} เปิด /raci ได้`); }
   assert.equal((await call(`/api/people/one-on-one?user=${encodeURIComponent(SALES)}`)).status, 401);
-  ok("Login", "ระบบทีม 1:1 + JD: Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 · ตั้งค่า JD / ประเมิน JD → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
+  ok("Login", "ระบบทีม 1:1 + JD + RACI (ทุก Role เปิด /raci ได้ แก้ได้เฉพาะ Super Admin): Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 · ตั้งค่า JD / ประเมิน JD → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
 
   console.log("1) Facebook Page Import");
   const daily = { filename: "Sep-01-2026_Sep-30-2026_4677103402520791.csv", text: file("Sep-01-2026_Sep-30-2026_4677103402520791.csv") };

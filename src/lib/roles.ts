@@ -49,7 +49,7 @@ const DATA: Role[] = ["super_admin", "admin"]; // นำเข้า / ส่ง
 const SUPER: Role[] = ["super_admin"];
 
 /** เปิดเมนูระบบทีมตามเฟสที่ทำเสร็จ: false = ซ่อนเมนูและเข้าหน้าไม่ได้ (canAccess ใช้ NAV) · เฟส 1 = /people · เฟส 3 = /raci */
-export const TEAM_LIVE: Record<string, boolean> = { "/people": true, "/raci": false };
+export const TEAM_LIVE: Record<string, boolean> = { "/people": true, "/raci": true };
 
 // Marketing ไม่เห็น Leads/Sales (PII) ตามค่าเริ่มต้น
 export const NAV: NavItem[] = [

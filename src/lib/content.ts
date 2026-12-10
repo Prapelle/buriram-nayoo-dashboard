@@ -10,6 +10,7 @@ import { COMM_DEFS } from "./commission-schema";
 import { MEETING_DEFS } from "./meetings-schema";
 import { OO_DEFS } from "./one-on-one-schema";
 import { JD_DEFS } from "./jd-schema";
+import { RACI_DEFS } from "./raci-schema";
 import { COMMENT_DEFS } from "./content-comments-schema";
 import { CRC_SYNC_DEFS } from "./crc-sync-schema";
 
@@ -174,5 +175,5 @@ export const nextCardCode = (codes: string[]) => `CT-${String(codes.reduce((m, c
 export const NATIVE_DEFS = [
   { name: "CONTENT_CARDS", headers: CARD_COLUMNS }, { name: "CONTENT_MEMBERS", headers: MEMBER_COLUMNS },
   { name: "CONTENT_HISTORY", headers: HISTORY_COLUMNS }, { name: "PRODUCT_SETTINGS", headers: SETTING_COLUMNS }, { name: "CONTENT_WAITS", headers: WAIT_COLUMNS },
-  ...PERF_DEFS, ...NOTIF_DEFS, ...NOTES_DEFS, ...COMMENT_DEFS, ...CRC_SYNC_DEFS, ...COST_DEFS, ...COMM_DEFS, ...MEETING_DEFS, ...OO_DEFS, ...JD_DEFS,
+  ...PERF_DEFS, ...NOTIF_DEFS, ...NOTES_DEFS, ...COMMENT_DEFS, ...CRC_SYNC_DEFS, ...COST_DEFS, ...COMM_DEFS, ...MEETING_DEFS, ...OO_DEFS, ...JD_DEFS, ...RACI_DEFS,
 ];
