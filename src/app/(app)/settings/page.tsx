@@ -18,10 +18,10 @@ export default async function SettingsPage() {
       </div>
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="mb-1 font-semibold">รหัสเปิดดูรหัสผ่าน (Production note)</h2>
-        <p className="mb-4 text-sm text-slate-600">ทุกคนต้องใส่รหัสนี้ก่อนดูรหัสผ่านในหน้า ตั้งค่า → Production note (เห็นได้ 5 นาที) · ระบบเก็บเป็นค่าแฮช ไม่มีใครอ่านรหัสนี้กลับได้ ลืมแล้วให้ตั้งใหม่</p>
+        <p className="mb-4 text-sm text-slate-600">ทุกคนต้องใส่รหัสนี้ก่อนดูรหัสผ่านในหน้า Production → Production note (เห็นได้ 5 นาที) · ระบบเก็บเป็นค่าแฮช ไม่มีใครอ่านรหัสนี้กลับได้ ลืมแล้วให้ตั้งใหม่</p>
         <ProdNoteCode />
       </div>
-      <p className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600">อีเวนต์ (เอกสารบัญชี) · วันจัดอีเวนต์บริษัท · วันหยุดบริษัท · สิ่งที่รอจากลูกค้า ย้ายไปที่ <Link href="/settings/company" className="font-medium text-brand-700 underline">ตั้งค่า → ข้อมูลบริษัท</Link> (Admin แก้ได้)</p>
+      <p className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600">อีเวนต์ (เอกสารบัญชี) · วันจัดอีเวนต์บริษัท · วันหยุดบริษัท · สิ่งที่รอจากลูกค้า ย้ายไปที่ <Link href="/settings/company" className="font-medium text-brand-700 underline">งาน Admin → ข้อมูลบริษัท</Link> (Admin แก้ได้)</p>
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="mb-1 font-semibold">ดึงข้อมูล Facebook อัตโนมัติ</h2>
         <p className="mb-4 text-sm text-slate-600">ทุกวันที่ 1 เวลา 08:00 น. ระบบดึง Facebook Ads (ระดับแอด) · โพสต์เพจที่ลงในเดือนที่แล้ว (ยอดสะสม) · ผู้ชมเพจรายวัน แล้วนำเข้าเหมือนนำเข้า CSV (ดูได้ใน ประวัติการนำเข้า และลบทั้งชุดได้)</p>

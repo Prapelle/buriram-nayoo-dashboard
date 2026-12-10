@@ -74,14 +74,14 @@ export async function getPerfSettings(monthRaw?: string) {
   return { month, positions: POSITIONS, metrics: METRICS, users, targets, holidays, duplicateNames, waitKinds: waitKindsOf(t.APP_CONFIG?.rows ?? []), defaults: defaultTargetsOf(t.APP_CONFIG?.rows ?? []) };
 }
 
-/** ข้อมูลบริษัท (10/12/2026 · ตั้งค่า → ข้อมูลบริษัท · Admin ขึ้นไป): วันหยุดบริษัท + สิ่งที่รอจากลูกค้า */
+/** ข้อมูลบริษัท (10/12/2026 · งาน Admin → ข้อมูลบริษัท · Admin ขึ้นไป): วันหยุดบริษัท + สิ่งที่รอจากลูกค้า */
 export async function getCompanySettings() {
   const t = await load();
   const holidays = t[HOL].rows.filter((r) => r.holiday_date).map((r) => ({ date: r.holiday_date, name: r.name })).sort((a, b) => b.date.localeCompare(a.date));
   return { holidays, waitKinds: waitKindsOf(t.APP_CONFIG?.rows ?? []) };
 }
 
-/** แก้รายการสิ่งที่รอจากลูกค้า (Admin ขึ้นไป — ตั้งค่า → ข้อมูลบริษัท) — รายการเก่าที่เคยใช้แล้วยังอยู่ในประวัติ ไม่กระทบวันที่ที่นับไปแล้ว */
+/** แก้รายการสิ่งที่รอจากลูกค้า (Admin ขึ้นไป — งาน Admin → ข้อมูลบริษัท) — รายการเก่าที่เคยใช้แล้วยังอยู่ในประวัติ ไม่กระทบวันที่ที่นับไปแล้ว */
 export async function saveWaitKinds(raw: unknown, actor: string) {
   const v = validateWaitKinds(raw);
   if (!v.ok) throw new PerfError(422, v.error, "VALIDATION", { kinds: v.error });

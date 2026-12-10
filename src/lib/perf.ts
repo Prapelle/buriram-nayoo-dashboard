@@ -203,7 +203,7 @@ export const METRICS: Metric[] = [
   { key: "admin_office.team_improve", position: "admin_office", weight: 5, score: "improve", label: "บริหารข้อมูลของทีมดีขึ้น (จุด %)", unit: "percent", how: `คะแนนบริหารข้อมูลเฉลี่ยของทีม (AE / Sale / Production) เดือนนี้ − เดือนก่อน ÷ เป้า · ทีมเฉลี่ยถึง ${TEAM_GOOD}% แล้ว = เต็ม`, rule: { kind: "adm_team_improve" } },
 ];
 /**
- * เป้าตั้งต้นต่อตำแหน่ง (6/11/2026 ตามที่ผู้ใช้กำหนด) — Super Admin แก้ได้ที่ ตั้งค่า → ประสิทธิภาพรายคน
+ * เป้าตั้งต้นต่อตำแหน่ง (6/11/2026 ตามที่ผู้ใช้กำหนด) — Super Admin แก้ได้ที่ ทีม → ประสิทธิภาพรายคน
  * ลำดับการใช้เป้า: เป้ารายคนรายเดือน (ถ้ามี) → เป้าตั้งต้นที่ Super Admin แก้ → ค่าในโค้ดนี้
  */
 export const DEFAULT_TARGETS: Record<string, number> = {

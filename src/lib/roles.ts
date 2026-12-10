@@ -76,33 +76,35 @@ export const NAV: NavItem[] = [
   { href: "/account/customers", label: "รายชื่อลูกค้า", roles: SALES, icon: "users", system: "account" },
   { href: "/account/products", label: "Product", roles: SALES, icon: "board", system: "account" },
   { href: "/production/content", label: "งาน Production", roles: ALL, icon: "board", system: "production" },
+  { href: "/settings/production-notes", label: "Production note", roles: ALL, icon: "book", system: "production" }, // ทุกคนดู · Admin+ แก้ · รหัสผ่านต้องใส่รหัสเปิดดู (24/11/2026) · ย้ายมาใต้ งาน Production เฉพาะระบบ Production (10/12/2026)
   { href: "/calendar", label: "ปฏิทินบริษัท", roles: ALL, icon: "calendar", system: "calendar" },
   { href: "/calendar/manual", label: "คู่มือทีมและปฏิทิน", roles: ALL, icon: "book", system: "calendar" }, // เฟส 6 (10/12/2026) // ระบบทีม เฟส 5A (10/12/2026): ทุก Role เปิดได้ · เห็นรายการตามสิทธิ์ (ตรวจที่ API)
-  { href: "/dashboard/import", label: "นำเข้า CSV", roles: ALL, group: "ข้อมูล", icon: "upload", system: "dashboard" },
-  { href: "/dashboard/export", label: "ส่งออกข้อมูล", roles: DATA, group: "ข้อมูล", icon: "download", system: "dashboard" },
-  // ตั้งค่า: เมนูย่อย — ตั้งค่าระบบ (Admin) · คู่มือนำเข้าข้อมูล และ คำอธิบายตัวเลข (ทุก Role)
-  { href: "/settings", label: "ตั้งค่า", roles: ALL, icon: "gear", system: "shared", children: [
-    { href: "/settings", label: "ตั้งค่าระบบ", roles: SUPER, icon: "gear", system: "shared" },
-    { href: "/settings/company", label: "ข้อมูลบริษัท", roles: DATA, icon: "calendar", system: "shared" }, // 10/12/2026: อีเวนต์ + วันจัดงาน · วันหยุดบริษัท · สิ่งที่รอจากลูกค้า — Super Admin / Admin
-    { href: "/settings/targets", label: "เป้าหมายรายเดือน", roles: ALL, icon: "target", system: "dashboard" },
-    { href: "/settings/import-guide", label: "คู่มือนำเข้าข้อมูล", roles: ALL, icon: "book", system: "dashboard" },
-    { href: "/settings/metrics", label: "คำอธิบายตัวเลข", roles: MKT, icon: "info", system: "shared" },
-    { href: "/settings/production-notes", label: "Production note", roles: ALL, icon: "book", system: "shared" }, // ทุกคนดู · Admin+ แก้ · รหัสผ่านต้องใส่รหัสเปิดดู (24/11/2026)
-    { href: "/follow-up", label: "งานต้องตาม", roles: ALL, icon: "board", system: "shared" }, // Admin office (2/12/2026) — คนที่ไม่มีตำแหน่ง Admin office เปิดแล้วเห็นข้อความแจ้ง · ย้ายเข้ากลุ่มตั้งค่า 2/12/2026
+  // จัดเมนูใหม่ (10/12/2026): หัวข้อที่มีเมนูย่อย = กดเพื่อเปิด/ปิด (Sidebar) · งาน Admin / ทีม / ตั้งค่า แสดงทุกระบบ
+  { href: "/follow-up", label: "งาน Admin", roles: ALL, icon: "board", system: "shared", children: [
+    { href: "/settings/company", label: "ข้อมูลบริษัท", roles: DATA, icon: "calendar", system: "shared" }, // อีเวนต์ + วันจัดงาน · วันหยุดบริษัท · สิ่งที่รอจากลูกค้า — Super Admin / Admin
+    { href: "/follow-up", label: "งานต้องตาม", roles: ALL, icon: "board", system: "shared" }, // Admin office (2/12/2026) — คนที่ไม่มีตำแหน่ง Admin office เปิดแล้วเห็นข้อความแจ้ง
     { href: "/meetings", label: "บันทึกประชุม", roles: ALL, icon: "book", system: "shared" }, // 8/12/2026 — ทุกคนดู · Admin office / Super Admin สร้าง
-    { href: "/staff-performance", label: "ประสิทธิภาพรายคน", roles: ALL, icon: "target", system: "shared" },
-    { href: "/commission", label: "ค่าคอม", roles: ALL, icon: "money", system: "shared" }, // ค่าคอมรายเดือน (8/12/2026) — พนักงานเห็นของตัวเอง · Super Admin / Admin เห็นทุกคน // ผลงานเทียบเป้ารายเดือน (5/11/2026) — Admin เห็นทุกคน / AE, Production เห็นของตัวเอง · ย้ายเข้ากลุ่มตั้งค่า 2/12/2026
-    { href: "/settings/performance", label: "ตั้งเป้าประสิทธิภาพรายคน", roles: SUPER, icon: "target", system: "shared" },
-    { href: "/settings/jd", label: "เช็กลิสต์ JD", roles: SUPER, icon: "book", system: "shared" }, // ระบบทีม เฟส 2 (10/12/2026): แม่แบบ JD · นำเข้าจากข้อความ · ผูกคน // ตำแหน่ง / เป้ารายคน / วันหยุด (5/11/2026)
+    { href: "/dashboard/import", label: "นำเข้า CSV", roles: ALL, icon: "upload", system: "shared" }, // ทุก Role เปิดได้ (ไม่มีสิทธิ์นำเข้า = ดูประวัติอย่างเดียว)
+    { href: "/dashboard/export", label: "ส่งออกข้อมูล", roles: DATA, icon: "download", system: "shared" },
   ] },
-  // ระบบทีม (10/12/2026): หน้าบุคคล (1:1 · JD · พิชชิ่ง · หน้าที่) · หน้าที่ของทีม (RACI) — รายการที่เฟสยังไม่ทำซ่อนด้วย TEAM_LIVE
+  // ระบบทีม (10/12/2026): หน้าบุคคล (1:1 · JD · พิชชิ่ง · หน้าที่) · หน้าที่ของทีม (RACI) · ผลงาน / ค่าคอม / ตั้งเป้า / JD — รายการที่เฟสยังไม่ทำซ่อนด้วย TEAM_LIVE
   // ทุก Role เปิดเมนูได้ แต่ข้อมูลรายคนตรวจที่ API/Service ด้วย people-guard.ts (เห็นเฉพาะ Super Admin และเจ้าตัว)
   { href: "/people", label: "ทีม", roles: ALL, icon: "users", system: "shared", children: ([
     { href: "/people", label: "หน้าบุคคล", roles: ALL, icon: "users", system: "shared" },
     { href: "/raci", label: "หน้าที่ของทีม", roles: ALL, icon: "board", system: "shared" },
+    { href: "/staff-performance", label: "ประสิทธิภาพรายคน", roles: ALL, icon: "target", system: "shared" }, // Admin เห็นทุกคน / คนอื่นเห็นของตัวเอง
+    { href: "/commission", label: "ค่าคอม", roles: ALL, icon: "money", system: "shared" }, // พนักงานเห็นของตัวเอง · Super Admin / Admin เห็นทุกคน
+    { href: "/settings/performance", label: "ตั้งเป้าประสิทธิภาพรายคน", roles: SUPER, icon: "target", system: "shared" },
+    { href: "/settings/jd", label: "เช็กลิสต์ JD", roles: SUPER, icon: "book", system: "shared" }, // แม่แบบ JD · นำเข้าจากข้อความ · ผูกคน
     { href: "/pitching", label: "พิชชิ่ง", roles: SUPER, icon: "target", system: "shared" }, // เฟส 4 (10/12/2026): Super Admin เท่านั้น
     { href: "/pitching/decision", label: "สรุปตัดสิน", roles: SUPER, icon: "chart", system: "shared" },
   ] as NavItem[]).filter((c) => TEAM_LIVE[c.href] !== false) },
+  // ตั้งค่า: ตั้งค่าระบบ (Super Admin) · เป้าหมายรายเดือน · คู่มือนำเข้าข้อมูล (รวมคำอธิบายตัวเลข 10/12/2026)
+  { href: "/settings", label: "ตั้งค่า", roles: ALL, icon: "gear", system: "shared", children: [
+    { href: "/settings", label: "ตั้งค่าระบบ", roles: SUPER, icon: "gear", system: "shared" },
+    { href: "/settings/targets", label: "เป้าหมายรายเดือน", roles: ALL, icon: "target", system: "dashboard" },
+    { href: "/settings/import-guide", label: "คู่มือนำเข้าข้อมูล", roles: ALL, icon: "book", system: "dashboard" },
+  ] },
   // คู่มือการใช้งานแบบเป็นขั้นตอน (5/11/2026): อยู่ล่างสุดของเมนูแต่ละระบบ · Dashboard ไม่มี (มี คู่มือนำเข้าข้อมูล / คำอธิบายตัวเลข อยู่แล้ว)
   { href: "/work/manual", label: "คู่มือการใช้งาน", roles: SALES, icon: "book", system: "work" },
   { href: "/account/manual", label: "คู่มือการใช้งาน", roles: SALES, icon: "book", system: "account" },
@@ -146,10 +148,12 @@ export const homeFor = (_role?: string) => "/";
 
 /** สิทธิ์เข้าหน้า (ใช้ NAV เป็นที่เดียว) · หน้าย่อยใช้สิทธิ์ของเมนูที่ยาวที่สุดที่ตรงกัน เช่น /settings/metrics/x → /settings/metrics · /sales/import = นำเข้า (DATA) */
 const EXTRA: Record<string, Role[]> = { "/account/revenue/import": DATA, "/": ALL, "/production": ALL, "/production/reports": ALL, "/production/costs": ["super_admin", "admin"] }; // ต้นทุนงาน / GP = Admin ขึ้นไป (8/12/2026) // /production = มุมมอง Job ในเมนูเดียวกับบอร์ด Content
+/** หน้าที่ไม่มีในเมนูแต่ยังเปิดได้ (รวมหน้าย่อย) · คำอธิบายตัวเลข รวมเข้า คู่มือนำเข้าข้อมูล 10/12/2026 */
+const HIDDEN: NavItem[] = [{ href: "/settings/metrics", label: "คำอธิบายตัวเลข", roles: MKT }];
 export function canAccess(role: Role | null | undefined, path: string): boolean {
   if (!role) return false;
   if (EXTRA[path]) return EXTRA[path].includes(role);
-  const items = NAV.flatMap((n) => [n, ...(n.children ?? [])]).filter((n) => !n.children);
+  const items = [...NAV.flatMap((n) => [n, ...(n.children ?? [])]).filter((n) => !n.children), ...HIDDEN];
   const hit = items.filter((n) => path === n.href || (n.href !== "/" && path.startsWith(n.href + "/"))).sort((a, b) => b.href.length - a.href.length)[0];
   return !!hit && hit.roles.includes(role);
 }

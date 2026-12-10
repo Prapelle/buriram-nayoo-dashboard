@@ -129,7 +129,8 @@ assert.equal(systemOf("/dashboard"), "dashboard"); assert.equal(systemOf("/accou
 { const dev = read("src/app/api/developers/route.ts"); assert.ok(/isMktViewer\(g\.role\)[^\n]*price_thb: ""/.test(dev), "developers GET ต้องตัด price_thb"); }
 const hrefs = (sys: "dashboard" | "work", r: "super_admin" | "ae" | "marketing" | "observer") => navOfSystem(navFor(r), sys).flatMap((n) => n.children ?? [n]).map((n) => n.href);
 const sd = hrefs("dashboard", "super_admin"), sw = hrefs("work", "super_admin");
-assert.ok(sd.every((h) => !h.startsWith("/work")) && sw.every((h) => !h.startsWith("/dashboard")), "เมนูแต่ละระบบต้องไม่มีหน้าของอีกระบบ");
+const SHARED_ADMIN = ["/dashboard/import", "/dashboard/export"]; // งาน Admin แสดงทุกระบบ (10/12/2026)
+assert.ok(sd.every((h) => !h.startsWith("/work")) && sw.every((h) => !h.startsWith("/dashboard") || SHARED_ADMIN.includes(h)), "เมนูแต่ละระบบต้องไม่มีหน้าของอีกระบบ (ยกเว้น งาน Admin)");
 for (const h of ["/lead-report", "/settings"]) assert.ok(sd.includes(h) && sw.includes(h), `${h} ต้องอยู่ทั้งสองระบบ`);
 assert.ok(sd.includes("/settings/targets") && !sw.includes("/settings/targets"));
 for (const x of NAV.flatMap((n) => [n, ...(n.children ?? [])])) assert.ok(x.system === "shared" || x.href.startsWith("/" + x.system) || x.href.startsWith("/settings/"), `${x.href}: path ต้องขึ้นต้นด้วยระบบของเมนู`);
@@ -196,10 +197,26 @@ for (const v of ["สมชาย", "+66 81 234 5678", "-500.25", "0812345678", 
 assert.equal(csvSafe(5), 5); ok("ข้อความที่ขึ้นต้นด้วย = @ + - (ที่ไม่ใช่ตัวเลข/เบอร์โทร) ถูกป้องกันก่อนเปิดใน Excel; ตัวเลข วันที่ ชื่อไทย เบอร์โทร ไม่ถูกแก้");
 {
   const { navFor } = await import("../src/lib/roles");
-  const kids = (r: "super_admin" | "admin" | "marketing" | "ae" | "observer") => navFor(r).find((n) => n.label === "ตั้งค่า");
-  assert.deepEqual(kids("super_admin")!.children!.map((c) => c.href), ["/settings", "/settings/company", "/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/follow-up", "/meetings", "/staff-performance", "/commission", "/settings/performance", "/settings/jd"]); assert.equal(kids("super_admin")!.href, "/settings");
-  assert.deepEqual(kids("admin")!.children!.map((c) => c.href), ["/settings/company", "/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/follow-up", "/meetings", "/staff-performance", "/commission"]);
-  for (const r of ["marketing", "ae", "observer"] as const) assert.deepEqual(kids(r)!.children!.map((c) => c.href), ["/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/follow-up", "/meetings", "/staff-performance", "/commission"], r);
-  ok("เมนู ตั้งค่า: Super Admin เห็นทั้งหมด · Role อื่นเห็น เป้าหมาย / คู่มือนำเข้า / คำอธิบายตัวเลข (ไม่เห็น ตั้งค่าระบบ / ตั้งเป้ารายคน)");
+  // จัดเมนูใหม่ (10/12/2026): งาน Admin · ทีม · ตั้งค่า (กดเปิด/ปิดเมนูย่อย) · Production note อยู่ใต้ งาน Production เฉพาะระบบ Production
+  type R = "super_admin" | "admin" | "marketing" | "ae" | "observer" | "production";
+  const kids = (r: R, label: string) => navFor(r).find((n) => n.label === label)?.children?.map((c) => c.href) ?? [];
+  assert.deepEqual(kids("super_admin", "ตั้งค่า"), ["/settings", "/settings/targets", "/settings/import-guide"]);
+  for (const r of ["admin", "marketing", "ae", "observer", "production"] as const) assert.deepEqual(kids(r, "ตั้งค่า"), ["/settings/targets", "/settings/import-guide"], r);
+  assert.deepEqual(kids("super_admin", "งาน Admin"), ["/settings/company", "/follow-up", "/meetings", "/dashboard/import", "/dashboard/export"]);
+  assert.deepEqual(kids("admin", "งาน Admin"), ["/settings/company", "/follow-up", "/meetings", "/dashboard/import", "/dashboard/export"]);
+  for (const r of ["marketing", "ae", "observer", "production"] as const) assert.deepEqual(kids(r, "งาน Admin"), ["/follow-up", "/meetings", "/dashboard/import"], r);
+  assert.deepEqual(kids("super_admin", "ทีม"), ["/people", "/raci", "/staff-performance", "/commission", "/settings/performance", "/settings/jd", "/pitching", "/pitching/decision"]);
+  for (const r of ["admin", "marketing", "ae", "observer", "production"] as const) assert.deepEqual(kids(r, "ทีม"), ["/people", "/raci", "/staff-performance", "/commission"], r);
+  // งาน Admin / ทีม อยู่ทุกระบบ · Production note เฉพาะระบบ Production ต่อจาก งาน Production
+  for (const sys of ["dashboard", "work", "account", "production", "calendar"] as const) {
+    const m = navOfSystem(navFor("super_admin"), sys);
+    assert.ok(m.some((n) => n.label === "งาน Admin") && m.some((n) => n.label === "ทีม"), sys);
+    assert.equal(m.flatMap((n) => n.children ?? [n]).some((n) => n.href === "/settings/production-notes"), sys === "production", `Production note ใน ${sys}`);
+  }
+  const pm = navOfSystem(navFor("observer"), "production").map((n) => n.href);
+  assert.equal(pm[pm.indexOf("/production/content") + 1], "/settings/production-notes", "Production note ต่อจาก งาน Production");
+  // คำอธิบายตัวเลข: ไม่อยู่ในเมนู แต่ทุก Role ยังเปิดหน้าหัวข้อได้
+  for (const r of ["super_admin", "admin", "marketing", "ae", "observer", "production"] as const) assert.ok(can(r, "/settings/metrics") && can(r, "/settings/metrics/states"), r);
+  ok("เมนูใหม่: งาน Admin (ข้อมูลบริษัท · งานต้องตาม · บันทึกประชุม · นำเข้า · ส่งออก) · ทีม (+ผลงาน · ค่าคอม · ตั้งเป้า · JD) · ตั้งค่า (ตั้งค่าระบบ · เป้าหมาย · คู่มือนำเข้า+คำอธิบายตัวเลข) · Production note ใต้ งาน Production");
 }
 console.log(`\nผ่านทั้งหมด ${pass} รายการ`);

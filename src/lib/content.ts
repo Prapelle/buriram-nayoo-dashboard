@@ -37,7 +37,7 @@ export const MEMBER_COLUMNS = ["member_id", "card_id", "email", "display_name", 
 export const HISTORY_COLUMNS = ["log_id", "card_id", "from_stage", "to_stage", "actor", "at", "note"];
 /** ช่วงที่รอลูกค้า (รอบรีฟ / ตรวจบอร์ด / คอนเฟิร์มงาน) — ใครก็ได้ในการ์ดกดเริ่มรอ / ลูกค้าตอบแล้ว · ended_at ว่าง = ยังรออยู่ */
 export const DEFAULT_WAIT_KINDS = ["รอบรีฟ", "ตรวจบอร์ด", "คอนเฟิร์มงาน", "อื่น ๆ"];
-export const WAIT_KINDS_KEY = "content_wait_kinds"; // APP_CONFIG: คั่นด้วย | — Super Admin แก้ได้ที่ ตั้งค่า → ตั้งเป้าประสิทธิภาพรายคน
+export const WAIT_KINDS_KEY = "content_wait_kinds"; // APP_CONFIG: คั่นด้วย | — Super Admin แก้ได้ที่ ทีม → ตั้งเป้าประสิทธิภาพรายคน
 export const waitKindsOf = (config: Record<string, string>[]) => {
   const v = config.find((r) => r.config_key === WAIT_KINDS_KEY)?.config_value;
   const list = v ? v.split("|").map((x) => x.trim()).filter(Boolean) : [];

@@ -44,7 +44,7 @@ export function computeMonth(inp: CalcInput): CalcResult {
     const k = `${reason}|${source}|${name}`; const x = unmatched.get(k);
     if (x) x.count += n; else unmatched.set(k, { name, reason, source, count: n });
   };
-  /** ผู้ดูแลบอร์ดของตำแหน่งนั้น (ตั้งที่ ตั้งค่า → ตั้งเป้าประสิทธิภาพรายคน) */
+  /** ผู้ดูแลบอร์ดของตำแหน่งนั้น (ตั้งที่ ทีม → ตั้งเป้าประสิทธิภาพรายคน) */
   const holders = (pos: string) => inp.users.filter((u) => u.positions.includes(pos)).map((u) => u.email);
   /**
    * Staff → อีเมลผู้ใช้ · ไม่ตรง/ชื่อซ้ำ → null และบันทึกเป็น unmatched

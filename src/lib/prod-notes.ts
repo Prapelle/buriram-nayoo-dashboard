@@ -4,7 +4,7 @@ import { writeAudit } from "./audit";
 import { NOTE_COLUMNS, NOTES_TAB } from "./prod-notes-schema";
 
 /**
- * Production note (24/11/2026) — ตั้งค่า → Production note
+ * Production note (24/11/2026) — Production → Production note
  * ช่อง: ชื่อระบบ / ลิงก์ / ชื่อผู้ใช้ / รหัสผ่าน · เพิ่มแถวได้เรื่อย ๆ
  * - ดู 3 ช่องแรก: ทุก Role · เพิ่ม / แก้ / ลบ: Admin ขึ้นไป
  * - รหัสผ่าน: เข้ารหัส (AES-GCM, กุญแจมาจาก AUTH_SECRET) ก่อนเก็บ · ไม่ส่งออกจากเซิร์ฟเวอร์จนกว่าจะใส่ "รหัสเปิดดู" ถูก

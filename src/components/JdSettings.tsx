@@ -5,7 +5,7 @@ import { btn } from "./PageHeader";
 import { parseImport } from "@/lib/jd";
 import { thMonth } from "@/lib/thdate";
 
-/** ตั้งค่า → เช็กลิสต์ JD (ระบบทีม เฟส 2, Super Admin): แม่แบบ JD · นำเข้าจากข้อความ · แก้ข้อ · ผูกคน */
+/** ทีม → เช็กลิสต์ JD (ระบบทีม เฟส 2, Super Admin): แม่แบบ JD · นำเข้าจากข้อความ · แก้ข้อ · ผูกคน */
 type Item = { item_id: string; section: string; text: string; baseline: boolean; sort_order: number; touched: boolean };
 type Tpl = { jd_id: string; title: string; kind: string; position_key: string; version: number; active: boolean; source_link: string; touched: boolean; items: Item[] };
 type AssignRow = { assign_id: string; user_email: string; name: string; jd_id: string; target_month: string; status: string };

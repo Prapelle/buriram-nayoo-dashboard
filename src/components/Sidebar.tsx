@@ -64,6 +64,7 @@ export function AppShell({ items: allItems, systems, email, role, signOutAction,
   const picker = path === "/"; // หน้าเลือกระบบ: ไม่มีเมนูด้านข้าง
   const items = navOfSystem(allItems, sys);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({}); // หัวข้อที่มีเมนูย่อย: ผู้ใช้กดเปิด/ปิดเอง (ไม่ตั้ง = เปิดเมื่ออยู่ในหน้าของหัวข้อนั้น)
   const [rail, setRail] = useState(false); // จอใหญ่: ย่อเหลือไอคอน
   const [badges, setBadges] = useState<Record<string, number>>({});
 
@@ -164,12 +165,22 @@ export function AppShell({ items: allItems, systems, email, role, signOutAction,
               const head = n.group && n.group !== lastGroup ? n.group : null; lastGroup = n.group ?? lastGroup;
               const heading = head && (compact ? <hr key={"g" + head} className="my-2 border-slate-200" /> : <div key={"g" + head} className="mt-3 px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{head}</div>);
               if (n.children) {
-                // เมนูย่อย: ตรงพอดี หรือเป็นหน้าย่อยของเมนูนั้น (เมนูย่อยที่ยาวกว่าชนะ)
-                const hit = [...n.children].sort((a, b) => b.href.length - a.href.length).find((c) => path === c.href || path.startsWith(c.href + "/"));
+                // เมนูย่อย: ตรงพอดี หรือเป็นหน้าย่อยของเมนูนั้น (เมนูย่อยที่ยาวกว่าชนะ) · "/settings" (ตั้งค่าระบบ) นับเฉพาะตรงพอดี
+                // คำอธิบายตัวเลข (/settings/metrics) อยู่ใน คู่มือนำเข้าข้อมูล (10/12/2026)
+                const here = path.startsWith("/settings/metrics") ? "/settings/import-guide" : path;
+                const hit = [...n.children].sort((a, b) => b.href.length - a.href.length).find((c) => here === c.href || (c.href !== "/settings" && here.startsWith(c.href + "/")));
+                // กดหัวข้อเพื่อเปิด/ปิดเมนูย่อย (10/12/2026) · เปิดเองเมื่ออยู่ในหน้าของหัวข้อนั้น · โหมดไอคอนแสดงทุกเมนูย่อย
+                const open = compact || (openGroups[n.label] ?? !!hit);
                 return (
                   <div key={n.label} className="flex flex-col gap-0.5">
-                    {compact ? <hr className="my-2 border-slate-200" /> : <span className={`mt-3 flex items-center gap-2.5 rounded-md px-3 py-2 text-sm ${hit ? "font-semibold text-slate-900" : "text-slate-700"}`}><Icon name={n.icon} />{n.label}</span>}
-                    {n.children.map((c) => link(c, hit?.href === c.href, true))}
+                    {compact ? <hr className="my-2 border-slate-200" /> : (
+                      <button type="button" onClick={() => setOpenGroups((g) => ({ ...g, [n.label]: !open }))} aria-expanded={open}
+                        className={`mt-1 flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100 ${hit ? "font-semibold text-slate-900" : "text-slate-700"}`}>
+                        <Icon name={n.icon} /><span className="min-w-0 flex-1 truncate">{n.label}</span>
+                        <svg viewBox="0 0 20 20" width="14" height="14" fill="currentColor" aria-hidden="true" className={`shrink-0 text-slate-400 transition-transform ${open ? "rotate-90" : ""}`}><path d="M7.5 4.5 13 10l-5.5 5.5-1.4-1.4L10.2 10 6.1 5.9z" /></svg>
+                      </button>
+                    )}
+                    {open && n.children.map((c) => link(c, hit?.href === c.href, true))}
                   </div>
                 );
               }

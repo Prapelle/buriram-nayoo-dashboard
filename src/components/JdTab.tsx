@@ -69,7 +69,7 @@ export function JdTab({ email }: { email: string }) {
   return (
     <div className="space-y-4">
       <Notice msg={msg} onClose={() => setMsg(null)} />
-      {!d.assignments.length && <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">ยังไม่ได้ผูก JD{d.canAssess ? " — ผูกได้ที่ ตั้งค่า → เช็กลิสต์ JD" : ""}</p>}
+      {!d.assignments.length && <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">ยังไม่ได้ผูก JD{d.canAssess ? " — ผูกได้ที่ ทีม → เช็กลิสต์ JD" : ""}</p>}
       {list.map((a) => {
         const sections = [...new Set(a.items.map((i) => i.section))];
         return (

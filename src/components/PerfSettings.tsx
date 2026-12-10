@@ -22,7 +22,7 @@ async function call(body: Record<string, unknown>) {
   return j;
 }
 
-/** ตั้งค่าประสิทธิภาพรายคน (Super Admin): ตำแหน่ง · เป้ารายเดือน (วันหยุด / สิ่งที่รอจากลูกค้า ย้ายไป ตั้งค่า → ข้อมูลบริษัท 10/12/2026) */
+/** ตั้งค่าประสิทธิภาพรายคน (Super Admin): ตำแหน่ง · เป้ารายเดือน (วันหยุด / สิ่งที่รอจากลูกค้า ย้ายไป งาน Admin → ข้อมูลบริษัท 10/12/2026) */
 export function PerfSettings() {
   const [month, setMonth] = useState(monthNow());
   const [data, setData] = useState<Settings | null>(null);
@@ -154,7 +154,7 @@ export function PerfSettings() {
         </button>
       </section>
 
-      <p className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600">วันหยุดบริษัท และ สิ่งที่รอจากลูกค้า ย้ายไปที่ <a href="/settings/company" className="font-medium text-brand-700 underline">ตั้งค่า → ข้อมูลบริษัท</a> (Admin แก้ได้)</p>
+      <p className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600">วันหยุดบริษัท และ สิ่งที่รอจากลูกค้า ย้ายไปที่ <a href="/settings/company" className="font-medium text-brand-700 underline">งาน Admin → ข้อมูลบริษัท</a> (Admin แก้ได้)</p>
     </div>
   );
 }

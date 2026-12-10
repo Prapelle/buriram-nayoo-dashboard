@@ -15,7 +15,7 @@ export default async function MetricsTopic({ params }: { params: Promise<{ id: s
   const s = SECTIONS.find((x) => x.id === id);
   return (
     <section className="max-w-5xl space-y-4">
-      <Link href="/settings/metrics" className="text-sm underline">← สารบัญคำอธิบายตัวเลข</Link>
+      <Link href="/settings/import-guide#metrics" className="text-sm underline">← คำอธิบายตัวเลข (คู่มือนำเข้าข้อมูล)</Link>
       {!s ? (
         <article className="space-y-2 rounded-xl border border-slate-200 bg-white p-5">
           <h1 className="text-xl font-bold">สถานะของตัวเลข</h1>

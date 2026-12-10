@@ -1,7 +1,7 @@
 import { requirePage } from "@/lib/page-guard";
 import { JdSettings } from "@/components/JdSettings";
 
-/** ตั้งค่า → เช็กลิสต์ JD (ระบบทีม เฟส 2, 10/12/2026) — Super Admin เท่านั้น (เมนู + API) */
+/** ทีม → เช็กลิสต์ JD (ระบบทีม เฟส 2, 10/12/2026) — Super Admin เท่านั้น (เมนู + API) */
 export default async function JdSettingsPage() {
   await requirePage("/settings/jd");
   return (

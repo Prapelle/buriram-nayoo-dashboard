@@ -51,7 +51,7 @@ await t("เมนูทีม: ทุก Role เห็น หน้าบุ�
   for (const r of ROLES) {
     const team = R.navFor(r).find((n) => n.label === "ทีม");
     assert.ok(team, r);
-    assert.deepEqual(team!.children!.map((c) => c.href), ["/people", ...(R.TEAM_LIVE["/raci"] ? ["/raci"] : []), ...(r === "super_admin" ? ["/pitching", "/pitching/decision"] : [])]);
+    assert.deepEqual(team!.children!.map((c) => c.href), ["/people", ...(R.TEAM_LIVE["/raci"] ? ["/raci"] : []), "/staff-performance", "/commission", ...(r === "super_admin" ? ["/settings/performance", "/settings/jd", "/pitching", "/pitching/decision"] : [])]);
     assert.equal(R.canAccess(r, "/pitching"), r === "super_admin", "พิชชิ่ง = Super Admin เท่านั้น");
     assert.equal(R.canAccess(r, "/people/someone%40example.com"), true);
     assert.equal(R.canAccess(r, "/raci"), !!R.TEAM_LIVE["/raci"]);

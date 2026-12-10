@@ -93,7 +93,7 @@ export async function notifyDev(prev: Row | null, rec: Row, actor: string) {
   } catch (e) { logError("notify.dev", e); }
 }
 
-/** ผู้ใช้ที่มีตำแหน่ง Production (ตั้งค่า → ตั้งเป้าประสิทธิภาพรายคน → ตำแหน่ง) */
+/** ผู้ใช้ที่มีตำแหน่ง Production (ทีม → ตั้งเป้าประสิทธิภาพรายคน → ตำแหน่ง) */
 async function productionEmails(): Promise<string[]> {
   try {
     const t = await readTabs(["PERF_POSITIONS", "APP_USERS"]);

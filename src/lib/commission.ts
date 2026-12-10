@@ -180,7 +180,7 @@ export function computeCommission(inp: CommInput): CommResult {
   const pts = members.reduce((a, m) => a + m.points, 0);
   const on = gp > 0 ? 1 : 0;
   if (gp < 0) notes.push(`GP งาน Production เดือนนี้ติดลบ (${gp.toLocaleString()} บาท) — ค่าคอม Team Production = 0`);
-  if (comps.length && !members.length) notes.push("ยังไม่มีใครมีตำแหน่ง Production (ตั้งที่ ตั้งค่า → ตั้งเป้าประสิทธิภาพรายคน) — ค่าคอม Team Production ไม่มีคนรับ");
+  if (comps.length && !members.length) notes.push("ยังไม่มีใครมีตำแหน่ง Production (ตั้งที่ ทีม → ตั้งเป้าประสิทธิภาพรายคน) — ค่าคอม Team Production ไม่มีคนรับ");
   if (pts > 0) for (const m of members) {
     if (!m.points) continue;
     const share = m.points / pts;

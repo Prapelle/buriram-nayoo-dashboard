@@ -44,7 +44,7 @@ async function current() {
 }
 
 export async function getFollowList(viewer: { email: string; role: string }) {
-  if (!(await canAct(viewer.email, viewer.role))) throw new PerfError(403, "หน้านี้สำหรับ Admin office — ให้ Super Admin ตั้งตำแหน่งที่ ตั้งค่า → ตั้งเป้าประสิทธิภาพรายคน", "FORBIDDEN");
+  if (!(await canAct(viewer.email, viewer.role))) throw new PerfError(403, "หน้านี้สำหรับ Admin office — ให้ Super Admin ตั้งตำแหน่งที่ ทีม → ตั้งเป้าประสิทธิภาพรายคน", "FORBIDDEN");
   const { t, items } = await current();
   const nameOf = (e: string) => { const u = t.APP_USERS.find((x) => norm(x.email) === norm(e)); return (u?.display_name || e.split("@")[0] || "").trim(); };
   const finance = ["super_admin", "admin", "ae"].includes(normRole(viewer.role) ?? "");

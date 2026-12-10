@@ -1,15 +1,19 @@
 import { requirePage } from "@/lib/page-guard";
 import Link from "next/link";
 import { GUIDES } from "@/lib/guides/import-guide";
+import { SECTIONS } from "@/lib/guides/metrics";
 
-// สารบัญคู่มือนำเข้าข้อมูล — กดหัวข้อเพื่อเปิดหน้าของแพลตฟอร์มนั้น (ไม่แสดงเนื้อหาทั้งหมดในหน้าเดียว)
+// คำอธิบายตัวเลข (รวมมาไว้หน้านี้ 10/12/2026): กดหัวข้อเพื่อเปิด /settings/metrics/<id>
+const METRIC_TOPICS = () => [{ id: "states", title: "สถานะของตัวเลข", desc: "รอข้อมูล · N/A · ข้อมูลไม่ครบ · Missing Data · % เปรียบเทียบ" }, ...SECTIONS.map((s) => ({ id: s.id, title: s.title, desc: `${s.items.length} ตัวเลข · ${s.items.slice(0, 3).map((m) => m.name).join(", ")}${s.items.length > 3 ? " ..." : ""}` }))];
+
+// สารบัญคู่มือนำเข้าข้อมูล + คำอธิบายตัวเลข — กดหัวข้อเพื่อเปิดหน้าของหัวข้อนั้น (ไม่แสดงเนื้อหาทั้งหมดในหน้าเดียว)
 export default async function ImportGuideIndex() {
   await requirePage("/settings/import-guide");
   return (
     <section className="max-w-4xl space-y-5">
       <div>
         <h1 className="text-[26px] font-bold tracking-tight">คู่มือนำเข้าข้อมูล</h1>
-        <p className="text-sm text-slate-500">เลือกแพลตฟอร์มเพื่อดูวิธีดาวน์โหลดไฟล์ แล้วนำเข้าที่หน้า <Link href="/dashboard/import" className="underline">นำเข้า CSV</Link></p>
+        <p className="text-sm text-slate-500">เลือกแพลตฟอร์มเพื่อดูวิธีดาวน์โหลดไฟล์ แล้วนำเข้าที่หน้า <Link href="/dashboard/import" className="underline">นำเข้า CSV</Link> · ที่มาและสูตรของตัวเลขดูที่ <a href="#metrics" className="underline">คำอธิบายตัวเลข</a> ด้านล่าง</p>
       </div>
       <nav aria-label="สารบัญ" className="grid gap-3 sm:grid-cols-2">
         {GUIDES.map((g) => (
@@ -30,6 +34,20 @@ export default async function ImportGuideIndex() {
         </ol>
       </div>
       <p className="text-xs text-slate-500">LINE OA ไม่มีไฟล์นำเข้า — กรอกยอดรายเดือนที่หน้า LINE OA · Leads กรอกที่หน้า Leads</p>
+      <div id="metrics" className="scroll-mt-20 space-y-3 pt-2">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">คำอธิบายตัวเลข</h2>
+          <p className="text-sm text-slate-500">เลือกหัวข้อเพื่อดูที่มา สูตร และวิธีใช้ตัวเลข</p>
+        </div>
+        <nav aria-label="คำอธิบายตัวเลข" className="grid gap-3 sm:grid-cols-2">
+          {METRIC_TOPICS().map((t) => (
+            <Link key={t.id} href={`/settings/metrics/${t.id}`} className="rounded-xl border border-slate-200 bg-white p-4 hover:border-slate-400 hover:bg-slate-50">
+              <div className="font-semibold">{t.title}</div>
+              <div className="mt-1 text-xs text-slate-500">{t.desc}</div>
+            </Link>
+          ))}
+        </nav>
+      </div>
     </section>
   );
 }
