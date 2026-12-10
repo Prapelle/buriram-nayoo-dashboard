@@ -214,4 +214,12 @@ Facebook Ads ระดับแอด → `META_ADS` · โพสต์เพจ
 7. **ทดสอบ:** ปฏิทิน → ＋ → นัดหมาย → ติ๊ก "ส่งเชิญเข้า Google Calendar" + "ออนไลน์ (Google Meet)" → แท็กตัวเอง → บันทึก → ต้องได้อีเมลเชิญจาก calendar@ และรายละเอียดนัดในแดชบอร์ดมีปุ่ม "เข้าประชุมออนไลน์"
 
 **การทำงาน:** ผู้เข้าร่วม = อีเมลที่ล็อกอินแดชบอร์ดของคนที่ถูกแท็ก · แก้วันเวลา/สถานที่/ผู้เข้าร่วม → อัปเดตใน Google และส่งอีเมลแจ้ง · ยกเลิกนัด → ยกเลิกใน Google · เลิกติ๊กส่งเชิญ → ยกเลิกใน Google · Google ล่ม/Secret ผิด → นัดยังบันทึกในแดชบอร์ด ขึ้นป้าย "ยังไม่ได้ส่งเชิญ" + ปุ่มลองใหม่ และ cron (ทุก 15 นาที) ลองซ้ำให้ · ใช้รหัสนัดของแดชบอร์ดเป็นรหัสใน Google จึงไม่เกิดนัดซ้ำแม้กดซ้ำ
+**ใช้ Gmail ธรรมดา (@gmail.com) แทน Workspace:** ข้อ 3 เลือก Audience = **External** แล้วต้อง **Publish app** (สถานะ In production) — ค้างที่ Testing refresh token หมดอายุทุก 7 วัน · การ Publish ต้องกรอกในหน้า Branding:
+- App home page: `https://buriram-nayoo-dashboard.jsuparkit.workers.dev/login`
+- Privacy policy: `https://buriram-nayoo-dashboard.jsuparkit.workers.dev/privacy`
+- Terms of service: `https://buriram-nayoo-dashboard.jsuparkit.workers.dev/terms`
+- Authorized domains: `jsuparkit.workers.dev`
+ไม่ต้องยื่น Verification (มีบัญชีเดียวที่อนุญาต) · ข้อ 5 จะเจอหน้า "Google hasn't verified this app" → Advanced → Go to … (unsafe) → Allow · Meet ของบัญชีฟรี: ประชุม 3 คนขึ้นไปจำกัด 60 นาที
+**ทางลัด:** ใช้โปรเจกต์ Google Cloud เดิมที่ทำไว้ตอนตั้งค่าล็อกอินแดชบอร์ด (Publish แล้ว มีหน้า Privacy อยู่แล้ว) → เปิด Calendar API + เพิ่ม scope calendar.events ใน Data Access + สร้าง OAuth client ใหม่ตามข้อ 4 · ข้อ 5 ยังล็อกอินด้วยบัญชีบริษัท (การล็อกอินแดชบอร์ดไม่กระทบ เพราะขอแค่ openid/email/profile เหมือนเดิม)
+
 **แก้ปัญหา:** ป้าย "ยังไม่ได้ส่งเชิญ" ค้าง → ดู Logs ของ Worker หา `calendar.gcal` · `invalid_grant` = refresh token หมดอายุ/ถูกเพิกถอน (ทำข้อ 5 ใหม่แล้วอัปเดต `GCAL_REFRESH_TOKEN`) · 403 = ยังไม่ Enable Calendar API หรือ scope ไม่ตรง

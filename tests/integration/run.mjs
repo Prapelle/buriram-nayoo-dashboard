@@ -176,6 +176,8 @@ try {
     assert.equal((await call(`/api/people/pitch?user=${encodeURIComponent(other)}`, { as: who })).status, 403, `${who} คะแนนพิชชิ่งของคนอื่น`);
     for (const pg of ["/pitching", "/pitching/decision"]) assert.ok(redirectedTo(await call(pg, { as: who }), "/"), `${who} เปิด ${pg} ไม่ได้`);
   }
+  // หน้าสาธารณะสำหรับ Google OAuth consent screen (Privacy / Terms) เปิดได้โดยไม่ต้องล็อกอิน
+  for (const pg of ["/privacy", "/terms"]) { const r = await call(pg); assert.equal(r.status, 200, `${pg} ต้องเปิดได้โดยไม่ล็อกอิน`); assert.ok(!redirectedTo(r, "/login")); }
   assert.equal((await call(`/api/people/one-on-one?user=${encodeURIComponent(SALES)}`)).status, 401);
   ok("Login", "ระบบทีม 1:1 + JD + RACI + ปฏิทิน + พิชชิ่ง (คนอื่นนอกจาก Super Admin → 403 ทั้งจัดการรอบ ให้คะแนน สรุปตัดสิน และคะแนนรายคนของคนอื่น) (ทุก Role เปิด /raci, /calendar ได้ · แก้ RACI เฉพาะ Super Admin · Observer สร้างนัด/โน้ตไม่ได้): Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 · ตั้งค่า JD / ประเมิน JD → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
 

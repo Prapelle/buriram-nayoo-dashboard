@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </p>
       )}
       <GoogleButton />
-      <p className="text-center text-xs text-slate-500"><Link href="/privacy" className="underline">นโยบายความเป็นส่วนตัว (Privacy Policy)</Link></p>
+      <p className="text-center text-xs text-slate-500"><Link href="/privacy" className="underline">นโยบายความเป็นส่วนตัว (Privacy Policy)</Link> · <Link href="/terms" className="underline">เงื่อนไขการใช้งาน (Terms)</Link></p>
     </main>
   );
 }

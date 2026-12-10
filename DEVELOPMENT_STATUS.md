@@ -1630,3 +1630,4 @@ Master Prompt: "ระบบทีม (หน้าบุคคล · 1:1 · JD 
 **สถานะ gcal_sync:** off (ไม่ส่งเชิญ / ไม่มี Secret) · pending (กำลังส่ง — ค้างเกิน 10 นาที cron ลองซ้ำ) · ok · failed
 
 **ผลทดสอบ:** `npm run build` ผ่าน · gcal 8 · run-all ผ่านทั้งหมด (504) · ยังไม่ได้ทดสอบกับ Google จริง (รอผู้ใช้ใส่ Secret แล้วทำข้อ 7 ใน SETUP.md)
+- เพิ่ม (10/12/2026): หน้าสาธารณะ `/terms` (เงื่อนไขการใช้งาน) + อัปเดต `/privacy` เรื่องสิทธิ์ calendar.events ของบัญชีปฏิทินบริษัท · ลิงก์ Terms ในหน้า login · ใช้กรอก Branding ของ OAuth consent screen เพื่อ Publish app กรณีใช้ Gmail ธรรมดา · HTTP: /privacy, /terms เปิดได้โดยไม่ล็อกอิน

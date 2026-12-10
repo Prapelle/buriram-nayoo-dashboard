@@ -10,11 +10,14 @@ export default function PrivacyPage() {
   return (
     <main className="mx-auto max-w-3xl space-y-3 p-6 text-sm leading-relaxed text-slate-700">
       <h1 className="text-[26px] font-bold tracking-tight text-slate-900">นโยบายความเป็นส่วนตัว (Privacy Policy)</h1>
-      <p className="text-slate-500">Buriram NAYOO Marketing Dashboard · ปรับปรุงล่าสุด 30 ตุลาคม 2026</p>
+      <p className="text-slate-500">Buriram NAYOO Marketing Dashboard · ปรับปรุงล่าสุด 10 ธันวาคม 2026</p>
       <p>Buriram NAYOO Marketing Dashboard (&quot;ระบบ&quot;) เป็นเครื่องมือภายในสำหรับทีมการตลาดและฝ่ายขายของบุรีรัมย์น่าอยู่ ใช้ได้เฉพาะผู้ที่ผู้ดูแลระบบเพิ่มสิทธิ์ไว้แล้วเท่านั้น</p>
 
       <H>1. ข้อมูลที่เราได้รับจากบัญชี Google</H>
       <p>เมื่อเข้าสู่ระบบด้วย Google ระบบขอเฉพาะสิทธิ์พื้นฐาน (openid, email, profile) และใช้เฉพาะ <b>อีเมล</b> และ <b>ชื่อ</b> ของบัญชี เพื่อยืนยันตัวตนและตรวจว่าอีเมลนั้นได้รับสิทธิ์ใช้งานหรือไม่ · ระบบไม่เข้าถึง Gmail, Google Drive, รายชื่อติดต่อ หรือข้อมูลอื่นในบัญชี Google ของผู้ใช้</p>
+
+      <H>1.1 บัญชีปฏิทินของบริษัท (Google Calendar)</H>
+      <p>บัญชี Google กลางของบริษัทหนึ่งบัญชีอนุญาตสิทธิ์ <b>calendar.events</b> ให้ระบบ เพื่อสร้าง แก้ไข และยกเลิก <b>นัดหมายของทีมที่สร้างจากระบบเท่านั้น</b> ในปฏิทินของบัญชีนั้น ส่งอีเมลเชิญถึงพนักงานที่ถูกแท็ก และสร้างลิงก์ Google Meet ของนัดนั้น · ระบบไม่อ่าน ไม่คัดลอก และไม่แก้ไขนัดอื่นในปฏิทิน · พนักงานคนอื่นไม่ต้องให้สิทธิ์ปฏิทินของตนเอง · ข้อมูลที่ส่งไป Google มีเพียงชื่อนัด วันเวลา สถานที่ รายละเอียด และอีเมลของผู้เข้าร่วม</p>
 
       <H>2. การใช้และการเก็บข้อมูล</H>
       <ul className="list-disc space-y-1 pl-5">
@@ -33,9 +36,9 @@ export default function PrivacyPage() {
       <hr className="my-6" />
       <div lang="en" className="space-y-2 text-slate-600">
         <h2 className="text-base font-semibold text-slate-800">Summary (English)</h2>
-        <p>Buriram NAYOO Marketing Dashboard is an internal tool for authorized staff only. Google Sign-In requests only the basic openid, email and profile scopes; we use the account email and name solely to authenticate users and check their access role. We do not access other Google account data, and we do not sell or share user data. Business data is stored in the organization&apos;s Google Sheet. Use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Contact the administrator (the support email shown on the Google consent screen) to request account removal.</p>
+        <p>Buriram NAYOO Marketing Dashboard is an internal tool for authorized staff only. Google Sign-In requests only the basic openid, email and profile scopes; we use the account email and name solely to authenticate users and check their access role. One company-owned Google account additionally grants the calendar.events scope so the system can create, update and cancel only the team events it creates (sending invitations to tagged staff and generating Google Meet links); it does not read or modify any other calendar events. We do not access other Google account data, and we do not sell or share user data. Business data is stored in the organization&apos;s Google Sheet. Use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Contact the administrator (the support email shown on the Google consent screen) to request account removal.</p>
       </div>
-      <p className="pt-4"><Link href="/login" className="underline">← เข้าสู่ระบบ</Link></p>
+      <p className="pt-4"><Link href="/login" className="underline">← เข้าสู่ระบบ</Link> · <Link href="/terms" className="underline">เงื่อนไขการใช้งาน (Terms of Service)</Link></p>
     </main>
   );
 }
