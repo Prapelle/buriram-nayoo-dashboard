@@ -169,8 +169,15 @@ try {
   for (const who of [IMP, SALES, PRD, OBS, MKT]) { const r = await call("/calendar", { as: who }); assert.ok(r.status === 200 && !redirectedTo(r, "/"), `${who} เปิด /calendar ได้`); }
   for (const action of ["event_save", "note_save", "event_cancel", "note_delete"]) assert.equal((await call("/api/calendar", { as: OBS, method: "POST", body: { action, data: {} } })).status, 403, `Observer ${action}`);
   assert.equal((await call("/api/calendar?from=2027-01-01&to=2027-01-31")).status, 401);
+  // พิชชิ่ง (เฟส 4): จัดการรอบ/ให้คะแนน/สรุปตัดสิน = Super Admin · คะแนนรายคนของคนอื่น = 403
+  for (const [who, other] of [[IMP, SALES], [SALES, IMP], [OBS, SALES], [PRD, SALES]]) {
+    for (const q of ["", "?decision=1", "?round=x"]) assert.equal((await call(`/api/pitch${q}`, { as: who })).status, 403, `${who} GET /api/pitch${q}`);
+    if (who !== OBS) for (const action of ["round_save", "scores_save", "round_close"]) assert.equal((await call("/api/pitch", { as: who, method: "POST", body: { action, id: "x", data: {} } })).status, 403, `${who} ${action}`);
+    assert.equal((await call(`/api/people/pitch?user=${encodeURIComponent(other)}`, { as: who })).status, 403, `${who} คะแนนพิชชิ่งของคนอื่น`);
+    for (const pg of ["/pitching", "/pitching/decision"]) assert.ok(redirectedTo(await call(pg, { as: who }), "/"), `${who} เปิด ${pg} ไม่ได้`);
+  }
   assert.equal((await call(`/api/people/one-on-one?user=${encodeURIComponent(SALES)}`)).status, 401);
-  ok("Login", "ระบบทีม 1:1 + JD + RACI + ปฏิทิน (ทุก Role เปิด /raci, /calendar ได้ · แก้ RACI เฉพาะ Super Admin · Observer สร้างนัด/โน้ตไม่ได้): Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 · ตั้งค่า JD / ประเมิน JD → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
+  ok("Login", "ระบบทีม 1:1 + JD + RACI + ปฏิทิน + พิชชิ่ง (คนอื่นนอกจาก Super Admin → 403 ทั้งจัดการรอบ ให้คะแนน สรุปตัดสิน และคะแนนรายคนของคนอื่น) (ทุก Role เปิด /raci, /calendar ได้ · แก้ RACI เฉพาะ Super Admin · Observer สร้างนัด/โน้ตไม่ได้): Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 · ตั้งค่า JD / ประเมิน JD → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
 
   console.log("1) Facebook Page Import");
   const daily = { filename: "Sep-01-2026_Sep-30-2026_4677103402520791.csv", text: file("Sep-01-2026_Sep-30-2026_4677103402520791.csv") };

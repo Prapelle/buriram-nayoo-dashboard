@@ -17,6 +17,7 @@ echo "== one-on-one (1:1 รายเดือน)"; npx tsx tests/one-on-one.te
 echo "== jd (เช็กลิสต์ JD)"; npx tsx tests/jd.test.mts
 echo "== raci (หน้าที่ของทีม)"; npx tsx tests/raci.test.mts
 echo "== calendar (ปฏิทินบริษัท)"; npx tsx tests/calendar.test.mts
+echo "== pitch (คะแนนพิชชิ่ง)"; npx tsx tests/pitch.test.mts
 echo "== prod-notes (Production note)"; npx tsx tests/prod-notes.test.mts
 echo "== content-comments (ความคิดเห็นในการ์ด)"; npx tsx tests/content-comments.test.mts
 echo "== crc-sync (แท็ก CRC + ส่งโพสต์ไป CRC)"; npx tsx tests/crc-sync.test.mts

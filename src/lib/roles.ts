@@ -98,6 +98,8 @@ export const NAV: NavItem[] = [
   { href: "/people", label: "ทีม", roles: ALL, icon: "users", system: "shared", children: ([
     { href: "/people", label: "หน้าบุคคล", roles: ALL, icon: "users", system: "shared" },
     { href: "/raci", label: "หน้าที่ของทีม", roles: ALL, icon: "board", system: "shared" },
+    { href: "/pitching", label: "พิชชิ่ง", roles: SUPER, icon: "target", system: "shared" }, // เฟส 4 (10/12/2026): Super Admin เท่านั้น
+    { href: "/pitching/decision", label: "สรุปตัดสิน", roles: SUPER, icon: "chart", system: "shared" },
   ] as NavItem[]).filter((c) => TEAM_LIVE[c.href] !== false) },
   // คู่มือการใช้งานแบบเป็นขั้นตอน (5/11/2026): อยู่ล่างสุดของเมนูแต่ละระบบ · Dashboard ไม่มี (มี คู่มือนำเข้าข้อมูล / คำอธิบายตัวเลข อยู่แล้ว)
   { href: "/work/manual", label: "คู่มือการใช้งาน", roles: SALES, icon: "book", system: "work" },

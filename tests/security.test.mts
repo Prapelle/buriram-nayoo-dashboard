@@ -57,6 +57,8 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/jd/route.ts": ["super_admin"],
   "src/app/api/people/jd/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
   "src/app/api/raci/route.ts": { GET: VIEW, POST: ["super_admin"] }, // หน้าที่ของทีม (เฟส 3): ทุก Role อ่าน · แก้ = Super Admin
+  "src/app/api/pitch/route.ts": ["super_admin"], // พิชชิ่ง (เฟส 4)
+  "src/app/api/people/pitch/route.ts": { GET: VIEW }, // คะแนนพิชชิ่งรายคน: people-guard ใน service (pitch.test.mts)
   "src/app/api/calendar/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] }, // ปฏิทินบริษัท (เฟส 5A): สิทธิ์รายรายการตรวจใน service (calendar.test.mts)
   "src/app/api/cron/calendar/route.ts": "public", // Cron ของ Worker: x-cron-key
   "src/app/api/cron/team-daily/route.ts": "public", // Cron ของ Worker: x-cron-key — ตรวจด้านล่าง
@@ -90,7 +92,7 @@ for (const f of pageFiles) {
 const pg = read("src/lib/page-guard.ts"); assert.ok(pg.includes('redirect("/login")') && pg.includes('redirect("/")') && pg.includes("canAccess(role, path)"));
 const can = (r: string, p: string) => canAccess(normRole(r)!, p);
 // ทุก Role เปิดดูได้ทุกหน้า (11/11/2026) ยกเว้น: Super Admin = ตั้งค่าระบบ / ตั้งเป้ารายคน · Admin ขึ้นไป = ส่งออก / นำเข้า Revenue · การเงิน = Super Admin, Admin, AE
-const SUPER_ONLY = ["/settings", "/settings/performance", "/settings/jd"], ADMIN_UP = ["/dashboard/export", "/account/revenue/import"], FIN_PAGES = ["/account", "/account/new", "/account/abc", "/account/summary", "/account/revenue"];
+const SUPER_ONLY = ["/settings", "/settings/performance", "/settings/jd", "/pitching", "/pitching/decision"], ADMIN_UP = ["/dashboard/export", "/account/revenue/import"], FIN_PAGES = ["/account", "/account/new", "/account/abc", "/account/summary", "/account/revenue"];
 const ROLES_ = ["super_admin", "admin", "ae", "marketing", "production", "observer"] as const;
 const allPages = [...new Set([...NAV.flatMap((x) => [x, ...(x.children ?? [])]).map((n) => n.href), "/", "/production", "/production/reports", "/account/abc", "/account/new", "/account/revenue/import", "/work/leads", "/dashboard/import"])];
 for (const r of ROLES_) for (const p of allPages) {
