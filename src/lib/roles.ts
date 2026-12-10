@@ -89,7 +89,8 @@ export const NAV: NavItem[] = [
     { href: "/meetings", label: "บันทึกประชุม", roles: ALL, icon: "book", system: "shared" }, // 8/12/2026 — ทุกคนดู · Admin office / Super Admin สร้าง
     { href: "/staff-performance", label: "ประสิทธิภาพรายคน", roles: ALL, icon: "target", system: "shared" },
     { href: "/commission", label: "ค่าคอม", roles: ALL, icon: "money", system: "shared" }, // ค่าคอมรายเดือน (8/12/2026) — พนักงานเห็นของตัวเอง · Super Admin / Admin เห็นทุกคน // ผลงานเทียบเป้ารายเดือน (5/11/2026) — Admin เห็นทุกคน / AE, Production เห็นของตัวเอง · ย้ายเข้ากลุ่มตั้งค่า 2/12/2026
-    { href: "/settings/performance", label: "ตั้งเป้าประสิทธิภาพรายคน", roles: SUPER, icon: "target", system: "shared" }, // ตำแหน่ง / เป้ารายคน / วันหยุด (5/11/2026)
+    { href: "/settings/performance", label: "ตั้งเป้าประสิทธิภาพรายคน", roles: SUPER, icon: "target", system: "shared" },
+    { href: "/settings/jd", label: "เช็กลิสต์ JD", roles: SUPER, icon: "book", system: "shared" }, // ระบบทีม เฟส 2 (10/12/2026): แม่แบบ JD · นำเข้าจากข้อความ · ผูกคน // ตำแหน่ง / เป้ารายคน / วันหยุด (5/11/2026)
   ] },
   // ระบบทีม (10/12/2026): หน้าบุคคล (1:1 · JD · พิชชิ่ง · หน้าที่) · หน้าที่ของทีม (RACI) — รายการที่เฟสยังไม่ทำซ่อนด้วย TEAM_LIVE
   // ทุก Role เปิดเมนูได้ แต่ข้อมูลรายคนตรวจที่ API/Service ด้วย people-guard.ts (เห็นเฉพาะ Super Admin และเจ้าตัว)

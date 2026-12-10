@@ -53,6 +53,9 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/worklog/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
   // ระบบทีม 1:1 (10/12/2026): ทุก Role เรียกได้ แต่ service ตรวจ people-guard (Super Admin หรือเจ้าตัว) — ทดสอบใน one-on-one.test.mts
   "src/app/api/people/one-on-one/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
+  // ระบบทีม JD (10/12/2026): ตั้งค่า JD = Super Admin · รายคน = ทุก Role เรียกได้ แต่ service ตรวจ people-guard (jd.test.mts)
+  "src/app/api/jd/route.ts": ["super_admin"],
+  "src/app/api/people/jd/route.ts": { GET: VIEW, POST: ["admin", "ae", "marketing", "production"] },
   "src/app/api/cron/team-daily/route.ts": "public", // Cron ของ Worker: x-cron-key — ตรวจด้านล่าง
 };
 assert.match(read("src/app/api/cron/meta-sync/route.ts"), /if \(!\(await isCronRequest\(req\)\)\) return NextResponse\.json\(\{ error: "forbidden" \}, \{ status: 403 \}\)/, "Cron route ต้องตรวจ x-cron-key ก่อนทำงาน");
@@ -83,7 +86,7 @@ for (const f of pageFiles) {
 const pg = read("src/lib/page-guard.ts"); assert.ok(pg.includes('redirect("/login")') && pg.includes('redirect("/")') && pg.includes("canAccess(role, path)"));
 const can = (r: string, p: string) => canAccess(normRole(r)!, p);
 // ทุก Role เปิดดูได้ทุกหน้า (11/11/2026) ยกเว้น: Super Admin = ตั้งค่าระบบ / ตั้งเป้ารายคน · Admin ขึ้นไป = ส่งออก / นำเข้า Revenue · การเงิน = Super Admin, Admin, AE
-const SUPER_ONLY = ["/settings", "/settings/performance"], ADMIN_UP = ["/dashboard/export", "/account/revenue/import"], FIN_PAGES = ["/account", "/account/new", "/account/abc", "/account/summary", "/account/revenue"];
+const SUPER_ONLY = ["/settings", "/settings/performance", "/settings/jd"], ADMIN_UP = ["/dashboard/export", "/account/revenue/import"], FIN_PAGES = ["/account", "/account/new", "/account/abc", "/account/summary", "/account/revenue"];
 const ROLES_ = ["super_admin", "admin", "ae", "marketing", "production", "observer"] as const;
 const allPages = [...new Set([...NAV.flatMap((x) => [x, ...(x.children ?? [])]).map((n) => n.href), "/", "/production", "/production/reports", "/account/abc", "/account/new", "/account/revenue/import", "/work/leads", "/dashboard/import"])];
 for (const r of ROLES_) for (const p of allPages) {
@@ -185,7 +188,7 @@ assert.equal(csvSafe(5), 5); ok("ข้อความที่ขึ้นต�
 {
   const { navFor } = await import("../src/lib/roles");
   const kids = (r: "super_admin" | "admin" | "marketing" | "ae" | "observer") => navFor(r).find((n) => n.label === "ตั้งค่า");
-  assert.deepEqual(kids("super_admin")!.children!.map((c) => c.href), ["/settings", "/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/follow-up", "/meetings", "/staff-performance", "/commission", "/settings/performance"]); assert.equal(kids("super_admin")!.href, "/settings");
+  assert.deepEqual(kids("super_admin")!.children!.map((c) => c.href), ["/settings", "/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/follow-up", "/meetings", "/staff-performance", "/commission", "/settings/performance", "/settings/jd"]); assert.equal(kids("super_admin")!.href, "/settings");
   assert.deepEqual(kids("admin")!.children!.map((c) => c.href), ["/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/follow-up", "/meetings", "/staff-performance", "/commission"]);
   for (const r of ["marketing", "ae", "observer"] as const) assert.deepEqual(kids(r)!.children!.map((c) => c.href), ["/settings/targets", "/settings/import-guide", "/settings/metrics", "/settings/production-notes", "/follow-up", "/meetings", "/staff-performance", "/commission"], r);
   ok("เมนู ตั้งค่า: Super Admin เห็นทั้งหมด · Role อื่นเห็น เป้าหมาย / คู่มือนำเข้า / คำอธิบายตัวเลข (ไม่เห็น ตั้งค่าระบบ / ตั้งเป้ารายคน)");

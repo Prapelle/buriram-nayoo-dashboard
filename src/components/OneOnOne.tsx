@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Notice, type Msg } from "./Toast";
 import { btn } from "./PageHeader";
 import { thDate, thDateTime, thMonth } from "@/lib/thdate";
+import { AssessButtons, JD_STATUS } from "./JdTab";
 
 /**
  * แท็บ 1:1 ในหน้าบุคคล (ระบบทีม เฟส 1, 10/12/2026)
@@ -17,7 +18,8 @@ type Kpi = { month: string; positions: { key: string; label: string; score: numb
 type OpenTask = { source: string; text: string; due: string; href: string };
 type Rec = { oo_id: string; month: string; status: string; meeting_date: string; updated_at: string; hidden?: true; mood?: string; went_well?: string; to_improve?: string; blockers?: string; ideas?: string; kpi_snapshot?: Kpi | null; open_tasks_snapshot?: OpenTask[] | null };
 type Timeline = { person: { email: string; name: string }; month: string; canEdit: boolean; isSelf: boolean; records: { month: string; status: string; meeting_date: string; visible: boolean; agreements: number }[]; topics: Topic[]; openAgreements: Agreement[] };
-type Detail = { month: string; record: Rec | null; agreements: Agreement[]; topics: Topic[]; canEdit: boolean; live: null | { kpi: Kpi; openTasks: OpenTask[]; previousAgreements: Agreement[] } };
+type JdPending = { assign_id: string; title: string; passed: number; total: number; baselineOk: boolean; items: { item_id: string; section: string; text: string; baseline: boolean; status: keyof typeof JD_STATUS; evidence: string }[] }[];
+type Detail = { month: string; record: Rec | null; agreements: Agreement[]; topics: Topic[]; canEdit: boolean; live: null | { kpi: Kpi; openTasks: OpenTask[]; previousAgreements: Agreement[]; jdPending: JdPending } };
 type Form = { meeting_date: string; mood: string; went_well: string; to_improve: string; blockers: string; ideas: string; agreements: Agreement[] };
 
 const API = "/api/people/one-on-one";
@@ -93,6 +95,11 @@ export function OneOnOne({ email }: { email: string }) {
     try { const m = new URLSearchParams(window.location.search).get("month"); if (m) void openMonth(m); } catch { /* ไม่มี query */ }
   }, [loadTl, openMonth]);
 
+  /** โหลดเฉพาะข้อมูลสด (ไม่แตะฟอร์มที่กำลังพิมพ์) */
+  const refreshLive = async () => {
+    if (!detail) return;
+    try { const d: Detail = await api(`${API}?user=${encodeURIComponent(email)}&month=${detail.month}`); setDetail((p) => p && { ...p, live: d.live, topics: d.topics }); } catch { /* แสดงข้อมูลเดิม */ }
+  };
   // บันทึก draft อัตโนมัติ: หยุดพิมพ์ 1.5 วินาที · ทำทีละครั้ง (ถ้ามีการแก้ระหว่างบันทึก จะบันทึกซ้ำต่อ)
   const autosave = useCallback(async () => {
     if (!detail || !formRef.current || saving.current) return;
@@ -124,8 +131,10 @@ export function OneOnOne({ email }: { email: string }) {
     await Promise.all([loadTl(), openMonth(detail.month)]);
   });
   const addTopic = () => run(async () => { await api(API, { action: "topic", user: email, text: topic }); setTopic(""); await loadTl(); if (detail) await openMonth(detail.month); setMsg({ type: "ok", text: "เพิ่มหัวข้อแล้ว" }); });
-  const tick = (a: Agreement, status: string) => run(async () => { await api(API, { action: "agreement_status", agreement_id: a.agreement_id, status }); await loadTl(); if (detail) await openMonth(detail.month); });
-  const discussed = (x: Topic, v: boolean) => run(async () => { await api(API, { action: "topic_discussed", topic_id: x.topic_id, discussed: v }); if (detail) await openMonth(detail.month); });
+  // ระหว่างแก้ฟอร์ม: โหลดเฉพาะข้อมูลสด ไม่ทับสิ่งที่กำลังพิมพ์
+  const after = async () => { if (detail && form) await refreshLive(); else if (detail) await openMonth(detail.month); };
+  const tick = (a: Agreement, status: string) => run(async () => { await api(API, { action: "agreement_status", agreement_id: a.agreement_id, status }); await loadTl(); await after(); });
+  const discussed = (x: Topic, v: boolean) => run(async () => { await api(API, { action: "topic_discussed", topic_id: x.topic_id, discussed: v }); await after(); });
   const e = (k: string) => (errs[k] ? <span role="alert" className="mt-0.5 block text-xs font-medium text-red-600">⚠ {errs[k]}</span> : null);
 
   if (!tl) return <><Notice msg={msg} onClose={() => setMsg(null)} />{!msg && <p className="p-6 text-slate-500">กำลังโหลด…</p>}</>;
@@ -171,6 +180,17 @@ export function OneOnOne({ email }: { email: string }) {
               {detail.topics.length ? <ul className="space-y-1 text-sm">{detail.topics.map((x) => <li key={x.topic_id}><label className="inline-flex items-start gap-2"><input type="checkbox" checked={x.discussed} disabled={busy} onChange={(v) => discussed(x, v.target.checked)} className="mt-1" /><span className={x.discussed ? "text-slate-400 line-through" : ""}>{x.text}{x.mine && <span className="ml-1 text-xs text-brand-700">(พนักงานเพิ่ม)</span>}</span></label></li>)}</ul> : <p className="text-sm text-slate-500">ไม่มี</p>}</div>
             {done ? <div><div className="text-xs font-medium text-slate-500">งานค้าง ณ วันที่บันทึก</div><TaskList items={rec?.open_tasks_snapshot ?? []} empty="ไม่มี" /></div> : live && <>
               <div><div className="text-xs font-medium text-slate-500">งานค้าง (งานจากประชุม · งานต้องตามที่เลยกำหนด)</div><TaskList items={live.openTasks} empty="ไม่มีงานค้าง" /></div>
+              <div><div className="text-xs font-medium text-slate-500">เช็กลิสต์ JD ที่ยังไม่ผ่าน (ประเมินได้เลย)</div>
+                {live.jdPending.length ? live.jdPending.map((a) => (
+                  <div key={a.assign_id} className="mt-1">
+                    <div className="text-xs text-slate-600">{a.title} · ผ่าน {a.passed}/{a.total}{a.baselineOk ? " · ✓ พื้นฐานครบ" : ""}</div>
+                    <ul className="space-y-1 text-sm">{a.items.map((i) => (
+                      <li key={i.item_id} className="flex flex-wrap items-center gap-2 border-b border-slate-100 py-1">
+                        <span className="flex-1">{i.baseline && <span className="mr-1 rounded bg-amber-50 px-1 text-[10px] font-semibold text-amber-800">พื้นฐาน</span>}{i.text}{i.evidence && <span className="block text-xs text-slate-500">หลักฐาน: {i.evidence}</span>}</span>
+                        <span className={`rounded-md px-2 py-0.5 text-xs ${JD_STATUS[i.status].cls}`}>{JD_STATUS[i.status].text}</span>
+                        <AssessButtons assignId={a.assign_id} itemId={i.item_id} busy={busy} onDone={async (m) => { setMsg({ type: "ok", text: m }); await refreshLive(); }} />
+                      </li>))}</ul>
+                  </div>)) : <p className="text-sm text-slate-500">ไม่มี (หรือยังไม่ได้ผูก JD)</p>}</div>
               <div><div className="text-xs font-medium text-slate-500">ข้อตกลงจาก 1:1 ครั้งก่อนที่ยังไม่เสร็จ</div>
                 {live.previousAgreements.length ? <ul className="space-y-1 text-sm">{live.previousAgreements.map((a) => <li key={a.agreement_id} className="flex flex-wrap items-center gap-2"><span className="flex-1">{a.what}</span><span className="text-xs text-slate-500">{a.due_date ? thDate(a.due_date) : ""}</span><button type="button" disabled={busy} onClick={() => tick(a, "done")} className="rounded border border-emerald-300 px-2 text-xs text-emerald-700">เสร็จแล้ว</button><button type="button" disabled={busy} onClick={() => tick(a, "dropped")} className="rounded border border-slate-300 px-2 text-xs text-slate-600">ยกเลิก</button></li>)}</ul> : <p className="text-sm text-slate-500">ไม่มี</p>}</div>
             </>}

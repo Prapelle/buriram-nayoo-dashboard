@@ -73,18 +73,26 @@ export async function openTasksFor(email: string): Promise<OpenTask[]> {
   return out;
 }
 
+/** ข้อ JD ที่ยังไม่ผ่าน (เฟส 2) — ผู้บริหารประเมินระหว่าง 1:1 ได้เลย */
+type JdPending = Awaited<ReturnType<typeof import("./jd-service").pendingJdItems>>;
+async function jdPendingFor(email: string): Promise<JdPending> {
+  try { const { pendingJdItems } = await import("./jd-service"); return await pendingJdItems(email); } catch (e) { logError("one-on-one.jd", e); return []; }
+}
+
 // ── อ่าน ──
 /** หน้า /people (Super Admin): สรุปรายคน */
 export async function teamOverview(viewer: V) {
   guard(() => requireSuperAdmin(viewer));
   const t = await load(), month = monthBkk();
   const people = peopleOf(t).filter((p) => isTeamMember(p.role));
+  const { jdPctAll } = await import("./jd-service");
+  const jd = await jdPctAll();
   return {
     month,
     people: people.map((p) => {
       const rec = recordOf(t, p.email, month);
       const open = t[OO_AGREEMENTS_TAB].rows.filter((a) => a.agreement_id && lc(a.user_email) === p.email && a.status === "open").length;
-      return { email: p.email, name: p.name, positions: p.positions.map(positionLabel), oo_status: rec?.status === "done" ? "done" : rec ? "draft" : "none", open_agreements: open, jd_pct: null as number | null };
+      return { email: p.email, name: p.name, positions: p.positions.map(positionLabel), oo_status: rec?.status === "done" ? "done" : rec ? "draft" : "none", open_agreements: open, jd_pct: jd.get(p.email) ?? null };
     }),
   };
 }
@@ -121,10 +129,10 @@ export async function getOneOnOne(viewer: V, targetRaw: string, month: string) {
   const topics = t[OO_TOPICS_TAB].rows.filter((x) => x.topic_id && lc(x.user_email) === target && x.month === month).map((x) => ({ topic_id: x.topic_id, text: x.text, discussed: yes(x.discussed), mine: lc(x.added_by) === target }));
   const view = rec ? viewOf(rec, canEdit) : null;
   const hidden = !!view && "hidden" in view;
-  const out = { month, record: view, agreements: hidden ? [] : agreements, topics, canEdit, live: null as null | { kpi: KpiSnapshot; openTasks: OpenTask[]; previousAgreements: ReturnType<typeof agreementOut>[]; jdPending: null } };
+  const out = { month, record: view, agreements: hidden ? [] : agreements, topics, canEdit, live: null as null | { kpi: KpiSnapshot; openTasks: OpenTask[]; previousAgreements: ReturnType<typeof agreementOut>[]; jdPending: JdPending } };
   if (canEdit && rec?.status !== "done") {
-    const [kpi, openTasks] = await Promise.all([kpiFor(target, month), openTasksFor(target)]);
-    out.live = { kpi, openTasks, previousAgreements: openAgreementsBefore(target, t[OO_AGREEMENTS_TAB].rows, ooId).map(agreementOut), jdPending: null };
+    const [kpi, openTasks, jdPending] = await Promise.all([kpiFor(target, month), openTasksFor(target), jdPendingFor(target)]);
+    out.live = { kpi, openTasks, previousAgreements: openAgreementsBefore(target, t[OO_AGREEMENTS_TAB].rows, ooId).map(agreementOut), jdPending };
   }
   return out;
 }

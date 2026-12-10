@@ -152,8 +152,18 @@ try {
     assert.ok(redirectedTo(await call(`/people/${encodeURIComponent(other)}`, { as: who }), `/people/${encodeURIComponent(who)}`), `${who} เปิดหน้าคนอื่น → ไปหน้าของตัวเอง`);
     assert.ok(redirectedTo(await call("/people", { as: who }), `/people/${encodeURIComponent(who)}`), `${who} เปิด /people → ไปหน้าของตัวเอง`);
   }
+  // ระบบทีม JD (เฟส 2): ตั้งค่า JD = Super Admin · เช็กลิสต์รายคนของคนอื่น = 403 · ประเมินเองไม่ได้
+  for (const [who, other] of [[IMP, SALES], [SALES, IMP], [OBS, SALES], [PRD, SALES]]) {
+    assert.equal((await call("/api/jd", { as: who })).status, 403, `${who} GET /api/jd`);
+    assert.equal((await call(`/api/people/jd?user=${encodeURIComponent(other)}`, { as: who })).status, 403, `${who} GET jd ของคนอื่น`);
+    if (who !== OBS) {
+      assert.equal((await call("/api/jd", { as: who, method: "POST", body: { action: "seed" } })).status, 403);
+      assert.equal((await call("/api/people/jd", { as: who, method: "POST", body: { action: "assess", assign_id: "x", item_id: "y", result: "passed" } })).status, 403, `${who} ประเมินเอง`);
+    }
+    assert.ok(redirectedTo(await call("/settings/jd", { as: who }), "/"), `${who} เปิด /settings/jd ไม่ได้`);
+  }
   assert.equal((await call(`/api/people/one-on-one?user=${encodeURIComponent(SALES)}`)).status, 401);
-  ok("Login", "ระบบทีม 1:1: Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
+  ok("Login", "ระบบทีม 1:1 + JD: Admin / AE / Production / Observer เรียก API ข้อมูลรายคนของคนอื่น → 403 · ตั้งค่า JD / ประเมิน JD → 403 (อ่าน · สร้าง · บันทึก · เพิ่มหัวข้อ) · เปิดหน้า /people หรือหน้าคนอื่น → ถูกพาไปหน้าของตัวเอง · ไม่ล็อกอิน → 401");
 
   console.log("1) Facebook Page Import");
   const daily = { filename: "Sep-01-2026_Sep-30-2026_4677103402520791.csv", text: file("Sep-01-2026_Sep-30-2026_4677103402520791.csv") };
