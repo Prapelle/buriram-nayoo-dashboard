@@ -51,7 +51,9 @@ export const SUMMARY_COLUMNS = ["month", "meta_ads_spend_thb", "google_ads_campa
   // Phase 8: เพิ่มต่อท้าย (คอลัมน์เดิมไม่เปลี่ยนชื่อ/ลำดับ)
   "google_ads_campaign_clicks", "leads_from_ads", "leads_need_buy_rent_build", "leads_need_sell",
   // 28/10/2026: Facebook ระดับเพจรายวัน (Viewers ใช้เทียบเคียง Reach)
-  "fb_page_viewers_sum", "fb_page_link_clicks"];
+  "fb_page_viewers_sum", "fb_page_link_clicks",
+  // 11/12/2026: Potential Lead (คนต้องการซื้อ / เช่า / สร้าง ที่ Call Status ติดต่อได้แล้ว ขึ้นไป) — ต่อท้าย ไม่เปลี่ยนคอลัมน์เดิม
+  "potential_leads"];
 export const PERFORMANCE_COLUMNS = ["period_from", "period_to", "group", "kind", "kpi_key", "kpi_label", "unit", "value", "state", "incomplete_reason", "source_note",
   "yoy_period_from", "yoy_period_to", "yoy_value", "yoy_change_pct", "yoy_status"];
 export const DICTIONARY_COLUMNS = ["dataset_id", "filename", "grain", "column_position", "column_name", "column_type", "type_format"];
@@ -95,7 +97,7 @@ export const DATASETS: Dataset[] = [
   { id: "marketing_monthly_summary", filename: "marketing_monthly_summary.csv", label: "สรุปการตลาดรายเดือน", group: "สรุป", tab: null, columns: SUMMARY_COLUMNS, roles: ["super_admin", "admin", "marketing", "ae", "production"], special: "summary",
     grain: "หนึ่งแถวต่อเดือน (ตัวเลขสรุปจากไฟล์ต้นฉบับ — ห้ามนำไปรวมกับไฟล์ต้นฉบับ จะนับซ้ำ)",
     applies: { date: "เดือน", area: true, channel: false, campaign: false },
-    note: "หนึ่งแถวต่อเดือน · fb_posts_published = โพสต์ที่เผยแพร่ในเดือน (ไม่ซ้ำ) · fb_posts_reach_sum_lifetime/fb_link_clicks = ยอดสะสม (Lifetime) ล่าสุดของแต่ละโพสต์ ตามเดือนที่เผยแพร่ · fb_daily_* = ผลรวมรายวันตามเดือนของวันที่ของสถิติ (fb_daily_reach_sum ไม่ใช่ Unique Reach) · fb_page_viewers_sum = ผลรวม Viewers รายวันระดับเพจ (ใช้ Viewers เทียบเคียง Reach, ไม่ใช่ Unique) · fb_page_link_clicks = Link clicks รายวันระดับเพจ · ใช้ Meta Ads + Google Ads Campaign Report เท่านั้น (ไม่รวมรายงานรายละเอียด) · ช่องว่าง = ไม่มีข้อมูล ไม่ใช่ 0 · ไม่รวมยอดขายจากรายงานบัญชี · Marketing จะไม่มีคอลัมน์การเงิน · Area ใช้กับโฆษณาและ Leads · leads_total นับ lead_id ไม่ซ้ำ · leads_qualified = Lead ที่ Call Status = รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน · google_ads_campaign_clicks มาจาก Campaign Report (ชุดเดียวกับ Spend) · leads_from_ads = ช่องทาง Facebook Ads / Google Ads",
+    note: "หนึ่งแถวต่อเดือน · fb_posts_published = โพสต์ที่เผยแพร่ในเดือน (ไม่ซ้ำ) · fb_posts_reach_sum_lifetime/fb_link_clicks = ยอดสะสม (Lifetime) ล่าสุดของแต่ละโพสต์ ตามเดือนที่เผยแพร่ · fb_daily_* = ผลรวมรายวันตามเดือนของวันที่ของสถิติ (fb_daily_reach_sum ไม่ใช่ Unique Reach) · fb_page_viewers_sum = ผลรวม Viewers รายวันระดับเพจ (ใช้ Viewers เทียบเคียง Reach, ไม่ใช่ Unique) · fb_page_link_clicks = Link clicks รายวันระดับเพจ · ใช้ Meta Ads + Google Ads Campaign Report เท่านั้น (ไม่รวมรายงานรายละเอียด) · ช่องว่าง = ไม่มีข้อมูล ไม่ใช่ 0 · ไม่รวมยอดขายจากรายงานบัญชี · Marketing จะไม่มีคอลัมน์การเงิน · Area ใช้กับโฆษณาและ Leads · leads_total นับ lead_id ไม่ซ้ำ · leads_qualified = Lead ที่ Call Status = รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน · potential_leads = คนต้องการซื้อ / เช่า / สร้าง ที่ Call Status = ติดต่อได้แล้ว / รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน · google_ads_campaign_clicks มาจาก Campaign Report (ชุดเดียวกับ Spend) · leads_from_ads = ช่องทาง Facebook Ads / Google Ads",
     keep: () => true },
   { id: "marketing_performance_kpis", filename: "marketing_performance_kpis.csv", label: "Marketing Performance — KPI ของช่วงที่เลือก", group: "สรุป", tab: null, columns: PERFORMANCE_COLUMNS, roles: MKT, special: "performance",
     grain: "หนึ่งแถวต่อ KPI ของช่วงวันที่ที่เลือก พร้อมค่าปีก่อน (YoY) — ตัวเลขสรุป ห้ามนำไปรวมกับไฟล์ต้นฉบับ",

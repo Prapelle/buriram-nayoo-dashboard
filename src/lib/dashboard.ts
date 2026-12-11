@@ -1,6 +1,6 @@
 import { excludePages, pageMetric, summarizeFb, VIEWERS_REMARK } from "./fbmetrics";
 import type { Role } from "./roles";
-import { isContactedCall, normCall, isQualifiedLead, isSellerLead, isWalkIn, CALL_SOLD, SELL_SOLD, BUY_NEEDS, BUY_STATUS, SELL_NEEDS, SELL_STATUS } from "./lead-options";
+import { isContactedCall, normCall, isQualifiedLead, isPotentialLead, POTENTIAL_TARGET_PCT, isSellerLead, isWalkIn, CALL_SOLD, SELL_SOLD, BUY_NEEDS, BUY_STATUS, SELL_NEEDS, SELL_STATUS } from "./lead-options";
 import { COMPARE_LABEL, compareRange, type CompareMode, type DRange } from "./compare";
 import { thDate } from "./thdate";
 
@@ -265,6 +265,9 @@ export function computeDashboard(data: DashData, f: Filters, role: Role): Dashbo
       kpi("qualified", "Qualified Leads (รวม)", "int", leadsAll.length ? leadsQ : null, undefined, "รวมทั้ง 2 ฝั่ง — ดูแยกที่การ์ดคนต้องการซื้อ / คนต้องการขาย"),
       kpi("leads_buy", "Leads คนต้องการซื้อ / เช่า / สร้าง", "int", leadsAll.length ? buyLeads.length : null, undefined, "Need = ซื้อ / เช่า / สร้าง (และ Lead ที่ยังไม่ระบุ Need)"),
       kpi("qualified_buy", "Qualified คนต้องการซื้อ", "int", leadsAll.length ? buyLeads.filter(qualified).length : null, undefined, "Call Status = รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน (ติดต่อได้แล้วยังไม่นับ)"),
+      kpi("potential", "Potential Leads", "int", leadsAll.length ? buyLeads.filter((r) => isPotentialLead(r)).length : null, undefined, "คนต้องการซื้อ / เช่า / สร้าง ที่ Call Status = ติดต่อได้แล้ว / รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน"),
+      kpi("potential_pct", "% Potential", "pct", leadsAll.length && buyLeads.length ? Math.round((buyLeads.filter((r) => isPotentialLead(r)).length / buyLeads.length) * 1000) / 10 : null, leadsAll.length && !buyLeads.length ? "na" : undefined,
+        `Potential ÷ Lead คนต้องการซื้อ / เช่า / สร้าง ที่รับ × 100 · เป้า ${POTENTIAL_TARGET_PCT}%`),
       kpi("leads_sell", "Leads คนต้องการขาย", "int", leadsAll.length ? sellLeads.length : null, undefined, "Need = ขาย"),
       kpi("qualified_sell", "Qualified คนต้องการขาย", "int", leadsAll.length ? sellLeads.filter(qualified).length : null, undefined, "สถานะการขาย = เซ็นสัญญา / สัญญาเปิด / ขายแล้ว"),
     ] },
@@ -274,6 +277,7 @@ export function computeDashboard(data: DashData, f: Filters, role: Role): Dashbo
       cplCh("cpl_meta", "CPL Facebook Ads", "meta", metaV, "Facebook Ads"),
       cplCh("cpl_google", "CPL Google Ads", "google", googleV, "Google Ads"),
       cplKpi("cplq", "Cost per Qualified Lead", cplAdsBase.filter(qualified), "Qualified Lead คนต้องการซื้อ จากโฆษณา (Call Status รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน)"),
+      cplKpi("cppl", "Cost per Potential Lead", cplAdsBase.filter((r) => isPotentialLead(r)), "Potential Lead คนต้องการซื้อ จากโฆษณา (Call Status ติดต่อได้แล้ว / รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน)"),
       cplKpi("cpsv", "Cost per Walk in", cplLeads.filter((r) => isWalkIn(r)), "Walk in ทุกช่องทาง (คนต้องการซื้อที่ Call Status = เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน)"),
     ] },
   ];

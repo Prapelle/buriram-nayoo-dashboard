@@ -74,7 +74,7 @@ export function Commission() {
             <button type="button" onClick={() => setRates({ ...rates, sales_tiers: [...rates.sales_tiers.slice(0, -1).map((x) => x), { upto: (rates.sales_tiers.at(-2)?.upto ?? 0) + 50000, rate: rates.sales_tiers.at(-1)!.rate }, { upto: null, rate: rates.sales_tiers.at(-1)!.rate }] })} className="text-xs text-brand-700 underline">＋ เพิ่มขั้น</button>
           </div>
           <div className="flex flex-wrap gap-4">
-            {([["pure_rate", "Sales: Pure Product"], ["prod_gp_rate", "Team Production (% ของ GP)"], ["ae_buy_rate", "AE ซื้อ (% ของค่าคอมบริษัท)"], ["ae_sell_rate", "AE ขาย (% ของค่าคอมบริษัท)"]] as const).map(([k, l]) => (
+            {([["pure_rate", "Sales: Pure Product"], ["prod_gp_rate", "Team Production (% ของ GP)"], ["ae_buy_rate", "AE ซื้อ (Sales) (% ของค่าคอมบริษัท)"], ["ae_sell_rate", "AE ขาย (AE Listing) (% ของค่าคอมบริษัท)"]] as const).map(([k, l]) => (
               <label key={k} className="text-xs">{l}<div className="flex items-center gap-1"><input inputMode="decimal" value={rates[k]} onChange={(e) => setRates({ ...rates, [k]: Number(e.target.value) })} className={`${inp} w-20 text-right`} />%</div></label>))}
           </div>
           <button type="button" disabled={busy} onClick={saveRates} className={btn.primary}>บันทึกอัตรา</button>

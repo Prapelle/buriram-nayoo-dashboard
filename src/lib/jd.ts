@@ -109,10 +109,20 @@ export const SEED_TEMPLATES: { title: string; kind: "current" | "promotion"; pos
   { title: "Executive Assistant", kind: "promotion", position_key: "admin_office" },
   { title: "หัวหน้าทีมขาย", kind: "promotion", position_key: "sale_developer" },
   { title: "Sale home builder", kind: "current", position_key: "sale_home_builder" },
-  { title: "AE คนต้องการขาย", kind: "current", position_key: "ae_sell" },
-  { title: "AE คนต้องการซื้อ", kind: "current", position_key: "ae_buy" },
+  { title: "AE คนต้องการขาย (AE Listing)", kind: "current", position_key: "ae_sell" },
+  { title: "AE คนต้องการซื้อ (Sales)", kind: "current", position_key: "ae_buy" },
   { title: "นักศึกษาฝึกงานการตลาด", kind: "current", position_key: "" },
 ];
+/**
+ * ชื่อ JD เดิมก่อนเติมวงเล็บ (11/12/2026) — ใช้จับคู่ JD ที่สร้างไว้แล้วในฐานข้อมูลด้วยชื่อเก่า (ไม่แก้ข้อมูลเดิม)
+ * ถ้าต้องการให้ชื่อในฐานข้อมูลเป็นชื่อใหม่ ให้ Super Admin แก้ชื่อเองที่ ตั้งค่า → JD
+ */
+export const JD_TITLE_ALIASES: Record<string, string[]> = {
+  "AE คนต้องการขาย (AE Listing)": ["AE คนต้องการขาย"],
+  "AE คนต้องการซื้อ (Sales)": ["AE คนต้องการซื้อ"],
+};
+/** ชื่อทั้งหมดที่ถือว่าเป็น JD เดียวกัน (ตัวพิมพ์เล็ก) — ชื่อใหม่ก่อน แล้วชื่อเก่า */
+export const jdTitleKeys = (title: string): string[] => [title, ...(JD_TITLE_ALIASES[title] ?? [])].map((x) => x.trim().toLowerCase());
 export const SEED_ASSIGNMENTS: { nick: string; title: string; target_month: string }[] = [
   { nick: "ต้นสัก", title: "หัวหน้าทีม Production", target_month: "2027-06" },
   { nick: "คเชน", title: "หัวหน้าทีม Production", target_month: "2027-06" },
@@ -123,7 +133,7 @@ export const SEED_ASSIGNMENTS: { nick: string; title: string; target_month: stri
   { nick: "บุ๋มบิ๋ม", title: "Executive Assistant", target_month: "2027-03" },
   { nick: "พิม", title: "หัวหน้าทีมขาย", target_month: "2027-12" },
   { nick: "Minta", title: "Sale home builder", target_month: "" },
-  { nick: "นุ๊กนิก", title: "AE คนต้องการขาย", target_month: "" },
-  { nick: "จ๋า", title: "AE คนต้องการซื้อ", target_month: "" },
+  { nick: "นุ๊กนิก", title: "AE คนต้องการขาย (AE Listing)", target_month: "" },
+  { nick: "จ๋า", title: "AE คนต้องการซื้อ (Sales)", target_month: "" },
   { nick: "กิว", title: "นักศึกษาฝึกงานการตลาด", target_month: "2027-02" },
 ];

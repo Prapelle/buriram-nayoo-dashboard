@@ -204,8 +204,8 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
                 <textarea value={l.description} onChange={(e2) => setL(i, "description", e2.target.value)} rows={5} placeholder={"เช่น\nสิ่งที่โครงการได้รับ\n- Content รวมโครงการที่เข้าแคมเปญ\n- Code Grab มูลค่า 100 บาท"} className={`${ic(`lines.${i}.description`)} font-mono text-[13px]`} />{e(`lines.${i}.description`)}</label>
               {isCommissionProduct(l.product) && (canType ? (
                 <div className="grid gap-2 rounded-md border border-sky-200 bg-sky-50/60 p-2 sm:grid-cols-2">
-                  <LeadPicker label="Lead ผู้ซื้อ (ค่าคอมนับให้ AE ซื้อ = Staff ของ Lead นี้)" side="buyer" leads={leads} value={l.buyer_lead_id ?? ""} onChange={(v) => setL(i, "buyer_lead_id", v)} error={errs[`lines.${i}.buyer_lead_id`]} />
-                  <LeadPicker label="Lead ผู้ขาย / ทรัพย์ (AE ขาย = Staff · รับเงินแล้วย้ายเป็น ขายแล้ว)" side="seller" leads={leads} value={l.seller_lead_id ?? ""} onChange={(v) => setL(i, "seller_lead_id", v)} error={errs[`lines.${i}.seller_lead_id`]} />
+                  <LeadPicker label="Lead ผู้ซื้อ (ค่าคอมนับให้ AE ซื้อ (Sales) = Staff ของ Lead นี้)" side="buyer" leads={leads} value={l.buyer_lead_id ?? ""} onChange={(v) => setL(i, "buyer_lead_id", v)} error={errs[`lines.${i}.buyer_lead_id`]} />
+                  <LeadPicker label="Lead ผู้ขาย / ทรัพย์ (AE ขาย (AE Listing) = Staff · รับเงินแล้วย้ายเป็น ขายแล้ว)" side="seller" leads={leads} value={l.seller_lead_id ?? ""} onChange={(v) => setL(i, "seller_lead_id", v)} error={errs[`lines.${i}.seller_lead_id`]} />
                 </div>) : (
                 <div className="rounded-md border border-sky-200 bg-sky-50/60 p-2 text-xs text-slate-700">Lead ผู้ซื้อ: <b>{leadLabel(l.buyer_lead_id)}</b> · Lead ผู้ขาย: <b>{leadLabel(l.seller_lead_id)}</b></div>))}
               <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">

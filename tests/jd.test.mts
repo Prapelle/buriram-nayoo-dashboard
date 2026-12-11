@@ -153,9 +153,23 @@ await t("1:1: ข้อ JD ที่ยังไม่ผ่านขึ้น�
   assert.equal((await O.teamOverview(sup)).people.find((x) => x.email === A)!.jd_pct, 40);
   assert.equal((await O.teamOverview(sup)).people.find((x) => x.email === B)!.jd_pct, null);
 });
+// 11/12/2026: ชื่อตำแหน่ง AE เติมวงเล็บ — JD ที่สร้างไว้ด้วยชื่อเก่ายังจับคู่ได้ (ไม่สร้างซ้ำ ไม่แก้ชื่อในข้อมูลเดิม)
+let oldAeBuyId = "";
+await t("ชื่อ JD เก่า/ใหม่ของ AE ถือเป็น JD เดียวกัน (jdTitleKeys)", async () => {
+  assert.deepEqual(L.jdTitleKeys("AE คนต้องการซื้อ (Sales)"), ["ae คนต้องการซื้อ (sales)", "ae คนต้องการซื้อ"]);
+  assert.deepEqual(L.jdTitleKeys("AE คนต้องการขาย (AE Listing)"), ["ae คนต้องการขาย (ae listing)", "ae คนต้องการขาย"]);
+  assert.deepEqual(L.jdTitleKeys("Art director"), ["art director"]);
+  assert.ok(L.SEED_TEMPLATES.some((x) => x.title === "AE คนต้องการซื้อ (Sales)" && x.position_key === "ae_buy"));
+  assert.ok(L.SEED_TEMPLATES.some((x) => x.title === "AE คนต้องการขาย (AE Listing)" && x.position_key === "ae_sell"));
+  oldAeBuyId = (await J.saveTemplate(sup, { title: "AE คนต้องการซื้อ", kind: "current", position_key: "ae_buy" })).jd_id; // JD ที่สร้างไว้ก่อนเปลี่ยนชื่อ
+});
 await t("ข้อมูลตั้งต้น: สร้าง JD ตามชื่อ (ข้ามที่มีแล้ว) + ผูกคนตามตาราง · ทำซ้ำไม่เกิดซ้ำ · คนที่ไม่มีในระบบข้าม", async () => {
   const r1 = await J.seedDefaults(sup);
-  assert.equal(r1.templates, 8, "10 ชื่อ − 2 ที่สร้างไว้แล้ว");
+  assert.equal(r1.templates, 7, "10 ชื่อ − 2 ที่สร้างไว้แล้ว − AE คนต้องการซื้อ (ชื่อเก่า)");
+  const tpls = (await J.getJdAdmin(sup)).templates;
+  assert.equal(tpls.find((x) => x.jd_id === oldAeBuyId)?.title, "AE คนต้องการซื้อ", "ไม่แก้ชื่อ JD เดิม");
+  assert.ok(!tpls.some((x) => x.title === "AE คนต้องการซื้อ (Sales)"), "ไม่สร้าง JD ชื่อใหม่ซ้ำกับของเดิม");
+  assert.ok(tpls.some((x) => x.title === "AE คนต้องการขาย (AE Listing)"), "ยังไม่มีของเดิม → สร้างด้วยชื่อใหม่");
   assert.equal(r1.assignments, 0); assert.equal(r1.skipped.length, 12, "ในเทสต์ไม่มีผู้ใช้ทีมจริง");
   const r2 = await J.seedDefaults(sup);
   assert.equal(r2.templates, 0);

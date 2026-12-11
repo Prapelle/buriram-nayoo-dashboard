@@ -12,7 +12,7 @@ import {
   JD_ASSIGNMENT_COLUMNS, JD_ASSIGNMENTS_TAB, JD_ITEM_COLUMNS, JD_ITEMS_TAB, JD_PROGRESS_COLUMNS, JD_PROGRESS_TAB, JD_TEMPLATE_COLUMNS, JD_TEMPLATES_TAB,
 } from "./jd-schema";
 import {
-  activeItems, ASSIGN_STATUS, isMonth, itemTouched, JD_KINDS, lc, monthsLeft, parseImport, progressOf, SEED_ASSIGNMENTS, SEED_TEMPLATES,
+  activeItems, ASSIGN_STATUS, isMonth, itemTouched, jdTitleKeys, JD_KINDS, lc, monthsLeft, parseImport, progressOf, SEED_ASSIGNMENTS, SEED_TEMPLATES,
   validateEvidence, validateItemText, yes, type Row,
 } from "./jd";
 import { isSelf, isSuperAdmin, PeopleAccessError, requireSelf, requireSuperAdmin, requireViewPerson } from "./people-guard";
@@ -256,6 +256,8 @@ export async function seedDefaults(viewer: V) {
   const t = await load(), now = new Date().toISOString(), actor = lc(viewer.email), us = new Set(users(t).map((u) => u.email));
   const byTitle = new Map(t[JD_TEMPLATES_TAB].rows.filter((x) => x.jd_id).map((x) => [lc(x.title), x.jd_id]));
   const newT: Row[] = [];
+  // JD ที่สร้างไว้แล้วด้วยชื่อเก่า (ก่อนเติมวงเล็บ 11/12/2026) ถือว่าเป็น JD เดียวกัน — ไม่สร้างซ้ำ และไม่แก้ชื่อในข้อมูลเดิม
+  for (const s of SEED_TEMPLATES) { const hit = jdTitleKeys(s.title).find((k) => byTitle.has(k)); if (hit && hit !== lc(s.title)) byTitle.set(lc(s.title), byTitle.get(hit)!); }
   for (const s of SEED_TEMPLATES) if (!byTitle.has(lc(s.title))) { const r = { jd_id: crypto.randomUUID(), title: s.title, kind: s.kind, position_key: s.position_key, version: "1", active: "y", source_link: "", updated_by: actor, updated_at: now }; newT.push(r); byTitle.set(lc(s.title), r.jd_id); }
   const newA: Row[] = [], skipped: string[] = [];
   for (const s of SEED_ASSIGNMENTS) {

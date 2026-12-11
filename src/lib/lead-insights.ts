@@ -1,6 +1,6 @@
 // วิเคราะห์ Lead (30/10/2026): รายการติดตาม · ผลงานรายพนักงาน · เหตุผลที่ไม่สำเร็จ
 // ใช้ร่วมกันในหน้า ภาพรวม, Leads และ รายงาน Lead (ไม่อ่านข้อมูลส่วนบุคคลนอกจากที่หน้านั้นมีสิทธิ์อยู่แล้ว)
-import { isQualifiedLead, isWalkIn, normCall, SELL_NEEDS, SELL_SOLD } from "./lead-options";
+import { isPotentialLead, isQualifiedLead, isWalkIn, normCall, SELL_NEEDS, SELL_SOLD } from "./lead-options";
 
 export type LeadRow = Record<string, string>;
 const day = (v: unknown) => String(v ?? "").slice(0, 10);
@@ -49,7 +49,8 @@ export function followUps(rows: LeadRow[], today: string): FollowUp {
 const r1 = (n: number) => Math.round(n * 10) / 10;
 export type Side = "seller" | "buyer";
 export const sideRows = (rows: LeadRow[], side: Side) => rows.filter((r) => (side === "seller") === isSeller(r));
-export type StaffRow = { staff: string; leads: number; qualified: number; qualifiedPct: number | null; walkIn: number; won: number; conversionPct: number | null };
+/** potential / potentialPct (11/12/2026): เฉพาะฝั่งคนต้องการซื้อ — ฝั่งขายเป็น 0 / null เสมอ */
+export type StaffRow = { staff: string; leads: number; potential: number; potentialPct: number | null; qualified: number; qualifiedPct: number | null; walkIn: number; won: number; conversionPct: number | null };
 const pct = (a: number, b: number) => (b ? r1((a / b) * 100) : null);
 export function staffPerformance(rows: LeadRow[], side: Side): StaffRow[] {
   const m = new Map<string, LeadRow[]>();
@@ -67,7 +68,8 @@ export function staffRow(staff: string, list: LeadRow[], side: Side): StaffRow {
   const q = list.filter((r) => isQualifiedLead(r)).length;
   const won = list.filter((r) => (side === "seller" ? r.sell_status === SELL_SOLD : normCall(r.call_status) === "ซื้อสำเร็จ")).length;
   const walkIn = side === "buyer" ? list.filter((r) => isWalkIn(r)).length : 0;
-  return { staff, leads: list.length, qualified: q, qualifiedPct: pct(q, list.length), walkIn, won, conversionPct: pct(won, list.length) };
+  const potential = side === "buyer" ? list.filter((r) => isPotentialLead(r)).length : 0;
+  return { staff, leads: list.length, potential, potentialPct: side === "buyer" ? pct(potential, list.length) : null, qualified: q, qualifiedPct: pct(q, list.length), walkIn, won, conversionPct: pct(won, list.length) };
 }
 /** สาเหตุที่กู้ไม่ผ่าน (ข้อความที่กรอก) ของคนต้องการซื้อ */
 export function loanRejectReasons(rows: LeadRow[]): { reason: string; count: number }[] {

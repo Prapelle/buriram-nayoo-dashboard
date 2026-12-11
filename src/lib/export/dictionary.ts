@@ -44,7 +44,7 @@ const MANUAL: Record<string, ColType> = {
   line_id: "text", // ไม่ใช่ยอดนับของ LINE OA (กฎ line_* ด้านล่าง)
   hour_24: "integer", contactable: "boolean", is_crosspost: "boolean", is_share: "boolean", ads_reports_span_months: "boolean",
   friends_start: "integer", friends_end: "integer", new_friends: "integer", blocked_users: "integer", broadcast_count: "integer", messages_sent: "integer",
-  messages_delivered: "integer", opens: "integer", clicks: "integer", new_chats: "integer", inquiries: "integer", leads: "integer", qualified_leads: "integer",
+  messages_delivered: "integer", opens: "integer", clicks: "integer", new_chats: "integer", inquiries: "integer", leads: "integer", qualified_leads: "integer", potential_leads: "integer",
   duration_sec: "number",
   // รายการขายจากรายงานบัญชี (Excel)
   gross_sales: "money_thb", discount_amount: "money_thb", net_value: "money_thb", vat_amount: "money_thb", total_net: "money_thb",

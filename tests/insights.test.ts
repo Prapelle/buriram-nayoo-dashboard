@@ -34,12 +34,12 @@ const sp: Row[] = [
   L("7", { staff: "บี", call_status: "ไม่สนใจ" }), L("8", { staff: "", call_status: "จอง" }),
 ];
 const st = Object.fromEntries(staffPerformance(sp, "buyer").map((s) => [s.staff, s]));
-// คนต้องการซื้อ: เอ มี 4 ราย (ติดต่อได้แล้ว / รอเข้าชม / เข้าชมแล้ว / ซื้อสำเร็จ) · Qualified 3 · Walk in 2 · ซื้อสำเร็จ 1 → %Conversion 25
-assert.deepEqual({ ...st["เอ"] }, { staff: "เอ", leads: 4, qualified: 3, qualifiedPct: 75, walkIn: 2, won: 1, conversionPct: 25 });
+// คนต้องการซื้อ: เอ มี 4 ราย (ติดต่อได้แล้ว / รอเข้าชม / เข้าชมแล้ว / ซื้อสำเร็จ) · Potential 4 (11/12/2026) · Qualified 3 · Walk in 2 · ซื้อสำเร็จ 1 → %Conversion 25
+assert.deepEqual({ ...st["เอ"] }, { staff: "เอ", leads: 4, potential: 4, potentialPct: 100, qualified: 3, qualifiedPct: 75, walkIn: 2, won: 1, conversionPct: 25 });
 assert.equal(st["บี"].conversionPct, 0); assert.equal(st["บี"].qualifiedPct, 0); assert.equal(st["(ไม่ระบุ Staff)"].walkIn, 1);
 const ss = Object.fromEntries(staffPerformance(sp, "seller").map((s) => [s.staff, s]));
 // คนต้องการขาย: Qualified = เซ็นสัญญา / สัญญาเปิด / ขายแล้ว (ไม่ใช้ Call Status) · %Conversion = ขายแล้ว ÷ Lead
-assert.deepEqual({ ...ss["เอ"] }, { staff: "เอ", leads: 2, qualified: 2, qualifiedPct: 100, walkIn: 0, won: 1, conversionPct: 50 });
+assert.deepEqual({ ...ss["เอ"] }, { staff: "เอ", leads: 2, potential: 0, potentialPct: null, qualified: 2, qualifiedPct: 100, walkIn: 0, won: 1, conversionPct: 50 });
 assert.equal(Object.keys(ss).length, 1);
 ok("แยก 2 ฝั่ง · คนต้องการซื้อ เอ: Lead 4 · Qualified 3 (75%) · Walk in 2 · ซื้อสำเร็จ 1 → %Conversion 25% · คนต้องการขาย เอ: Lead 2 · Qualified (สัญญา+ขายแล้ว) 2 · ขายแล้ว 1 → 50% · Staff ว่าง = (ไม่ระบุ Staff)");
 assert.deepEqual(loanRejectReasons([L("x", { call_status: "กู้ไม่ผ่าน", lost_reason: "รายได้ไม่พอ" }), L("y", { call_status: "กู้ไม่ผ่าน", lost_reason: " รายได้ไม่พอ " }), L("z", { call_status: "กู้ไม่ผ่าน" }), L("w", { need: "ขาย", call_status: "กู้ไม่ผ่าน", lost_reason: "x" })]),
@@ -87,8 +87,8 @@ const oct = buildChecklist(data, "2026-10", TODAY)!; assert.equal(oct.to, "2026-
 ok("ก.ย. 69: Facebook โพสต์ขาด 10/09 · Viewers ครบ · Link clicks ยังไม่มี · Google Campaign ขาด 16–30/09 · GA4 snapshot ครบ · Search Console บางส่วน · LINE ครบ · ยอดขาย 1 เอกสาร (เฉพาะ Admin) · เดือนปัจจุบันตรวจถึงเมื่อวาน · ลิงก์ไปคู่มือของแต่ละรายการ");
 
 console.log("5) เป้าหมายรายเดือน");
-assert.deepEqual(validateTarget({ month: "2026-11", ad_budget_thb: "60,000", lead_target: "120" }), { month: "2026-11", budget: 60000, leads: 120, notes: "" });
-assert.deepEqual(validateTarget({ month: "2026-11", ad_budget_thb: "", lead_target: "" }), { month: "2026-11", budget: null, leads: null, notes: "" });
+assert.deepEqual(validateTarget({ month: "2026-11", ad_budget_thb: "60,000", lead_target: "120" }), { month: "2026-11", budget: 60000, leads: 120, notes: "", listing: { open_listing_target: null, exclusive_listing_target: null, sell_lead_target: null } });
+assert.deepEqual(validateTarget({ month: "2026-11", ad_budget_thb: "", lead_target: "" }), { month: "2026-11", budget: null, leads: null, notes: "", listing: { open_listing_target: null, exclusive_listing_target: null, sell_lead_target: null } });
 for (const bad of [{ month: "2026-13" }, { month: "2026-11", ad_budget_thb: "-1" }, { month: "2026-11", lead_target: "1.5" }, { month: "2026-11", ad_budget_thb: "abc" }])
   assert.throws(() => validateTarget(bad), (e: unknown) => e instanceof TargetError && e.code === "VALIDATION");
 ok("งบใส่คอมมาได้ · ว่าง = ไม่ตั้งเป้า (ไม่ใช่ 0) · เดือนผิด / งบติดลบ / เป้า Lead ไม่ใช่จำนวนเต็ม / ไม่ใช่ตัวเลข → ไม่ผ่าน");

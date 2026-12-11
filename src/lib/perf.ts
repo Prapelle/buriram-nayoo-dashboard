@@ -96,8 +96,8 @@ export const mergeStaff = (userNames: string[], existing: string[]) => [...userN
 
 // ── ตำแหน่ง + ตัวชี้วัด (นิยามเดียว ใช้ทั้งหน้าตั้งเป้าและตัวคำนวณ) ──
 export const POSITIONS = [
-  { key: "ae_sell", label: "AE คนต้องการขาย" },
-  { key: "ae_buy", label: "AE คนต้องการซื้อ" },
+  { key: "ae_sell", label: "AE คนต้องการขาย (AE Listing)" },
+  { key: "ae_buy", label: "AE คนต้องการซื้อ (Sales)" },
   { key: "sale_developer", label: "Sale developer" },
   { key: "sale_home_builder", label: "Sale home builder" },
   { key: "production", label: "Production" },

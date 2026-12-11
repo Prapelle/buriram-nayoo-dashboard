@@ -1,4 +1,4 @@
-import { CALL_STATUS, QUALIFIED_CALL, SELL_QUALIFIED, SELL_STATUS, SITE_VISIT_CALL } from "../lead-options";
+import { CALL_STATUS, POTENTIAL_CALL, POTENTIAL_TARGET_PCT, QUALIFIED_CALL, SELL_QUALIFIED, SELL_STATUS, SITE_VISIT_CALL } from "../lead-options";
 import { STALE_DAYS } from "../lead-insights";
 
 // คำอธิบายที่มาและการใช้งานตัวเลขทั้งหมด (เมนูย่อยของ ตั้งค่า) — ทุก Role เปิดได้
@@ -22,10 +22,13 @@ export const SECTIONS: Sec[] = [
       { name: "Facebook Link Clicks", source: "Meta Business Suite → Results → Link clicks (ระดับเพจ รายวัน)", formula: "ผลรวมรายวันในช่วง (ถ้าไม่มีไฟล์ระดับเพจ ใช้ Link Clicks รายโพสต์)", use: "คนที่คลิกลิงก์จากเพจ" },
       { name: "LINE OA New Friends / Inquiries / Leads", source: "หน้า LINE OA (กรอกเองรายเดือน)", formula: "ผลรวมของเดือนในช่วง", use: "ผลของช่องทาง LINE" },
       { name: "Total Leads", source: "หน้า Leads", formula: "นับ lead_id ไม่ซ้ำ ตามวันที่รับ Lead ในช่วง", use: "จำนวนผู้สนใจทั้งหมด" },
+      { name: "Potential Leads", source: "หน้า Leads — Call Status (เฉพาะคนต้องการซื้อ / เช่า / สร้าง)", formula: `Call Status = ${list(POTENTIAL_CALL)} · คนต้องการขาย ไม่นับ`, use: "Lead ที่ติดต่อได้แล้วและผ่านการคัดกรองว่ามีความต้องการจริง" },
+      { name: "% Potential", source: "Potential Leads + Leads คนต้องการซื้อ / เช่า / สร้าง", formula: `Potential ÷ Lead ที่รับ (คนต้องการซื้อ / เช่า / สร้าง) × 100 · เป้า ${POTENTIAL_TARGET_PCT}%`, use: "คุณภาพ Lead ขั้นแรก: ติดต่อได้และมีความต้องการจริงกี่เปอร์เซ็นต์" },
       { name: "Qualified Leads", source: "หน้า Leads — Call Status (คนต้องการซื้อ) / สถานะการขาย (คนต้องการขาย)", formula: `คนต้องการซื้อ / เช่า / สร้าง: Call Status = ${list(QUALIFIED_CALL)} (\"ติดต่อได้แล้ว\" ยังไม่นับ) · คนต้องการขาย: ${list(SELL_QUALIFIED)} · รวมทั้งสองฝั่ง`, use: "Lead ที่มีโอกาสสำเร็จจริง · กราฟแยกตามช่องทางของ Lead" },
       { name: "CPL Facebook Ads / CPL Google Ads", source: "ค่าโฆษณาของแพลตฟอร์ม + Lead ช่องทางที่ตรงกัน", formula: "Meta Ads Spend ÷ Lead ช่องทาง Facebook Ads · Google Ads Spend ÷ Lead ช่องทาง Google Ads (ช่วงวันที่เดียวกัน)", use: "เทียบต้นทุนต่อ Lead ของแต่ละช่องทางโฆษณา — ไม่ใช่ ROI เชิงสาเหตุ" },
       { name: "CPL (Lead จากโฆษณา)", source: "Total Paid Media Spend + Leads ช่องทาง Facebook Ads / Google Ads", formula: "ค่าโฆษณา ÷ Lead จากโฆษณา (ช่วงวันที่เดียวกับรายงานโฆษณา)", use: "ต้นทุนต่อ Lead ที่มาจากโฆษณาโดยตรง" },
       { name: "CPL (Lead ทั้งหมด)", source: "Total Paid Media Spend + Leads ทุกช่องทาง", formula: "ค่าโฆษณา ÷ Lead ทุกช่องทาง", use: "ต้นทุนเฉลี่ยต่อ Lead ภาพรวม" },
+      { name: "Cost per Potential Lead", source: "Total Paid Media Spend + Potential Lead จากโฆษณา", formula: `ค่าโฆษณา ÷ Lead จากโฆษณา (คนต้องการซื้อ) ที่ Call Status = ${list(POTENTIAL_CALL)}`, use: "ต้นทุนต่อ Lead ที่ติดต่อได้และมีความต้องการจริง" },
       { name: "Cost per Qualified Lead", source: "Total Paid Media Spend + Qualified Lead จากโฆษณา", formula: `ค่าโฆษณา ÷ Lead จากโฆษณาที่ Call Status = ${list(QUALIFIED_CALL)}`, use: "ต้นทุนต่อ Lead คุณภาพ" },
       { name: "Cost per Walk in", source: "Total Paid Media Spend + Leads คนต้องการซื้อ ทุกช่องทาง", formula: `ค่าโฆษณา ÷ Lead ที่ Call Status = ${list(SITE_VISIT_CALL)}`, use: "ต้นทุนต่อการพาลูกค้าเข้าชมโครงการ (Walk in เดิมชื่อ Site Visit)" },
     ],
@@ -56,7 +59,8 @@ export const SECTIONS: Sec[] = [
     items: [
       { name: "Call Status (คนต้องการซื้อ)", source: "กรอกที่หน้า Leads หรือลากการ์ดที่หน้า คนต้องการซื้อ", formula: list(CALL_STATUS) + " · กู้ไม่ผ่าน ต้องกรอกสาเหตุ", use: "ขั้นการติดตามลูกค้าที่ต้องการ ซื้อ / เช่า / สร้าง" },
       { name: "Sell Status (คนต้องการขาย)", source: "กรอกที่หน้า Leads หรือลากการ์ดที่หน้า คนต้องการขาย", formula: list(SELL_STATUS), use: "ขั้นของลูกค้าที่ต้องการขายบ้าน" },
-      { name: "Qualified Lead", source: "Call Status / สถานะการขาย", formula: `คนต้องการซื้อ: ${list(QUALIFIED_CALL)} · คนต้องการขาย: ${list(SELL_QUALIFIED)}`, use: "ใช้ใน Qualified Leads, Cost per Qualified Lead, Funnel และตารางช่องทาง" },
+      { name: "Potential Lead", source: "Call Status (เฉพาะคนต้องการซื้อ / เช่า / สร้าง)", formula: `ติดต่อได้แล้ว และผ่านการคัดกรองว่ามีความต้องการจริง = Call Status ${list(POTENTIAL_CALL)} · คนต้องการขาย ไม่มี Potential`, use: `ใช้ใน Potential Leads, % Potential (เป้า ${POTENTIAL_TARGET_PCT}%), Cost per Potential Lead และรายงาน Lead · ต่างจาก Qualified ตรงที่นับ ติดต่อได้แล้ว ด้วย` },
+      { name: "Qualified Lead", source: "Call Status / สถานะการขาย", formula: `ฝั่งซื้อ = รอเข้าชมขึ้นไป (${list(QUALIFIED_CALL)}) · ฝั่งขาย = ${list(SELL_QUALIFIED)}`, use: "ใช้ใน Qualified Leads, Cost per Qualified Lead, Funnel และตารางช่องทาง · ไม่เปลี่ยนจากเดิม" },
       { name: "Walk in (เดิม Site Visit)", source: "Call Status (คนต้องการซื้อ)", formula: list(SITE_VISIT_CALL), use: "ใช้ใน Cost per Walk in และรายงาน Lead" },
       { name: "ช่องทาง", source: "หน้า Leads", formula: "มาจากโฆษณา = Facebook Ads · ทักแชทเอง = Facebook Message · คอมเมนต์เอง = Facebook Comment · TikTok และ YouTube แยกกัน · ค่าที่ไม่อยู่ในรายการ (รวมชื่อช่องทางเก่า) นับเป็น Unknown", use: "ใช้แยกตัวเลขตามช่องทางทุกหน้า · ช่องทางที่ไม่ใช่ Facebook Ads / Google Ads (รวม Unknown) นับเป็น Organic" },
       { name: "ขายได้", source: "Call Status / สถานะการขาย", formula: "คนต้องการซื้อ: Call Status = ซื้อสำเร็จ · คนต้องการขาย: สถานะการขาย = ขายแล้ว", use: "ขั้นสุดท้ายของ Funnel และคอลัมน์ ซื้อสำเร็จ / ขายแล้ว ในตารางช่องทาง (ตามแท็บ)" },
@@ -70,8 +74,10 @@ export const SECTIONS: Sec[] = [
     items: [
       { name: "Lead ที่รับ (รายพนักงาน)", source: "หน้า Leads — ช่อง Staff", formula: "นับ Lead ตามวันที่รับในช่วง แยกตาม Staff (ว่าง = ไม่ระบุ Staff)", use: "ปริมาณงานของแต่ละคน" },
       { name: "รายงานแยก 2 แท็บ", source: "หน้า รายงาน Lead", formula: "คนต้องการซื้อ (ซื้อ / เช่า / สร้าง) · คนต้องการขาย (ขาย)", use: "ดูผลงานของแต่ละฝั่งแยกกัน" },
+      { name: "Potential / % Potential (รายพนักงาน)", source: "Call Status (แท็บ คนต้องการซื้อ)", formula: `Potential = Call Status ${list(POTENTIAL_CALL)} · % Potential = Potential ÷ Lead ที่รับ × 100 (เป้า ${POTENTIAL_TARGET_PCT}% · ต่ำกว่าเป้าเป็นสีส้ม)`, use: "ดูว่าแต่ละคนติดต่อและคัดกรอง Lead ได้กี่เปอร์เซ็นต์" },
       { name: "% Qualified", source: "Call Status / สถานะการขาย", formula: `Qualified ÷ Lead ที่รับ × 100 (คนต้องการซื้อ: ${list(QUALIFIED_CALL)} · คนต้องการขาย: ${list(SELL_QUALIFIED)})`, use: "คุณภาพการติดตาม" },
       { name: "Walk in", source: "Call Status (คนต้องการซื้อ)", formula: list(SITE_VISIT_CALL), use: "จำนวนลูกค้าที่เข้าชมโครงการ" },
+      { name: "Open Listing / Exclusive Listing (รายเดือน)", source: "ประวัติการเปลี่ยนสถานะการขาย (แท็บ คนต้องการขาย)", formula: "Open = จำนวน Lead ขายที่ย้ายเข้า สัญญาเปิด ในเดือน · Exclusive = ย้ายเข้า เซ็นสัญญา · Lead เดียวกันลากไปมาในเดือนเดียวนับครั้งเดียว · ลีดขายรับเข้า = Lead Need ขาย ตามวันที่รับ", use: "เทียบเป้ารายเดือนที่ตั้งใน ตั้งค่า → เป้าหมายรายเดือน (ว่าง = ค่าตั้งต้น Open 12 / Exclusive 3 / ลีดขาย 20)" },
       { name: "%Conversion", source: "Call Status / สถานะการขาย", formula: "คนต้องการซื้อ: ซื้อสำเร็จ ÷ Lead ที่รับ × 100 · คนต้องการขาย: ขายแล้ว ÷ Lead ที่รับ × 100 · ไม่มี Lead = —", use: "สัดส่วน Lead ที่ปิดได้ (ยิ่งมากยิ่งดี)" },
       { name: "เหตุผลที่ไม่สำเร็จ", source: "Call / Sell / Buy Status + ช่อง เหตุผลที่ปิดไม่สำเร็จ", formula: "กู้ไม่ผ่าน / ไม่สนใจ / ติดต่อไม่ได้ / ยกเลิก (ขาย) / บ้านไม่พร้อมขาย / Archive — Lead หนึ่งรายนับเหตุผลเดียว · % ไม่สำเร็จ = ไม่สำเร็จ ÷ Lead ของช่องทาง", use: "ดูว่าช่องทางไหนได้ Lead ไม่ตรงกลุ่ม · แท็บคนต้องการซื้อแสดงสาเหตุที่กู้ไม่ผ่านที่กรอกไว้" },
       { name: `เลยกำหนด / วันนี้ / ค้างเกิน ${STALE_DAYS} วัน`, source: "ช่อง ติดตามครั้งถัดไป + แก้ไขล่าสุด", formula: `เลยกำหนด = วันติดตาม < วันนี้ · วันนี้ = วันติดตามคือวันนี้ · ค้าง = ไม่มีวันติดตามและไม่ได้แก้ไขเกิน ${STALE_DAYS} วัน · ไม่นับ Lead ที่จบแล้ว`, use: "รายการที่ฝ่ายขายต้องโทรต่อ" },

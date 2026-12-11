@@ -5,6 +5,24 @@ import { rangeOf } from "@/lib/range-memory";
 import Link from "next/link";
 import { Note } from "@/components/Note";
 import { fetchDashboardData } from "@/lib/dashboard-data";
+import { POTENTIAL_TARGET_PCT } from "@/lib/lead-options";
+import { readTabs } from "@/lib/sheets";
+import { listingMonthly, monthsBetween, type ListingMonth } from "@/lib/listing";
+import { listingTargets, toTarget, type ListingKey } from "@/lib/targets";
+import { thMonth } from "@/lib/thdate";
+
+/** ยอด Listing ฝั่งขายรายเดือน + เป้า (11/12/2026) · เดือนตามช่วงที่เลือก (ไม่เลือก = 6 เดือนล่าสุด) */
+async function listingData(leads: Record<string, string>[], from?: string, to?: string): Promise<{ rows: (ListingMonth & { t: Record<ListingKey, { value: number; isDefault: boolean }> })[]; error?: string }> {
+  const nowM = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
+  const toM = (to ?? nowM).slice(0, 7), back = (m: string, n: number) => { const [y, mo] = m.split("-").map(Number); const d = new Date(Date.UTC(y, mo - 1 - n, 1)); return d.toISOString().slice(0, 7); };
+  let months = monthsBetween((from ?? back(toM, 5)).slice(0, 7), toM);
+  if (months.length > 24) months = months.slice(-24);
+  const opt = async (name: string) => { try { return (await readTabs([name]))[name]?.rows ?? []; } catch { return null; } };
+  const [logs, targets] = await Promise.all([opt("LEAD_STATUS_LOG"), opt("MONTHLY_TARGETS")]);
+  const tByMonth = new Map((targets ?? []).map(toTarget).map((x) => [x.month, x]));
+  const rows = listingMonthly(logs ?? [], leads, months).reverse().map((r) => ({ ...r, t: listingTargets(tByMonth.get(r.month)) }));
+  return { rows, error: logs === null ? "อ่านประวัติสถานะ (LEAD_STATUS_LOG) ไม่ได้ — Open / Exclusive Listing จึงเป็น 0" : undefined };
+}
 import { channelLabel } from "@/lib/dashboard";
 import { conditionBreakdown, leadsInRange, loanRejectReasons, lostReasons, LOST_REASONS, sideRows, staffPerformance, staffRow, type Side } from "@/lib/lead-insights";
 
@@ -20,8 +38,8 @@ export default async function LeadReportPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const side: Side = one(sp.side) === "seller" ? "seller" : "buyer";
   const rg = await rangeOf(sp); const from = rg.from, to = rg.to;
-  let all: Record<string, string>[];
-  try { all = leadsInRange((await fetchDashboardData(role)).leads, from, to); }
+  let all: Record<string, string>[], allLeads: Record<string, string>[];
+  try { allLeads = (await fetchDashboardData(role)).leads; all = leadsInRange(allLeads, from, to); }
   catch (e) { logError("page /lead-report", e); return <section><h1 className="mb-4 text-[26px] font-bold tracking-tight">รายงาน Lead</h1><p role="alert" className="rounded-md bg-red-50 p-4 text-sm text-red-700">โหลดข้อมูลไม่สำเร็จ: {e instanceof Error ? e.message.slice(0, 200) : ""}</p></section>; }
   const rows = sideRows(all, side);
   const staff = staffPerformance(all, side);
@@ -33,10 +51,12 @@ export default async function LeadReportPage({ searchParams }: { searchParams: P
   const inp = "h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm";
   const th = "px-2 py-1.5 text-right font-medium";
   const buyer = side === "buyer";
+  const listing = buyer ? null : await listingData(allLeads, from, to);
+  const vs = (v: number, t: { value: number; isDefault: boolean }) => <><b className={v >= t.value ? "text-emerald-700" : ""}>{v.toLocaleString("en-US")}</b><span className="text-slate-400"> / {t.value}{t.isDefault ? "*" : ""}</span></>;
   const qLabel = buyer ? "Qualified" : "Qualified (สัญญา + ขายแล้ว)";
   const wonLabel = buyer ? "ซื้อสำเร็จ" : "ขายแล้ว";
   const qs = (s: Side) => { const u = new URLSearchParams(); if (s === "seller") u.set("side", "seller"); if (from) u.set("from", from); if (to) u.set("to", to); const q = u.toString(); return "/lead-report" + (q ? "?" + q : ""); };
-  const cards = (s: typeof total): [string, string][] => [["Lead ที่รับ", ns(s.leads)], [qLabel, `${ns(s.qualified)} (${ns(s.qualifiedPct, "%")})`], ...(buyer ? [["Walk in", ns(s.walkIn)] as [string, string]] : []), [wonLabel, ns(s.won)], ["%Conversion", ns(s.conversionPct, "%")]];
+  const cards = (s: typeof total): [string, string][] => [["Lead ที่รับ", ns(s.leads)], ...(buyer ? [["Potential", `${ns(s.potential)} (${ns(s.potentialPct, "%")})`] as [string, string]] : []), [qLabel, `${ns(s.qualified)} (${ns(s.qualifiedPct, "%")})`], ...(buyer ? [["Walk in", ns(s.walkIn)] as [string, string]] : []), [wonLabel, ns(s.won)], ["%Conversion", ns(s.conversionPct, "%")]];
 
   return (
     <section className="max-w-6xl space-y-6">
@@ -69,20 +89,38 @@ export default async function LeadReportPage({ searchParams }: { searchParams: P
                 {cards(s).map(([k, v]) => <div key={k} className="flex justify-between gap-2"><dt className="text-xs text-slate-500">{k}</dt><dd>{v}</dd></div>)}
               </dl>
             </li>))}</ul>
-          <div className="hidden overflow-x-auto md:block"><table className="w-full min-w-[640px] text-sm">
-            <thead><tr className="border-b text-xs text-slate-500"><th className="px-2 py-1.5 text-left font-medium">Staff</th><th className={th}>Lead ที่รับ</th><th className={th}>{qLabel}</th><th className={th}>% Qualified</th>{buyer && <th className={th}>Walk in</th>}<th className={th}>{wonLabel}</th><th className={th}>%Conversion</th></tr></thead>
+          <div className="hidden overflow-x-auto md:block"><table className="w-full min-w-[760px] text-sm">
+            <thead><tr className="border-b text-xs text-slate-500"><th className="px-2 py-1.5 text-left font-medium">Staff</th><th className={th}>Lead ที่รับ</th>{buyer && <><th className={th}>Potential</th><th className={th}>% Potential</th></>}<th className={th}>{qLabel}</th><th className={th}>% Qualified</th>{buyer && <th className={th}>Walk in</th>}<th className={th}>{wonLabel}</th><th className={th}>%Conversion</th></tr></thead>
             <tbody>{[...staff, total].map((s) => (
               <tr key={s.staff} data-pin={s === total ? "" : undefined} className={`border-b border-slate-100 tabular-nums ${s === total ? "bg-slate-50 font-semibold" : ""}`}>
-                <td className="px-2 py-1.5">{s.staff}</td><td className="px-2 text-right">{n(s.leads)}</td><td className="px-2 text-right">{n(s.qualified)}</td><td className="px-2 text-right">{n(s.qualifiedPct, "%")}</td>
+                <td className="px-2 py-1.5">{s.staff}</td><td className="px-2 text-right">{n(s.leads)}</td>{buyer && <><td className="px-2 text-right">{n(s.potential)}</td><td className={`px-2 text-right ${s.potentialPct !== null && s.potentialPct < POTENTIAL_TARGET_PCT ? "text-amber-700" : ""}`}>{n(s.potentialPct, "%")}</td></>}<td className="px-2 text-right">{n(s.qualified)}</td><td className="px-2 text-right">{n(s.qualifiedPct, "%")}</td>
                 {buyer && <td className="px-2 text-right">{n(s.walkIn)}</td>}<td className="px-2 text-right">{n(s.won)}</td><td className="px-2 text-right">{n(s.conversionPct, "%")}</td>
               </tr>))}</tbody>
           </table></div>
           </>
         )}
         <Note className="" href="/settings/metrics/lead-report">{buyer
-          ? <>Qualified = Call Status รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน · Walk in = เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน · %Conversion = ซื้อสำเร็จ ÷ Lead ที่รับ × 100 · — = ยังไม่มี (หารด้วย 0 ไม่ได้)</>
+          ? <>Potential = Call Status ติดต่อได้แล้ว / รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน · % Potential = Potential ÷ Lead ที่รับ × 100 (เป้า {POTENTIAL_TARGET_PCT}% · ต่ำกว่าเป้าเป็นสีส้ม) · Qualified = Call Status รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน · Walk in = เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน · %Conversion = ซื้อสำเร็จ ÷ Lead ที่รับ × 100 · — = ยังไม่มี (หารด้วย 0 ไม่ได้)</>
           : <>Qualified ของคนต้องการขาย = สถานะ เซ็นสัญญา / สัญญาเปิด / ขายแล้ว · %Conversion = ขายแล้ว ÷ Lead ที่รับ × 100 · — = ยังไม่มี (หารด้วย 0 ไม่ได้)</>}</Note>
       </article>
+
+      {listing && (
+        <article className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+          <h2 className="font-semibold">Listing ฝั่งขาย รายเดือน</h2>
+          {listing.error && <p role="alert" className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">{listing.error}</p>}
+          <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-sm">
+            <thead><tr className="border-b text-xs text-slate-500"><th className="px-2 py-1.5 text-left font-medium">เดือน</th><th className={th}>Open Listing (สัญญาเปิด)</th><th className={th}>Exclusive Listing (เซ็นสัญญา)</th><th className={th}>ลีดขายรับเข้า</th></tr></thead>
+            <tbody>{listing.rows.map((r) => (
+              <tr key={r.month} className="border-b border-slate-100 tabular-nums">
+                <td className="px-2 py-1.5">{thMonth(r.month)}</td>
+                <td className="px-2 text-right">{vs(r.open, r.t.open_listing_target)}</td>
+                <td className="px-2 text-right">{vs(r.exclusive, r.t.exclusive_listing_target)}</td>
+                <td className="px-2 text-right">{vs(r.sellLeads, r.t.sell_lead_target)}</td>
+              </tr>))}</tbody>
+          </table></div>
+          <Note className="" href="/settings/metrics/lead-report">ยอดจริง / เป้า · Open Listing = จำนวน Lead ขายที่ย้ายเข้าสถานะ สัญญาเปิด ในเดือนนั้น · Exclusive Listing = ย้ายเข้า เซ็นสัญญา · Lead เดียวกันลากไปมาในเดือนเดียวนับครั้งเดียว · นับจากประวัติการเปลี่ยนสถานะ · ลีดขายรับเข้า = Lead Need ขาย ตามวันที่รับ · เป้าตั้งที่ ตั้งค่า → เป้าหมายรายเดือน (* = ค่าตั้งต้น Open 12 / Exclusive 3 / ลีดขาย 20)</Note>
+        </article>
+      )}
 
       {buyer && rows.length > 0 && (
         <article className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">

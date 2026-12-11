@@ -19,6 +19,15 @@ export const isQualifiedCall = (s: unknown) => QUALIFIED_CALL.includes(normCall(
 /** คุยกับลูกค้าได้แล้ว = ติดต่อได้แล้ว + Qualified · ใช้กับขั้น Pipeline "Contacted" และ contactable (ไม่ใช่ KPI Qualified) */
 export const CONTACTED_CALL = ["ติดต่อได้แล้ว", ...QUALIFIED_CALL];
 export const isContactedCall = (s: unknown) => CONTACTED_CALL.includes(normCall(s));
+/**
+ * Potential Lead (11/12/2026) = ติดต่อได้แล้ว และผ่านการคัดกรองว่ามีความต้องการจริง
+ * Call Status: ติดต่อได้แล้ว / รอเข้าชม / เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน (ชุดเดียวกับ CONTACTED_CALL)
+ * ไม่แทน Qualified (QUALIFIED_CALL / SELL_QUALIFIED ยังเป็นนิยามเดิม)
+ */
+export const POTENTIAL_CALL = [...CONTACTED_CALL];
+export const isPotentialCall = (s: unknown) => POTENTIAL_CALL.includes(normCall(s));
+/** เป้า % Potential (Potential ÷ Lead ที่รับ ฝั่งคนต้องการซื้อ) */
+export const POTENTIAL_TARGET_PCT = 50;
 /** Site Visit = เข้าชมแล้ว และสถานะที่เดินหน้าต่อจากการเข้าชม (จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน) (ผู้ใช้กำหนด 30/10/2026) */
 export const SITE_VISIT_CALL = ["เข้าชมแล้ว", "จอง", "ซื้อสำเร็จ", "กู้ไม่ผ่าน"];
 export const isSiteVisitCall = (s: unknown) => SITE_VISIT_CALL.includes(normCall(s));
@@ -33,6 +42,11 @@ export const isSellerLead = (r: LeadLike) => SELL_NEEDS.includes(String(r.need ?
  * คนต้องการซื้อ / เช่า / สร้าง และ Lead ที่ยังไม่ระบุ Need นับจาก Call Status เหมือนเดิม
  */
 export const isQualifiedLead = (r: LeadLike) => (isSellerLead(r) ? SELL_QUALIFIED.includes(String(r.sell_status ?? "")) : isQualifiedCall(r.call_status));
+/**
+ * Potential Lead เฉพาะฝั่งคนต้องการซื้อ / เช่า / สร้าง (รวม Lead ที่ยังไม่ระบุ Need — ฝั่งเดียวกับ Qualified คนต้องการซื้อ)
+ * คนต้องการขาย ไม่นับเสมอ แม้ Call Status จะอยู่ในชุด
+ */
+export const isPotentialLead = (r: LeadLike) => !isSellerLead(r) && isPotentialCall(r.call_status);
 /** Walk in (เดิมชื่อ Site Visit) = เฉพาะคนต้องการซื้อ: Call Status เข้าชมแล้ว / จอง / ซื้อสำเร็จ / กู้ไม่ผ่าน */
 export const isWalkIn = (r: LeadLike) => !isSellerLead(r) && isSiteVisitCall(r.call_status);
 export const PROPERTY_TYPES = ["บ้านเดี่ยว", "อาคารพาณิชย์", "ที่ดิน", "ทาวโฮม", "ทรัพย์ลงทุน", "คอนโด"];

@@ -19,7 +19,7 @@ export type Tier = { upto: number | null; rate: number };
 export type Rates = { sales_tiers: Tier[]; pure_rate: number; prod_gp_rate: number; ae_buy_rate: number; ae_sell_rate: number };
 export type RateVersion = Rates & { from: string; by?: string; at?: string };
 export const DEFAULT_RATES: Rates = { sales_tiers: [{ upto: 50000, rate: 0.5 }, { upto: 100000, rate: 0.8 }, { upto: null, rate: 1 }], pure_rate: 3, prod_gp_rate: 1, ae_buy_rate: 1, ae_sell_rate: 0.5 };
-export const KIND_LABEL: Record<string, string> = { sales_tier: "Sales: Production", sales_pure: "Sales: Pure Product", production: "Team Production (GP)", ae_buy: "AE ซื้อ", ae_sell: "AE ขาย", adjust: "ปรับปรุงจากเดือนที่ล็อก" };
+export const KIND_LABEL: Record<string, string> = { sales_tier: "Sales: Production", sales_pure: "Sales: Pure Product", production: "Team Production (GP)", ae_buy: "AE ซื้อ (Sales)", ae_sell: "AE ขาย (AE Listing)", adjust: "ปรับปรุงจากเดือนที่ล็อก" };
 export const KINDS = ["sales_tier", "sales_pure", "production", "ae_buy", "ae_sell", "adjust"] as const;
 export const MONTH_STATUS = ["draft", "approved", "locked"] as const;
 export const STATUS_LABEL: Record<string, string> = { draft: "ร่าง", approved: "อนุมัติแล้ว", locked: "ล็อกแล้ว" };
@@ -53,7 +53,7 @@ export function validateRates(raw: unknown): { ok: true; rates: Rates } | { ok: 
     if (i < tiers.length - 1 && !(u !== null && Number.isFinite(u) && u > 0 && (i === 0 || u > (tiers[i - 1].upto ?? 0)))) return { ok: false, error: `เพดานขั้นที่ ${i + 1} ต้องเป็นตัวเลขมากกว่าขั้นก่อนหน้า` };
   }
   const rates: Rates = { sales_tiers: tiers, pure_rate: pct(o.pure_rate), prod_gp_rate: pct(o.prod_gp_rate), ae_buy_rate: pct(o.ae_buy_rate), ae_sell_rate: pct(o.ae_sell_rate) };
-  for (const [k, l] of [["pure_rate", "Pure Product"], ["prod_gp_rate", "Team Production"], ["ae_buy_rate", "AE ซื้อ"], ["ae_sell_rate", "AE ขาย"]] as const) if (Number.isNaN(rates[k])) return { ok: false, error: `อัตรา ${l} ต้องเป็น 0–100%` };
+  for (const [k, l] of [["pure_rate", "Pure Product"], ["prod_gp_rate", "Team Production"], ["ae_buy_rate", "AE ซื้อ (Sales)"], ["ae_sell_rate", "AE ขาย (AE Listing)"]] as const) if (Number.isNaN(rates[k])) return { ok: false, error: `อัตรา ${l} ต้องเป็น 0–100%` };
   return { ok: true, rates };
 }
 
@@ -117,11 +117,11 @@ export function computeCommission(inp: CommInput): CommResult {
         const bStaff = leadStaff.get(l.buyer_lead_id ?? "");
         const buyer = bStaff !== undefined ? userOf(bStaff) : userOf(d.seller_name);
         if (buyer) put(`ae_buy|${buyer}|${p.payment_id}`, mk("ae_buy", buyer, `ค่าคอมที่บริษัทได้${bStaff !== undefined ? " (Staff ของ Lead ผู้ซื้อ)" : " (ผู้ขายในเอกสาร)"}`), base);
-        else unmatched.push({ source: "AE ซื้อ", name: bStaff ?? d.seller_name ?? "", doc_no: d.doc_no, amount: r2(base) });
+        else unmatched.push({ source: "AE ซื้อ (Sales)", name: bStaff ?? d.seller_name ?? "", doc_no: d.doc_no, amount: r2(base) });
         if (l.seller_lead_id) {
           const sStaff = leadStaff.get(l.seller_lead_id), seller = userOf(sStaff ?? "");
           if (seller) put(`ae_sell|${seller}|${p.payment_id}`, mk("ae_sell", seller, "ค่าคอมที่บริษัทได้ (Staff ของ Lead ผู้ขาย)"), base);
-          else unmatched.push({ source: "AE ขาย", name: sStaff ?? "(ไม่พบ Lead)", doc_no: d.doc_no, amount: r2(base) });
+          else unmatched.push({ source: "AE ขาย (AE Listing)", name: sStaff ?? "(ไม่พบ Lead)", doc_no: d.doc_no, amount: r2(base) });
         }
         continue;
       }
