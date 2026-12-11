@@ -317,7 +317,7 @@ Master Prompt "ระบบทีม" เฟส 0–6 · รายละเอ�
 | 2 | `jd-schema.ts` | `JD_TEMPLATES` · `JD_ITEMS` (+`prev_item_id`) · `JD_ASSIGNMENTS` · `JD_PROGRESS` |
 | 3 | `raci-schema.ts` | `RACI_TASKS` · `RACI_CELLS` · `RACI_LOG` |
 | 4 | `pitch-schema.ts` | `PITCH_ROUNDS` · `PITCH_ENTRIES` · `PITCH_SCORES` (คอมเมนต์รวม = criterion_key `_comment`) |
-| 5A | `calendar-schema.ts` | `CAL_EVENTS` (+`remind_minutes`) · `CAL_ATTENDEES` (+`remind_morning_at`, `remind_before_at`) · `CAL_NOTES` (+`reminded_at`) |
+| 5A | `calendar-schema.ts` | `CAL_EVENTS` (+`remind_minutes`) · `CAL_ATTENDEES` (+`remind_morning_at`, `remind_before_at`) · `CAL_NOTES` (+`reminded_at`, +`visibility` / `shared_with` แชร์โน้ต 11/12/2026) |
 | อีเวนต์ | `APP_CONFIG` | คีย์ใหม่ `account_event_details` = JSON { ชื่ออีเวนต์: { start, end, location } } (ไม่แตะ `account_events` เดิม) |
 
 ### 9.3 ไฟล์หลักแต่ละเฟส

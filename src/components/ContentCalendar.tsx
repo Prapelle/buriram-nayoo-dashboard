@@ -115,7 +115,7 @@ export function ContentCalendar<C extends CalCard>({ cards, today, stageCls, bus
                   <span className={d === today ? "rounded-full bg-brand-600 px-1.5 text-white" : ""}>{Number(d.slice(8))}</span>
                   <span className="flex items-center gap-1">
                     {ps.length > 0 && <span className="text-[10px] text-slate-400">{ps.length}</span>}
-                    {onAddNote && <button type="button" onClick={() => onAddNote(d)} aria-label={`เพิ่มโน้ตวันที่ ${dayLabel(d)}`} title="เพิ่มโน้ต (To-do) — เห็นเฉพาะคุณและผู้บริหาร"
+                    {onAddNote && <button type="button" onClick={() => onAddNote(d)} aria-label={`เพิ่มโน้ตวันที่ ${dayLabel(d)}`} title="เพิ่มโน้ต (To-do) — เลือกได้ว่าให้ใครเห็น"
                       className="rounded px-0.5 text-xs leading-none opacity-40 hover:bg-yellow-100 hover:opacity-100 focus:opacity-100 group-hover:opacity-100">📝</button>}
                     {add && <button type="button" onClick={() => add(d)} aria-label={`เพิ่ม Content วันที่ ${dayLabel(d)}`} title="เพิ่ม Content วันนี้"
                       className="rounded px-1 text-sm font-semibold leading-none text-brand-700 opacity-40 hover:bg-brand-100 hover:opacity-100 focus:opacity-100 group-hover:opacity-100">＋</button>}
