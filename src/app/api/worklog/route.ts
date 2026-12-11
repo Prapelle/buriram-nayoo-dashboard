@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   try {
     const b = (await req.json()) as Record<string, unknown>;
     if (b.action === "update") return NextResponse.json(await updateWork(String(b.log_id ?? ""), b, g.email));
-    if (b.action === "delete") return NextResponse.json(await deleteWork(String(b.log_id ?? ""), g.email));
+    if (b.action === "delete") return NextResponse.json(await deleteWork(String(b.log_id ?? ""), g));
     return NextResponse.json(await addWork(b, g.email));
   } catch (e) { return fail(e); }
 }

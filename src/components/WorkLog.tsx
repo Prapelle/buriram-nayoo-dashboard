@@ -11,7 +11,7 @@ const CATS = ["ประสานงาน", "จัดซื้อ / เบิ�
 const BACKDATE = 3;
 const todayBkk = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 const addDays = (d: string, n: number) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-type Item = { log_id: string; user_email: string; name: string; work_day: string; category: string; detail: string; minutes: string; editable: boolean };
+type Item = { log_id: string; user_email: string; name: string; work_day: string; category: string; detail: string; minutes: string; editable: boolean; deletable?: boolean };
 type Form = { work_day: string; category: string; detail: string; minutes: string };
 const empty = (): Form => ({ work_day: todayBkk(), category: CATS[0], detail: "", minutes: "" });
 const inp = "h-9 w-full rounded-md border border-slate-300 px-2 text-sm";
@@ -61,7 +61,7 @@ export function WorkLogButton() {
       </button>
       {open && (
         <div role="dialog" aria-label="บันทึกงาน" className="fixed inset-x-2 top-14 z-50 mt-1 space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-96">
-          <div><div className="font-semibold text-slate-900">บันทึกงาน</div><p className="text-xs text-slate-500">งานจิปาถะนอกการ์ด · ไม่นำมาคิดคะแนน · แก้/ลบได้ภายในวันนี้</p></div>
+          <div><div className="font-semibold text-slate-900">บันทึกงาน</div><p className="text-xs text-slate-500">งานจิปาถะนอกการ์ด · ไม่นำมาคิดคะแนน · แก้/ลบได้ภายใน 3 วันนับจากวันที่บันทึก</p></div>
           <Fields f={f} set={setF} />
           {note && <p role="status" className={`text-sm ${note.ok ? "text-green-700" : "text-red-700"}`}>{note.text}</p>}
           <div className="flex items-center justify-between gap-2">
@@ -108,8 +108,8 @@ export function WorkLogList({ month }: { month: string }) {
                     <span className="w-20 shrink-0 text-xs text-slate-500">{thDate(i.work_day)}</span>
                     <span className="rounded bg-slate-100 px-1.5 text-xs">{i.category}</span>
                     <span className="min-w-0 flex-1">{i.detail}{i.minutes ? <span className="text-xs text-slate-500"> · {i.minutes} นาที</span> : null}</span>
-                    {i.editable && <span className="flex gap-2 text-xs"><button type="button" onClick={() => setEdit({ id: i.log_id, f: { work_day: i.work_day, category: i.category, detail: i.detail, minutes: i.minutes } })} className="text-sky-700 underline">แก้</button>
-                      <button type="button" onClick={() => act({ action: "delete", log_id: i.log_id })} className="text-red-700 underline">ลบ</button></span>}
+                    {(i.editable || i.deletable) && <span className="flex gap-2 text-xs">{i.editable && <button type="button" onClick={() => setEdit({ id: i.log_id, f: { work_day: i.work_day, category: i.category, detail: i.detail, minutes: i.minutes } })} className="text-sky-700 underline">แก้</button>}
+                      <button type="button" onClick={() => { if (i.editable || window.confirm(`ลบบันทึกงานของ ${i.name}?`)) void act({ action: "delete", log_id: i.log_id }); }} className="text-red-700 underline">ลบ</button></span>}
                   </div>
                 )}
               </li>))}</ul>

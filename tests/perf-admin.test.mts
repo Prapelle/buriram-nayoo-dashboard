@@ -128,7 +128,7 @@ await t("หน้างานต้องตาม: ทวงชำระ / ก
 });
 
 const W = await import("../src/lib/worklog");
-await t("บันทึกงาน: ตรวจข้อมูล · ย้อนหลังไม่เกิน 3 วัน · แก้ได้เฉพาะของตัวเองที่บันทึกวันนี้", () => {
+await t("บันทึกงาน: ตรวจข้อมูล · ย้อนหลังไม่เกิน 3 วัน · แก้/ลบได้เฉพาะของตัวเองภายใน 3 วันนับจากวันที่บันทึก · Super Admin ลบได้ทุกรายการ", () => {
   const ok = W.validateWork({ category: "ประสานงาน", detail: "  ประสาน  ช่าง ", minutes: "30" }, "2026-12-10");
   assert.ok(ok.ok); if (ok.ok) assert.deepEqual(ok.value, { work_day: "2026-12-10", category: "ประสานงาน", detail: "ประสาน ช่าง", minutes: "30" });
   const bad = W.validateWork({ work_day: "2026-12-06", category: "เล่นเกม", detail: "", minutes: "0" }, "2026-12-10");
@@ -138,7 +138,17 @@ await t("บันทึกงาน: ตรวจข้อมูล · ย้�
   const r = { user_email: "a@x.com", created_at: "2026-12-09T20:00:00.000Z" }; // = 10/12 03:00 เวลาไทย
   assert.ok(W.canEditWork(r, "A@x.com", "2026-12-10"));
   assert.ok(!W.canEditWork(r, "b@x.com", "2026-12-10"));
-  assert.ok(!W.canEditWork(r, "a@x.com", "2026-12-11"));
+  assert.ok(W.canEditWork(r, "a@x.com", "2026-12-11")); // 11/12/2026: ขยายเป็น 3 วัน
+  assert.ok(W.canEditWork(r, "a@x.com", "2026-12-13")); // วันที่บันทึก + 3
+  assert.ok(!W.canEditWork(r, "a@x.com", "2026-12-14")); // เกิน 3 วัน → ล็อก
+  assert.ok(!W.canEditWork(r, "a@x.com", "2026-12-09")); // ก่อนวันที่บันทึก (นาฬิกาเพี้ยน) ไม่ได้
+  assert.ok(!W.canEditWork({ user_email: "a@x.com", created_at: "" }, "a@x.com", "2026-12-10"));
+  assert.equal(W.EDIT_DAYS, 3);
+  // ลบ: Super Admin ลบของทุกคนได้ทุกเมื่อ · Admin / คนอื่น ลบของคนอื่นไม่ได้ · เจ้าของตามกติกา 3 วัน
+  assert.ok(W.canDeleteWork(r, { email: "boss@x.com", role: "super_admin" }, "2027-03-01"));
+  assert.ok(!W.canDeleteWork(r, { email: "office@x.com", role: "admin" }, "2026-12-10"));
+  assert.ok(W.canDeleteWork(r, { email: "a@x.com", role: "ae" }, "2026-12-13"));
+  assert.ok(!W.canDeleteWork(r, { email: "a@x.com", role: "ae" }, "2026-12-14"));
 });
 await t("Production บริหารข้อมูล: ช่อง CONTENT PLANS ไม่นับเวลา (2/12/2026)", () => {
   const dev = { devs: [], products: [], logs: [], contacts: [] };
