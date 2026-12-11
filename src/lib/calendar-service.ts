@@ -61,7 +61,17 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
   if (!isDay(from) || !isDay(to) || to < from || bkkMs(to) - bkkMs(from) > 100 * 864e5) throw new CalendarError(422, "ช่วงวันที่ไม่ถูกต้อง (ไม่เกิน 100 วัน)", "VALIDATION");
   const layers = (q.layers ? q.layers.split(",") : [...LAYERS]).filter((l): l is Layer => (LAYERS as readonly string[]).includes(l));
   const want = new Set(layers);
-  const t = await load(), name = nameOf(t), users = activeUsers(t), items: CalItem[] = [];
+  // ความเร็ว (11/12/2026): อ่านทุกตารางที่ชั้นที่เลือกใช้ในรอบเดียว + งาน Production / อีเวนต์บริษัท พร้อมกัน (เดิมอ่านต่อกันทีละชั้น ~7 รอบ)
+  const extra = [...(want.has("meeting") ? [MEETING_TASKS_TAB, MEETINGS_TAB] : []), ...(want.has("oo") ? [OO_TAB] : []), ...(want.has("client") ? ["LEADS", "DEVELOPERS"] : [])];
+  const boardP = want.has("production") ? import("./content-service").then((m) => m.getBoard()).catch((e) => { logError("calendar.production", e); return null; }) : Promise.resolve(null);
+  const companyP = want.has("company") ? import("./account-service").then((m) => m.companyEvents()).catch((e) => { logError("calendar.company", e); return []; }) : Promise.resolve([]);
+  const t = await load(extra).catch(async () => { // ตารางเสริมบางตัวยังไม่มี → อ่านตารางหลัก แล้วตารางเสริมทีละตัว (ไม่มี = ว่าง)
+    const base = await load(), more = await Promise.all(extra.map(opt));
+    extra.forEach((n, i) => { base[n] = { headers: [], rows: more[i] }; });
+    return base;
+  });
+  const rowsOf = (n: string) => t[n]?.rows ?? [];
+  const name = nameOf(t), users = activeUsers(t), items: CalItem[] = [];
   const me = lc(viewer.email), superA = isSuper(viewer);
 
   if (want.has("event")) {
@@ -75,14 +85,11 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
   }
   if (want.has("company")) {
     // อีเวนต์บริษัท (Top deal / Home expo / Celebrate night): จาก ตั้งค่า → รายการอีเวนต์ (ที่ใส่วันจัดงานแล้ว) · ทุกคนเห็น · นับเป็น "ของฉัน" ของทุกคน
-    try {
-      const { companyEvents } = await import("./account-service");
-      const everyone = users.map((u) => lc(u.email));
-      for (const ce of await companyEvents()) {
-        if (!inRange(ce.start, ce.end, from, to)) continue;
-        items.push({ id: `company:${ce.name}`, layer: "company", title: ce.name, start: ce.start, end: ce.end, all_day: true, href: "", done: false, involved: everyone, visibleTo: null, sub: ce.location, meta: { location: ce.location } });
-      }
-    } catch (e) { logError("calendar.company", e); }
+    const everyone = users.map((u) => lc(u.email));
+    for (const ce of await companyP) {
+      if (!inRange(ce.start, ce.end, from, to)) continue;
+      items.push({ id: `company:${ce.name}`, layer: "company", title: ce.name, start: ce.start, end: ce.end, all_day: true, href: "", done: false, involved: everyone, visibleTo: null, sub: ce.location, meta: { location: ce.location } });
+    }
   }
   if (want.has("note")) {
     for (const n of t[CAL_NOTES_TAB].rows) {
@@ -93,7 +100,7 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
     }
   }
   if (want.has("meeting")) {
-    const [tasks, meetings] = await Promise.all([opt(MEETING_TASKS_TAB), opt(MEETINGS_TAB)]);
+    const tasks = rowsOf(MEETING_TASKS_TAB), meetings = rowsOf(MEETINGS_TAB);
     const mBy = new Map(meetings.filter((m) => m.meeting_id).map((m) => [m.meeting_id, m.title]));
     for (const x of tasks) {
       if (!x.task_id || !mBy.has(x.meeting_id) || !inRange(x.due_date, x.due_date, from, to)) continue;
@@ -102,14 +109,14 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
     }
   }
   if (want.has("oo")) {
-    for (const r of await opt(OO_TAB)) {
+    for (const r of rowsOf(OO_TAB)) {
       if (!r.oo_id || !r.meeting_date || !inRange(r.meeting_date, r.meeting_date, from, to)) continue;
       const u = lc(r.user_email);
       items.push({ id: r.oo_id, layer: "oo", title: `1:1 ${name(u)}`, start: r.meeting_date, end: "", all_day: true, href: `/people/${encodeURIComponent(u)}?tab=1on1&month=${r.month}`, done: r.status === "done", involved: [u], visibleTo: [u] });
     }
   }
   if (want.has("client")) {
-    const [leads, devs] = await Promise.all([opt("LEADS"), opt("DEVELOPERS")]);
+    const leads = rowsOf("LEADS"), devs = rowsOf("DEVELOPERS");
     const owners = (staff: string, fallback?: string) => { const e = emailsOfStaff(users, staff); return e.length ? e : fallback ? [lc(fallback)] : []; };
     for (const l of leads) {
       const d = dayOf(l.next_follow_up_at ?? "");
@@ -126,15 +133,15 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
     }
   }
   if (want.has("production")) {
-    try {
-      const { getBoard } = await import("./content-service");
-      for (const c of (await getBoard()).cards as unknown as (Row & { wait: { planned_eff: string }; members: { email: string }[] })[]) {
+    const board = await boardP;
+    if (board) {
+      for (const c of board.cards as unknown as (Row & { wait: { planned_eff: string }; members: { email: string }[] })[]) {
         const d = c.published_at ? dayOf(c.published_at) : c.wait?.planned_eff || c.planned_date || "";
         if (!d || d < from || d > to) continue;
         items.push({ id: `card:${c.card_id}`, layer: "production", title: c.title, start: d, end: "", all_day: true, href: cardHref(c.card_id), done: !!c.published_at,
           involved: [...new Set((c.members ?? []).map((m) => lc(m.email)))], visibleTo: null, sub: `${c.card_code} · ${c.stage}` });
       }
-    } catch (e) { logError("calendar.production", e); }
+    }
   }
   const view = q.view === "mine" ? "mine" : "all";
   const shown = filterItems(items, { me, superAdmin: superA, view, as: q.as, layers });
@@ -295,6 +302,8 @@ export async function saveNote(viewer: V, input: Record<string, unknown>, idRaw?
     remind_at: v.remind_at, reminded_at: prev && prev.remind_at === v.remind_at ? prev.reminded_at ?? "" : "", done: prev?.done || "n", done_at: prev?.done_at ?? "", source: prev?.source || source, created_at: prev?.created_at || now, updated_at: now };
   const H = t[CAL_NOTES_TAB].headers;
   await atomicWrite([prev ? { update: CAL_NOTES_TAB, idCol: "note_id", id: rec.note_id, values: toRow(H, rec) } : { insert: CAL_NOTES_TAB, rows: [toRow(H, rec)] }]);
+  // audit ไม่เก็บข้อความโน้ต (โน้ตส่วนตัว) — เก็บแค่ว่าใครเพิ่ม/แก้ วันไหน (11/12/2026)
+  await writeAudit(me, prev ? "note_update" : "note_create", "cal_note", rec.note_id, `โน้ตวันที่ ${rec.note_date}${rec.remind_at ? " · ตั้งเวลาเตือน" : ""}`);
   return { note: noteOut(rec) };
 }
 export async function setNoteDone(viewer: V, id: string, done: boolean) {
@@ -303,6 +312,7 @@ export async function setNoteDone(viewer: V, id: string, done: boolean) {
   if (lc(n.owner_email) !== me) throw new CalendarError(403, "ติ๊กได้เฉพาะเจ้าของโน้ต", "FORBIDDEN");
   const rec = { ...n, done: done ? "y" : "n", done_at: done ? new Date().toISOString() : "", updated_at: new Date().toISOString() };
   await atomicWrite([{ update: CAL_NOTES_TAB, idCol: "note_id", id, values: toRow(t[CAL_NOTES_TAB].headers, rec) }]);
+  await writeAudit(me, done ? "note_done" : "note_undone", "cal_note", id, `โน้ตวันที่ ${n.note_date}`);
   return { note: noteOut(rec) };
 }
 export async function deleteNote(viewer: V, id: string) {
@@ -310,6 +320,7 @@ export async function deleteNote(viewer: V, id: string) {
   if (!n || (lc(n.owner_email) !== me && !isSuper(viewer))) throw new CalendarError(404, "ไม่พบโน้ตนี้", "NOT_FOUND");
   if (lc(n.owner_email) !== me) throw new CalendarError(403, "ลบได้เฉพาะเจ้าของโน้ต", "FORBIDDEN");
   await atomicWrite([{ deleteWhere: CAL_NOTES_TAB, col: "note_id", value: id }]);
+  await writeAudit(me, "note_delete", "cal_note", id, `โน้ตวันที่ ${n.note_date}`);
   return { deleted: id };
 }
 

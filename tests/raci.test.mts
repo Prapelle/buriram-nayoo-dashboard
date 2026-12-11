@@ -33,6 +33,21 @@ await t("CSV ตั้งต้น: 25 แถว (Production 8 · Lead และ
   assert.deepEqual([by("Production"), by("Lead และงานขาย"), by("Admin office / EA")], [8, 10, 7]);
 });
 let data: Awaited<ReturnType<typeof R.getRaci>>;
+await t("เปิดหน้าครั้งแรกพร้อมกัน 2 คน: ข้อมูลตั้งต้นในฐานข้อมูลมีชุดเดียว (11/12/2026 — เว็บจริงเคยได้ 2 ชุด)", async () => {
+  await Promise.all([R.getRaci(pim), R.getRaci(bum)]);
+  assert.equal(db.rows("RACI_TASKS").length, 25);
+  const k = db.rows("RACI_CELLS").map((c) => `${c.task_id}|${c.user_email}`);
+  assert.equal(new Set(k).size, k.length, "ช่องไม่ซ้ำ");
+});
+await t("ข้อมูลซ้ำที่มีอยู่แล้ว: เปิดหน้าครั้งถัดไปซ่อมให้เอง (เหลือชุดเดียว · รหัสเดิมครบ)", async () => {
+  const tk = db.rows("RACI_TASKS"), cl = db.rows("RACI_CELLS");
+  const before = cl.length;
+  await S.atomicWrite([{ insert: "RACI_TASKS", rows: tk.slice(0, 3).map((r) => S.toRow(Object.keys(r), r)) }, { insert: "RACI_CELLS", rows: cl.filter((c) => tk.slice(0, 3).some((x) => x.task_id === c.task_id)).map((r) => S.toRow(Object.keys(r), r)) }]);
+  assert.equal(db.rows("RACI_TASKS").length, 28);
+  const d = await R.getRaci(pim);
+  assert.equal(d.tasks.length, 25);
+  assert.equal(db.rows("RACI_TASKS").length, 25); assert.equal(db.rows("RACI_CELLS").length, before);
+});
 await t("โหลดครั้งแรกใส่ข้อมูลตั้งต้น · ตรงกับ CSV ทุกช่อง (ช่องว่าง = ไม่มีรหัส) · ทุก Role อ่านได้", async () => {
   data = await R.getRaci({ email: "viewer@example.com", role: "observer" });
   assert.equal(data.tasks.length, 25); assert.equal(data.canEdit, false);
