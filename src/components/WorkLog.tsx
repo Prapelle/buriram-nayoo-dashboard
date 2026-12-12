@@ -74,7 +74,7 @@ export function WorkLogButton() {
   );
 }
 
-/** รายการบันทึกงานของเดือน (หน้า ประสิทธิภาพรายคน) — Admin เห็นทุกคน · คนอื่นเห็นของตัวเอง */
+/** รายการบันทึกงานของเดือน (หน้า ทีม → งานจิปาถะ) — Admin เห็นทุกคน · คนอื่นเห็นของตัวเอง */
 export function WorkLogList({ month }: { month: string }) {
   const [d, setD] = useState<{ canSeeAll: boolean; items: Item[] } | null>(null);
   const [err, setErr] = useState("");
@@ -86,18 +86,47 @@ export function WorkLogList({ month }: { month: string }) {
   useEffect(() => { void load(); const h = () => void load(); window.addEventListener("worklog:changed", h); return () => window.removeEventListener("worklog:changed", h); }, [load]);
   const act = async (body: object) => { try { await send(body); setEdit(null); await load(); } catch (e) { setErr(e instanceof Error ? e.message : "บันทึกไม่ได้"); } };
 
-  const people = d ? [...new Set(d.items.map((i) => i.user_email))] : [];
+  // ตัวกรอง + จัดกลุ่ม (12/12/2026): เลือกคน / วัน / ประเภท · จัดกลุ่มตามคน วัน หรือประเภท
+  const [fPerson, setFPerson] = useState(""), [fDay, setFDay] = useState(""), [fCat, setFCat] = useState("");
+  const [groupBy, setGroupBy] = useState<"person" | "day" | "category">("person");
+  useEffect(() => { setFDay(""); }, [month]);
+  useEffect(() => { if (d && !d.canSeeAll) setGroupBy((g) => (g === "person" ? "day" : g)); }, [d]);
+  const all = d?.items ?? [];
+  const persons = [...new Map(all.map((i) => [i.user_email, i.name])).entries()].sort((x, y) => x[1].localeCompare(y[1], "th"));
+  const days = [...new Set(all.map((i) => i.work_day))].sort().reverse();
+  const cats = [...CATS, ...[...new Set(all.map((i) => i.category))].filter((c) => !CATS.includes(c))];
+  const shown = all.filter((i) => (!fPerson || i.user_email === fPerson) && (!fDay || i.work_day === fDay) && (!fCat || i.category === fCat));
+  const keyOf = (i: Item) => (groupBy === "person" ? i.user_email : groupBy === "day" ? i.work_day : i.category);
+  const titleOf = (i: Item) => (groupBy === "person" ? i.name : groupBy === "day" ? thDate(i.work_day) : i.category);
+  const keys = [...new Set(shown.map(keyOf))];
+  if (groupBy === "day") keys.sort().reverse(); else if (groupBy === "category") keys.sort((x, y) => cats.indexOf(x) - cats.indexOf(y)); else keys.sort((x, y) => (persons.find((p) => p[0] === x)?.[1] ?? x).localeCompare(persons.find((p) => p[0] === y)?.[1] ?? y, "th"));
+  const hrs = (list: Item[]) => { const m = list.reduce((a, i) => a + Number(i.minutes || 0), 0); return m ? ` · ${Math.round(m / 6) / 10} ชม.` : ""; };
+  const sel = "h-9 rounded-md border border-slate-300 px-2 text-sm";
+  const filtered = !!(fPerson || fDay || fCat);
   return (
     <section id="worklog" className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
       <div><h2 className="font-semibold">งานจิปาถะ <span className="text-sm font-normal text-slate-500">(ไม่คิดคะแนน) · {thMonth(month)}</span></h2>
         <p className="text-xs text-slate-500">บันทึกจากปุ่ม "+ บันทึกงาน" ข้างกระดิ่งแจ้งเตือน{d && !d.canSeeAll ? " · แสดงเฉพาะของคุณ" : ""}</p></div>
+      {d && all.length > 0 && (
+        <div className="flex flex-wrap items-end gap-2">
+          {d.canSeeAll && persons.length > 1 && <label className="text-xs text-slate-600"><span className="mb-1 block">คน</span><select value={fPerson} onChange={(e) => setFPerson(e.target.value)} className={sel}><option value="">ทุกคน</option>{persons.map(([e, n]) => <option key={e} value={e}>{n}</option>)}</select></label>}
+          <label className="text-xs text-slate-600"><span className="mb-1 block">วันที่</span><select value={fDay} onChange={(e) => setFDay(e.target.value)} className={sel}><option value="">ทุกวัน</option>{days.map((x) => <option key={x} value={x}>{thDate(x)}</option>)}</select></label>
+          <label className="text-xs text-slate-600"><span className="mb-1 block">ประเภทงาน</span><select value={fCat} onChange={(e) => setFCat(e.target.value)} className={sel}><option value="">ทุกประเภท</option>{cats.map((c) => <option key={c}>{c}</option>)}</select></label>
+          <div className="text-xs text-slate-600"><span className="mb-1 block">จัดกลุ่มตาม</span>
+            <div role="group" aria-label="จัดกลุ่มตาม" className="inline-flex overflow-hidden rounded-md border border-slate-300">
+              {([["person", "คน"], ["day", "วัน"], ["category", "ประเภท"]] as const).filter(([k]) => k !== "person" || d.canSeeAll).map(([k, l]) => (
+                <button key={k} type="button" aria-pressed={groupBy === k} onClick={() => setGroupBy(k)} className={`h-9 px-3 text-sm ${groupBy === k ? "bg-brand-600 text-white" : "bg-white text-slate-700"}`}>{l}</button>))}
+            </div></div>
+          {filtered && <button type="button" onClick={() => { setFPerson(""); setFDay(""); setFCat(""); }} className="h-9 text-sm text-sky-700 underline">ล้างตัวกรอง</button>}
+          <span className="ml-auto self-center text-xs text-slate-500">{shown.length} งาน{hrs(shown)}</span>
+        </div>)}
       {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
-      {!d ? <p className="text-sm text-slate-500">กำลังโหลด…</p> : !d.items.length ? <p className="text-sm text-slate-500">ยังไม่มีบันทึกในเดือนนี้</p> : people.map((e) => {
-        const list = d.items.filter((i) => i.user_email === e), cats = CATS.map((c) => [c, list.filter((i) => i.category === c).length] as const).filter(([, n]) => n);
-        const mins = list.reduce((a, i) => a + Number(i.minutes || 0), 0);
+      {!d ? <p className="text-sm text-slate-500">กำลังโหลด…</p> : !all.length ? <p className="text-sm text-slate-500">ยังไม่มีบันทึกในเดือนนี้</p> : !shown.length ? <p className="text-sm text-slate-500">ไม่มีงานตามตัวกรองนี้</p> : keys.map((k) => {
+        const list = shown.filter((i) => keyOf(i) === k);
+        const sub = groupBy === "category" ? [...new Map(list.map((i) => [i.user_email, i.name])).values()].map((n) => `${n} ${list.filter((i) => i.name === n).length}`) : cats.map((c) => [c, list.filter((i) => i.category === c).length] as const).filter(([, n]) => n).map(([c, n]) => `${c} ${n}`);
         return (
-          <details key={e} className="rounded-lg border border-slate-100 p-3" open={people.length === 1}>
-            <summary className="cursor-pointer text-sm"><b>{list[0].name}</b> · {list.length} งาน{mins ? ` · ${Math.round(mins / 6) / 10} ชม.` : ""} <span className="text-xs text-slate-500">({cats.map(([c, n]) => `${c} ${n}`).join(" · ")})</span></summary>
+          <details key={k} className="rounded-lg border border-slate-100 p-3" open={keys.length <= 3}>
+            <summary className="cursor-pointer text-sm"><b>{titleOf(list[0])}</b> · {list.length} งาน{hrs(list)} <span className="text-xs text-slate-500">({sub.join(" · ")})</span></summary>
             <ul className="mt-2 divide-y divide-slate-100 text-sm">{list.map((i) => (
               <li key={i.log_id} className="py-2">
                 {edit?.id === i.log_id ? (
@@ -105,8 +134,9 @@ export function WorkLogList({ month }: { month: string }) {
                     <div className="flex gap-2"><button type="button" onClick={() => act({ action: "update", log_id: i.log_id, ...edit.f })} className="h-8 rounded-md bg-brand-600 px-3 text-white">บันทึก</button><button type="button" onClick={() => setEdit(null)} className="h-8 px-2 text-slate-600">ยกเลิก</button></div></div>
                 ) : (
                   <div className="flex flex-wrap items-baseline gap-x-3">
-                    <span className="w-20 shrink-0 text-xs text-slate-500">{thDate(i.work_day)}</span>
-                    <span className="rounded bg-slate-100 px-1.5 text-xs">{i.category}</span>
+                    {groupBy !== "day" && <span className="w-20 shrink-0 text-xs text-slate-500">{thDate(i.work_day)}</span>}
+                    {groupBy !== "person" && d.canSeeAll && <span className="shrink-0 text-xs font-medium text-slate-700">{i.name}</span>}
+                    {groupBy !== "category" && <span className="rounded bg-slate-100 px-1.5 text-xs">{i.category}</span>}
                     <span className="min-w-0 flex-1">{i.detail}{i.minutes ? <span className="text-xs text-slate-500"> · {i.minutes} นาที</span> : null}</span>
                     {(i.editable || i.deletable) && <span className="flex gap-2 text-xs">{i.editable && <button type="button" onClick={() => setEdit({ id: i.log_id, f: { work_day: i.work_day, category: i.category, detail: i.detail, minutes: i.minutes } })} className="text-sky-700 underline">แก้</button>}
                       <button type="button" onClick={() => { if (i.editable || window.confirm(`ลบบันทึกงานของ ${i.name}?`)) void act({ action: "delete", log_id: i.log_id }); }} className="text-red-700 underline">ลบ</button></span>}
