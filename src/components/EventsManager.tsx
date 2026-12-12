@@ -32,7 +32,7 @@ export function EventsManager() {
   return (
     <div className="space-y-3">
       <Notice msg={msg} onClose={() => setMsg(null)} />
-      <div className="flex gap-2"><input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void add(); }} maxLength={80} placeholder="เช่น Home expo 2570, Top deal 2570" aria-label="ชื่ออีเวนต์ใหม่" className={inp} /><button type="button" disabled={busy} onClick={add} className={btn.primary}>＋ เพิ่ม</button></div>
+      <div className="flex gap-2"><input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void add(); }} maxLength={80} placeholder="เช่น Home expo 2570, Top deal 2570" aria-label="ชื่ออีเวนต์ใหม่" className={inp} /><button type="button" disabled={busy} onClick={add} className={`${btn.primary} shrink-0 whitespace-nowrap`}>＋ เพิ่ม</button></div>
       {rows === null ? <p className="text-sm text-slate-500">กำลังโหลด…</p> : !rows.length ? <p className="text-sm text-slate-500">ยังไม่มีอีเวนต์</p> : (
         <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
           {rows.map((r, i) => (

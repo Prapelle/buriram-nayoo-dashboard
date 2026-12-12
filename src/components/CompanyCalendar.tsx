@@ -56,16 +56,21 @@ function Chip({ i, onOpen, compact }: { i: Item; onOpen: (i: Item) => void; comp
 }
 
 // ── ฟอร์มโน้ต (ใช้ทั้งปฏิทินบริษัทและ Production Calendar) ──
-export function NoteDialog({ note, day, source, onClose, onSaved }: { note?: Item | null; day: string; source: "calendar" | "production"; onClose: () => void; onSaved: (msg: string) => void }) {
-  const [f, setF] = useState({ note_date: note ? note.start.slice(0, 10) : day, note_time: note && !note.all_day ? timeOf(note.start) : "", text: note?.title ?? "", remind_at: note?.meta?.remind_at ?? "" });
+const NOTE_VIS = [["private", "🔒 เฉพาะฉัน"], ["people", "👥 คนที่เลือก"], ["company", "🏢 ทั้งบริษัท"]] as const;
+export function NoteDialog({ note, day, source, me, people, onClose, onSaved }: { note?: Item | null; day: string; source: "calendar" | "production"; me: string; people: Person[]; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [f, setF] = useState({ note_date: note ? note.start.slice(0, 10) : day, note_time: note && !note.all_day ? timeOf(note.start) : "", text: note?.title ?? "", remind_at: note?.meta?.remind_at ?? "",
+    visibility: note?.meta?.visibility || "private", shared_with: (note?.meta?.shared_with ?? "").split(",").filter(Boolean) });
   const [errs, setErrs] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
-  const readOnly = !!note && !note.mine;
+  // แก้ได้เฉพาะเจ้าของโน้ต (คนที่ถูกแชร์ให้ / ผู้บริหาร อ่านอย่างเดียว)
+  const readOnly = !!note && (note.meta?.owner ?? "") !== me;
   const go = async (body: unknown, msg: string) => { setBusy(true); setErr(""); try { await api("/api/calendar", body); onSaved(msg); } catch (e) { setErrs((e as { fields?: Record<string, string> }).fields ?? {}); setErr(e instanceof Error ? e.message : "ผิดพลาด"); } finally { setBusy(false); } };
   const e = (k: string) => (errs[k] ? <span role="alert" className="block text-xs text-red-600">⚠ {errs[k]}</span> : null);
+  const others = people.filter((p) => p.email !== me);
+  const toggle = (em: string) => setF({ ...f, shared_with: f.shared_with.includes(em) ? f.shared_with.filter((x) => x !== em) : [...f.shared_with, em] });
   return (
-    <Modal title={note ? (readOnly ? "โน้ตของพนักงาน" : "แก้โน้ต") : "โน้ต (To-do)"} onClose={onClose}>
+    <Modal title={note ? (readOnly ? "โน้ต" : "แก้โน้ต") : "โน้ต (To-do)"} onClose={onClose}>
       {readOnly ? (
-        <div className="space-y-2 text-sm"><p className="whitespace-pre-wrap">{note!.title}</p><p className="text-xs text-slate-500">{note!.sub} · {dayLabel(note!.start.slice(0, 10))}{timeOf(note!.start) ? ` ${timeOf(note!.start)}` : ""} · ผู้บริหารอ่านได้อย่างเดียว</p></div>
+        <div className="space-y-2 text-sm"><p className="whitespace-pre-wrap">{note!.title}</p><p className="text-xs text-slate-500">{note!.sub} · {dayLabel(note!.start.slice(0, 10))}{timeOf(note!.start) ? ` ${timeOf(note!.start)}` : ""} · อ่านได้อย่างเดียว (แก้ได้เฉพาะเจ้าของโน้ต)</p></div>
       ) : (<>
         <label className="block text-sm">ข้อความ *<textarea value={f.text} onChange={(x) => setF({ ...f, text: x.target.value })} rows={3} maxLength={1000} className={inp} autoFocus />{e("text")}</label>
         <div className="grid grid-cols-2 gap-2">
@@ -73,7 +78,18 @@ export function NoteDialog({ note, day, source, onClose, onSaved }: { note?: Ite
           <label className="text-sm">เวลา (ถ้ามี)<input type="time" value={f.note_time} onChange={(x) => setF({ ...f, note_time: x.target.value })} className={inp} />{e("note_time")}</label>
         </div>
         <label className="block text-sm">เตือนฉัน (ถ้ามี)<input type="datetime-local" value={f.remind_at} onChange={(x) => setF({ ...f, remind_at: x.target.value })} className={inp} />{e("remind_at")}</label>
-        <p className="rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-600">🔒 เห็นเฉพาะคุณและผู้บริหาร</p>
+        <fieldset className="space-y-2 text-sm">
+          <legend className="mb-1">ใครเห็น</legend>
+          <div className="flex flex-wrap gap-1.5">{NOTE_VIS.map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={f.visibility === k} onClick={() => setF({ ...f, visibility: k })} className={`rounded-full border px-3 py-1 text-xs ${f.visibility === k ? "border-brand-600 bg-brand-50 font-semibold text-brand-700" : "border-slate-300 text-slate-600"}`}>{l}</button>))}</div>
+          {f.visibility === "people" && (
+            <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto rounded-md border border-slate-200 p-2">{others.map((p) => (
+              <label key={p.email} className={`flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${f.shared_with.includes(p.email) ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300"}`}>
+                <input type="checkbox" className="sr-only" checked={f.shared_with.includes(p.email)} onChange={() => toggle(p.email)} />{f.shared_with.includes(p.email) ? "✓ " : ""}{p.name}</label>))}
+            </div>)}
+          {e("shared_with")}{e("visibility")}
+          <p className="rounded-md bg-slate-50 px-2 py-1 text-xs text-slate-600">{f.visibility === "private" ? "🔒 เห็นเฉพาะคุณและผู้บริหาร" : f.visibility === "people" ? `👥 คุณ ผู้บริหาร และคนที่เลือก${f.shared_with.length ? ` (${f.shared_with.length} คน)` : ""} เห็น · คนที่เลือกได้แจ้งเตือน · แก้ได้เฉพาะคุณ` : "🏢 ทุกคนในบริษัทเห็น (ไม่แจ้งเตือน) · แก้ได้เฉพาะคุณ"}</p>
+        </fieldset>
         {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={busy} onClick={() => go({ action: "note_save", id: note?.id, data: f, source }, "บันทึกโน้ตแล้ว")} className={btn.primary}>บันทึก</button>
@@ -298,7 +314,7 @@ export function CompanyCalendar() {
         <Modal title={`เพิ่มในวันที่ ${dayLabel(addFor)}`} onClose={() => setAddFor(null)}>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => { setEvForm({ day: addFor }); setAddFor(null); }} className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-left"><div className="text-2xl">📅</div><div className="font-semibold">นัดหมาย</div><div className="text-xs text-slate-600">แท็กคน · แจ้งเตือน</div></button>
-            <button type="button" onClick={() => { setNoteDlg({ day: addFor }); setAddFor(null); }} className="rounded-xl border border-yellow-300 bg-yellow-50 p-4 text-left"><div className="text-2xl">📝</div><div className="font-semibold">โน้ต (To-do)</div><div className="text-xs text-slate-600">เห็นเฉพาะคุณและผู้บริหาร</div></button>
+            <button type="button" onClick={() => { setNoteDlg({ day: addFor }); setAddFor(null); }} className="rounded-xl border border-yellow-300 bg-yellow-50 p-4 text-left"><div className="text-2xl">📝</div><div className="font-semibold">โน้ต (To-do)</div><div className="text-xs text-slate-600">เลือกได้ว่าให้ใครเห็น</div></button>
           </div>
         </Modal>)}
       {company && (
@@ -309,7 +325,7 @@ export function CompanyCalendar() {
             <p className="text-xs text-slate-500">อีเวนต์บริษัท · แก้วันจัดงาน / สถานที่ ได้ที่ ตั้งค่า → ตั้งค่าระบบ → อีเวนต์ (ผู้บริหาร)</p>
           </div>
         </Modal>)}
-      {noteDlg && <NoteDialog note={noteDlg.note} day={noteDlg.day} source="calendar" onClose={() => setNoteDlg(null)} onSaved={done} />}
+      {noteDlg && <NoteDialog note={noteDlg.note} day={noteDlg.day} source="calendar" me={d?.me ?? ""} people={d?.taggable ?? []} onClose={() => setNoteDlg(null)} onSaved={done} />}
       {evView && <EventView id={evView} onClose={() => setEvView(null)} onChanged={done} onEdit={(x) => { setEvView(null); setEvForm({ id: x.event.event_id, day: x.event.start_at.slice(0, 10), d: x }); }} />}
       {evForm && d && <EventForm init={evForm} people={d.taggable} gcal={!!d.gcalEnabled} onClose={() => setEvForm(null)} onSaved={(m) => done(m)} />}
     </div>
@@ -322,21 +338,21 @@ export function CompanyCalendar() {
  */
 export function useCalendarExtras(showEvents: boolean) {
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
-  const [items, setItems] = useState<Item[]>([]); const [me, setMe] = useState(""); const [canWrite, setCanWrite] = useState(false);
+  const [items, setItems] = useState<Item[]>([]); const [me, setMe] = useState(""); const [canWrite, setCanWrite] = useState(false); const [people, setPeople] = useState<Person[]>([]);
   const [noteDlg, setNoteDlg] = useState<{ note?: Item; day: string } | null>(null); const [evView, setEvView] = useState<string | null>(null);
   const onRange = useCallback((from: string, to: string) => setRange((r) => (r && r.from === from && r.to === to ? r : { from, to })), []);
   const load = useCallback(async () => {
     if (!range) return;
     try {
       const f: Feed = await api(`/api/calendar?from=${range.from}&to=${range.to}&view=mine&layers=${showEvents ? "note,event" : "note"}`);
-      setMe(f.me); setCanWrite(f.canWrite); setItems(f.items.filter((i) => i.layer === "event" || (i.layer === "note" && i.mine)));
+      setMe(f.me); setCanWrite(f.canWrite); setPeople(f.taggable ?? []); setItems(f.items.filter((i) => i.layer === "event" || (i.layer === "note" && i.mine)));
     } catch { setItems([]); }
   }, [range, showEvents]);
   useEffect(() => { void load(); }, [load]);
   const onExtra = (i: Item) => (i.layer === "note" ? setNoteDlg({ note: i, day: i.start.slice(0, 10) }) : setEvView(i.id));
   const done = () => { setNoteDlg(null); setEvView(null); void load(); };
   const dialogs = (<>
-    {noteDlg && <NoteDialog note={noteDlg.note} day={noteDlg.day} source="production" onClose={() => setNoteDlg(null)} onSaved={done} />}
+    {noteDlg && <NoteDialog note={noteDlg.note} day={noteDlg.day} source="production" me={me} people={people} onClose={() => setNoteDlg(null)} onSaved={done} />}
     {evView && <EventView id={evView} onClose={() => setEvView(null)} onChanged={done} />}
   </>);
   return { extras: items, onExtra, onRange, onAddNote: canWrite ? (day: string) => setNoteDlg({ day }) : undefined, dialogs, me };

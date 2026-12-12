@@ -229,6 +229,7 @@ export async function setTopicDiscussed(viewer: V, topicId: string, discussed: b
   if (!x) throw new OneOnOneError(404, "ไม่พบหัวข้อนี้", "NOT_FOUND");
   const rec = { ...x, discussed: discussed ? "y" : "n" };
   await atomicWrite([{ update: OO_TOPICS_TAB, idCol: "topic_id", id: topicId, values: toRow(t[OO_TOPICS_TAB].headers, rec) }]);
+  await writeAudit(lc(viewer.email), "oo_topic_discussed", "one_on_one_topic", topicId, `หัวข้อ 1:1 ของ ${lc(x.user_email)} · ${discussed ? "คุยแล้ว" : "ยังไม่คุย"}`);
   return { topic_id: topicId, discussed };
 }
 

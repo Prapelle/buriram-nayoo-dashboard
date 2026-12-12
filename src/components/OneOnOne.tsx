@@ -247,7 +247,7 @@ export function OneOnOne({ email }: { email: string }) {
         {topicsThisMonth.length ? <ul className="space-y-1 text-sm">{topicsThisMonth.map((x) => <li key={x.topic_id} className={x.discussed ? "text-slate-400 line-through" : ""}>• {x.text}</li>)}</ul> : <p className="text-sm text-slate-500">ยังไม่มีหัวข้อ</p>}
         <div className="flex flex-col gap-2 sm:flex-row">
           <input value={topic} onChange={(x) => setTopic(x.target.value)} maxLength={500} placeholder="เช่น อยากได้อุปกรณ์ / อยากลองงานใหม่ / ปัญหาที่ติดอยู่" className={inp} aria-label="หัวข้อใหม่" />
-          <button type="button" disabled={busy || !topic.trim()} onClick={addTopic} className={btn.secondary}>เพิ่มหัวข้อ</button>
+          <button type="button" disabled={busy || !topic.trim()} onClick={addTopic} className={`${btn.secondary} shrink-0 whitespace-nowrap`}>เพิ่มหัวข้อ</button>
         </div>
         <p className="text-xs text-slate-500">🔒 เห็นเฉพาะคุณและผู้บริหาร</p>
       </section>

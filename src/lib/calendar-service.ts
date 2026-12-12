@@ -15,7 +15,7 @@ import { cardHref, devHref, leadHref, type NotifInput } from "./notify";
 import { CAL_ATTENDEE_COLUMNS, CAL_ATTENDEES_TAB, CAL_EVENT_COLUMNS, CAL_EVENTS_TAB, CAL_NOTE_COLUMNS, CAL_NOTES_TAB } from "./calendar-schema";
 import {
   addDays, bkkMs, changedFields, dayOf, dueNotes, dueReminders, expandGroups, filterItems, isDay, isEventId, lc, LAYERS, newEventId, todayBkk,
-  validateEvent, validateNote, whenText, yes, type CalItem, type Layer, type Row,
+  validateEvent, validateNote, whenText, yes, noteAudience, splitEmails, NOTE_VISIBILITY, type CalItem, type Layer, type Row,
 } from "./calendar";
 import { MEETING_TASKS_TAB, MEETINGS_TAB } from "./meetings-schema";
 import { OO_TAB } from "./one-on-one-schema";
@@ -61,7 +61,17 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
   if (!isDay(from) || !isDay(to) || to < from || bkkMs(to) - bkkMs(from) > 100 * 864e5) throw new CalendarError(422, "ช่วงวันที่ไม่ถูกต้อง (ไม่เกิน 100 วัน)", "VALIDATION");
   const layers = (q.layers ? q.layers.split(",") : [...LAYERS]).filter((l): l is Layer => (LAYERS as readonly string[]).includes(l));
   const want = new Set(layers);
-  const t = await load(), name = nameOf(t), users = activeUsers(t), items: CalItem[] = [];
+  // ความเร็ว (11/12/2026): อ่านทุกตารางที่ชั้นที่เลือกใช้ในรอบเดียว + งาน Production / อีเวนต์บริษัท พร้อมกัน (เดิมอ่านต่อกันทีละชั้น ~7 รอบ)
+  const extra = [...(want.has("meeting") ? [MEETING_TASKS_TAB, MEETINGS_TAB] : []), ...(want.has("oo") ? [OO_TAB] : []), ...(want.has("client") ? ["LEADS", "DEVELOPERS"] : [])];
+  const boardP = want.has("production") ? import("./content-service").then((m) => m.getBoard()).catch((e) => { logError("calendar.production", e); return null; }) : Promise.resolve(null);
+  const companyP = want.has("company") ? import("./account-service").then((m) => m.companyEvents()).catch((e) => { logError("calendar.company", e); return []; }) : Promise.resolve([]);
+  const t = await load(extra).catch(async () => { // ตารางเสริมบางตัวยังไม่มี → อ่านตารางหลัก แล้วตารางเสริมทีละตัว (ไม่มี = ว่าง)
+    const base = await load(), more = await Promise.all(extra.map(opt));
+    extra.forEach((n, i) => { base[n] = { headers: [], rows: more[i] }; });
+    return base;
+  });
+  const rowsOf = (n: string) => t[n]?.rows ?? [];
+  const name = nameOf(t), users = activeUsers(t), items: CalItem[] = [];
   const me = lc(viewer.email), superA = isSuper(viewer);
 
   if (want.has("event")) {
@@ -75,25 +85,24 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
   }
   if (want.has("company")) {
     // อีเวนต์บริษัท (Top deal / Home expo / Celebrate night): จาก ตั้งค่า → รายการอีเวนต์ (ที่ใส่วันจัดงานแล้ว) · ทุกคนเห็น · นับเป็น "ของฉัน" ของทุกคน
-    try {
-      const { companyEvents } = await import("./account-service");
-      const everyone = users.map((u) => lc(u.email));
-      for (const ce of await companyEvents()) {
-        if (!inRange(ce.start, ce.end, from, to)) continue;
-        items.push({ id: `company:${ce.name}`, layer: "company", title: ce.name, start: ce.start, end: ce.end, all_day: true, href: "", done: false, involved: everyone, visibleTo: null, sub: ce.location, meta: { location: ce.location } });
-      }
-    } catch (e) { logError("calendar.company", e); }
+    const everyone = users.map((u) => lc(u.email));
+    for (const ce of await companyP) {
+      if (!inRange(ce.start, ce.end, from, to)) continue;
+      items.push({ id: `company:${ce.name}`, layer: "company", title: ce.name, start: ce.start, end: ce.end, all_day: true, href: "", done: false, involved: everyone, visibleTo: null, sub: ce.location, meta: { location: ce.location } });
+    }
   }
   if (want.has("note")) {
     for (const n of t[CAL_NOTES_TAB].rows) {
       if (!n.note_id || !inRange(n.note_date, n.note_date, from, to)) continue;
-      const o = lc(n.owner_email);
+      const o = lc(n.owner_email), aud = noteAudience(n), vis = n.visibility || "private";
+      // แชร์โน้ต (11/12/2026): คนที่ถูกแชร์เห็นใน "ของฉัน" ด้วย · ทั้งบริษัท = ทุกคนเห็น (ไม่นับเป็น "ของฉัน")
       items.push({ id: n.note_id, layer: "note", title: n.text, start: n.note_time ? `${n.note_date}T${n.note_time}` : n.note_date, end: "", all_day: !n.note_time, href: "", done: yes(n.done),
-        involved: [o], visibleTo: [o], sub: o === me ? "" : name(o), meta: { owner: o, remind_at: n.remind_at, source: n.source } });
+        involved: aud ?? [o], visibleTo: aud, sub: o === me ? (vis === "private" ? "" : `แชร์: ${vis === "company" ? "ทั้งบริษัท" : (aud ?? []).filter((e) => e !== o).map(name).join(", ")}`) : `โน้ตของ ${name(o)}`,
+        meta: { owner: o, remind_at: n.remind_at, source: n.source, visibility: vis, shared_with: vis === "people" ? splitEmails(n.shared_with).join(",") : "" } });
     }
   }
   if (want.has("meeting")) {
-    const [tasks, meetings] = await Promise.all([opt(MEETING_TASKS_TAB), opt(MEETINGS_TAB)]);
+    const tasks = rowsOf(MEETING_TASKS_TAB), meetings = rowsOf(MEETINGS_TAB);
     const mBy = new Map(meetings.filter((m) => m.meeting_id).map((m) => [m.meeting_id, m.title]));
     for (const x of tasks) {
       if (!x.task_id || !mBy.has(x.meeting_id) || !inRange(x.due_date, x.due_date, from, to)) continue;
@@ -102,14 +111,14 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
     }
   }
   if (want.has("oo")) {
-    for (const r of await opt(OO_TAB)) {
+    for (const r of rowsOf(OO_TAB)) {
       if (!r.oo_id || !r.meeting_date || !inRange(r.meeting_date, r.meeting_date, from, to)) continue;
       const u = lc(r.user_email);
       items.push({ id: r.oo_id, layer: "oo", title: `1:1 ${name(u)}`, start: r.meeting_date, end: "", all_day: true, href: `/people/${encodeURIComponent(u)}?tab=1on1&month=${r.month}`, done: r.status === "done", involved: [u], visibleTo: [u] });
     }
   }
   if (want.has("client")) {
-    const [leads, devs] = await Promise.all([opt("LEADS"), opt("DEVELOPERS")]);
+    const leads = rowsOf("LEADS"), devs = rowsOf("DEVELOPERS");
     const owners = (staff: string, fallback?: string) => { const e = emailsOfStaff(users, staff); return e.length ? e : fallback ? [lc(fallback)] : []; };
     for (const l of leads) {
       const d = dayOf(l.next_follow_up_at ?? "");
@@ -126,15 +135,15 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
     }
   }
   if (want.has("production")) {
-    try {
-      const { getBoard } = await import("./content-service");
-      for (const c of (await getBoard()).cards as unknown as (Row & { wait: { planned_eff: string }; members: { email: string }[] })[]) {
+    const board = await boardP;
+    if (board) {
+      for (const c of board.cards as unknown as (Row & { wait: { planned_eff: string }; members: { email: string }[] })[]) {
         const d = c.published_at ? dayOf(c.published_at) : c.wait?.planned_eff || c.planned_date || "";
         if (!d || d < from || d > to) continue;
         items.push({ id: `card:${c.card_id}`, layer: "production", title: c.title, start: d, end: "", all_day: true, href: cardHref(c.card_id), done: !!c.published_at,
           involved: [...new Set((c.members ?? []).map((m) => lc(m.email)))], visibleTo: null, sub: `${c.card_code} · ${c.stage}` });
       }
-    } catch (e) { logError("calendar.production", e); }
+    }
   }
   const view = q.view === "mine" ? "mine" : "all";
   const shown = filterItems(items, { me, superAdmin: superA, view, as: q.as, layers });
@@ -274,12 +283,12 @@ export async function cancelEvent(viewer: V, id: string) {
 }
 
 // ── โน้ต (To-do) ──
-const noteOut = (n: Row) => ({ note_id: n.note_id, owner_email: lc(n.owner_email), note_date: n.note_date, note_time: n.note_time, text: n.text, done: yes(n.done), done_at: n.done_at, remind_at: n.remind_at, source: n.source });
+const noteOut = (n: Row) => ({ note_id: n.note_id, owner_email: lc(n.owner_email), note_date: n.note_date, note_time: n.note_time, text: n.text, done: yes(n.done), done_at: n.done_at, remind_at: n.remind_at, source: n.source, visibility: n.visibility || "private", shared_with: n.visibility === "people" ? splitEmails(n.shared_with) : [] });
 /** โน้ตของฉันในช่วงวันที่ (Production Calendar ใช้) — เห็นเฉพาะของตัวเองเสมอ */
 export async function myNotes(viewer: V, from: string, to: string) {
   if (!isDay(from) || !isDay(to)) throw new CalendarError(422, "ช่วงวันที่ไม่ถูกต้อง", "VALIDATION");
   const t = await load(), me = lc(viewer.email);
-  return { notes: t[CAL_NOTES_TAB].rows.filter((n) => n.note_id && lc(n.owner_email) === me && n.note_date >= from && n.note_date <= to).map(noteOut) };
+  return { notes: t[CAL_NOTES_TAB].rows.filter((n) => n.note_id && lc(n.owner_email) === me && n.note_date >= from && n.note_date <= to).map(noteOut) }; // ของตัวเองเท่านั้น (โน้ตที่คนอื่นแชร์ให้ดูในปฏิทิน)
 }
 export async function saveNote(viewer: V, input: Record<string, unknown>, idRaw?: string, source: "calendar" | "production" = "calendar") {
   if (!canWrite(viewer)) throw new CalendarError(403, "Observer เพิ่มโน้ตไม่ได้", "FORBIDDEN");
@@ -291,10 +300,26 @@ export async function saveNote(viewer: V, input: Record<string, unknown>, idRaw?
   if (id && (!prev || (lc(prev.owner_email) !== me && !isSuper(viewer)))) throw new CalendarError(404, "ไม่พบโน้ตนี้", "NOT_FOUND");
   if (prev && lc(prev.owner_email) !== me) throw new CalendarError(403, "แก้ได้เฉพาะเจ้าของโน้ต (ผู้บริหารอ่านอย่างเดียว)", "FORBIDDEN");
   const v = val.v;
+  // แชร์ได้เฉพาะผู้ใช้ที่ใช้งานอยู่ (ไม่ใช่ Observer) · ไม่นับตัวเอง
+  const members = new Set(taggable(t)), unknown = v.shared_with.filter((e) => !members.has(e));
+  if (unknown.length) throw new CalendarError(422, "มีคนที่แชร์ให้ไม่ได้", "VALIDATION", { shared_with: `ไม่พบผู้ใช้: ${unknown.join(", ")}` });
+  const shared = v.shared_with.filter((e) => e !== me);
+  const visibility = v.visibility === "people" && !shared.length ? "private" : v.visibility;
   const rec: Row = { ...Object.fromEntries(CAL_NOTE_COLUMNS.map((c) => [c, ""])), ...(prev ?? {}), note_id: prev?.note_id ?? crypto.randomUUID(), owner_email: me, note_date: v.note_date, note_time: v.note_time, text: v.text,
-    remind_at: v.remind_at, reminded_at: prev && prev.remind_at === v.remind_at ? prev.reminded_at ?? "" : "", done: prev?.done || "n", done_at: prev?.done_at ?? "", source: prev?.source || source, created_at: prev?.created_at || now, updated_at: now };
+    remind_at: v.remind_at, reminded_at: prev && prev.remind_at === v.remind_at ? prev.reminded_at ?? "" : "", done: prev?.done || "n", done_at: prev?.done_at ?? "", source: prev?.source || source, created_at: prev?.created_at || now, updated_at: now,
+    visibility, shared_with: visibility === "people" ? shared.join(",") : "" };
   const H = t[CAL_NOTES_TAB].headers;
   await atomicWrite([prev ? { update: CAL_NOTES_TAB, idCol: "note_id", id: rec.note_id, values: toRow(H, rec) } : { insert: CAL_NOTES_TAB, rows: [toRow(H, rec)] }]);
+  // audit ไม่เก็บข้อความโน้ต — เก็บแค่ว่าใครเพิ่ม/แก้ วันไหน และแชร์ให้ใคร (11/12/2026)
+  await writeAudit(me, prev ? "note_update" : "note_create", "cal_note", rec.note_id, `โน้ตวันที่ ${rec.note_date}${rec.remind_at ? " · ตั้งเวลาเตือน" : ""} · ใครเห็น: ${NOTE_VISIBILITY[visibility as keyof typeof NOTE_VISIBILITY]}${visibility === "people" ? ` (${shared.join(", ")})` : ""}`);
+  // แจ้งเฉพาะคนที่เพิ่งถูกแชร์ให้ (ทั้งบริษัท = ไม่แจ้ง กันกระดิ่งรก)
+  const before = new Set(prev && prev.visibility === "people" ? splitEmails(prev.shared_with) : []);
+  const fresh = visibility === "people" ? shared.filter((e) => !before.has(e)) : [];
+  if (fresh.length) {
+    try {
+      await notify(fresh.map((to) => ({ to, kind: "calendar" as const, title: `${nameOf(t)(me)} แชร์โน้ตให้คุณ: ${rec.text}`.slice(0, 300), body: rec.note_time ? `${rec.note_date} ${rec.note_time}` : rec.note_date, href: `/calendar?date=${rec.note_date}`, ref_type: "cal_note", ref_id: rec.note_id })), me);
+    } catch (e) { logError("calendar.note_share_notify", e); }
+  }
   return { note: noteOut(rec) };
 }
 export async function setNoteDone(viewer: V, id: string, done: boolean) {
@@ -303,6 +328,7 @@ export async function setNoteDone(viewer: V, id: string, done: boolean) {
   if (lc(n.owner_email) !== me) throw new CalendarError(403, "ติ๊กได้เฉพาะเจ้าของโน้ต", "FORBIDDEN");
   const rec = { ...n, done: done ? "y" : "n", done_at: done ? new Date().toISOString() : "", updated_at: new Date().toISOString() };
   await atomicWrite([{ update: CAL_NOTES_TAB, idCol: "note_id", id, values: toRow(t[CAL_NOTES_TAB].headers, rec) }]);
+  await writeAudit(me, done ? "note_done" : "note_undone", "cal_note", id, `โน้ตวันที่ ${n.note_date}`);
   return { note: noteOut(rec) };
 }
 export async function deleteNote(viewer: V, id: string) {
@@ -310,6 +336,7 @@ export async function deleteNote(viewer: V, id: string) {
   if (!n || (lc(n.owner_email) !== me && !isSuper(viewer))) throw new CalendarError(404, "ไม่พบโน้ตนี้", "NOT_FOUND");
   if (lc(n.owner_email) !== me) throw new CalendarError(403, "ลบได้เฉพาะเจ้าของโน้ต", "FORBIDDEN");
   await atomicWrite([{ deleteWhere: CAL_NOTES_TAB, col: "note_id", value: id }]);
+  await writeAudit(me, "note_delete", "cal_note", id, `โน้ตวันที่ ${n.note_date}`);
   return { deleted: id };
 }
 

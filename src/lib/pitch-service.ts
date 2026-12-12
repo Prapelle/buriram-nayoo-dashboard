@@ -126,6 +126,7 @@ export async function saveEntry(viewer: V, entryId: string, input: Record<string
   if (idea.length > 200 || note.length > 2000) throw new PitchError(422, "ข้อความยาวเกินไป", "VALIDATION");
   if (link && !/^https?:\/\/\S+$/i.test(link)) throw new PitchError(422, "ลิงก์ต้องขึ้นต้นด้วย http(s)://", "VALIDATION", { file_link: "ลิงก์ไม่ถูกต้อง" });
   await atomicWrite([{ update: PITCH_ENTRIES_TAB, idCol: "entry_id", id: entryId, values: toRow(t[PITCH_ENTRIES_TAB].headers, { ...e, idea_title: idea, file_link: link, note, submitted_at: e.submitted_at || new Date().toISOString() }) }]);
+  await writeAudit(lc(viewer.email), "pitch_entry", "pitch_entry", entryId, `ไอเดียของ ${lc(e.presenter_email)}: ${idea || "(ไม่มีชื่อ)"}`.slice(0, 300));
   return { entry_id: entryId };
 }
 

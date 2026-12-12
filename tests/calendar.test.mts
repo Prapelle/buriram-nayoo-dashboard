@@ -101,6 +101,44 @@ await t("Super Admin \"ดูของ\" ทีละคน: เห็นปฏ�
   assert.equal((await feed(vb, { as: A })).items.some((i) => i.layer === "note" && i.id !== noteId), false, "คนทั่วไปใช้ as ไม่ได้");
   assert.deepEqual((await feed(vb)).people, [], "รายชื่อ ดูของ เฉพาะ Super Admin");
 });
+await t("แชร์โน้ต (11/12/2026): เฉพาะฉัน / คนที่เลือก / ทั้งบริษัท · คนที่ถูกแชร์เห็นใน ของฉัน และได้แจ้งเตือนครั้งเดียว · แก้ได้เฉพาะเจ้าของ", async () => {
+  const has = async (v: { email: string; role: string }, id: string, q: Record<string, string> = {}) => (await feed(v, q)).items.some((i) => i.id === id);
+  // คนที่เลือก: A เห็น (รวม ของฉัน) · P2 / Admin ไม่เห็น · Super Admin เห็น
+  const before = (await notifs()).length;
+  const n = (await C.saveNote(vb, { note_date: d(2), text: "เตรียมเอกสารลูกค้าร่วมกัน", visibility: "people", shared_with: [A.toUpperCase(), B] })).note;
+  assert.equal(n.visibility, "people"); assert.deepEqual(n.shared_with, [A], "ไม่นับตัวเอง · ตัวพิมพ์เล็ก");
+  assert.ok(await has(va, n.note_id)); assert.ok(await has(va, n.note_id, { view: "mine" }));
+  assert.equal(await has(vp, n.note_id), false); assert.equal(await has(office, n.note_id), false); assert.ok(await has(sup, n.note_id));
+  const item = (await feed(va)).items.find((i) => i.id === n.note_id)!;
+  assert.equal(item.meta?.owner, B); assert.match(item.sub ?? "", /โน้ตของ/);
+  const sent = (await notifs()).slice(before).filter((x) => x.ref_id === n.note_id);
+  assert.deepEqual(sent.map((x) => x.user_email), [A], "แจ้งเฉพาะคนที่ถูกแชร์");
+  // คนที่ถูกแชร์แก้/ติ๊ก/ลบไม่ได้
+  await fails(C.saveNote(va, { note_date: d(2), text: "แก้" }, n.note_id), "NOT_FOUND");
+  await fails(C.setNoteDone(va, n.note_id, true), "NOT_FOUND");
+  await fails(C.deleteNote(va, n.note_id), "NOT_FOUND");
+  // แก้ซ้ำ (เพิ่ม P2) แจ้งเฉพาะคนใหม่
+  const b2 = (await notifs()).length;
+  await C.saveNote(vb, { note_date: d(2), text: "เตรียมเอกสารลูกค้าร่วมกัน", visibility: "people", shared_with: [A, P2] }, n.note_id);
+  assert.deepEqual((await notifs()).slice(b2).filter((x) => x.ref_id === n.note_id).map((x) => x.user_email), [P2]);
+  assert.ok(await has(vp, n.note_id));
+  // ทั้งบริษัท: ทุกคนเห็น (Observer ด้วย) แต่ไม่นับเป็น ของฉัน · ไม่แจ้งเตือน
+  const b3 = (await notifs()).length;
+  await C.saveNote(vb, { note_date: d(2), text: "ออฟฟิศปิดบ่ายวันนี้", visibility: "company" }, n.note_id);
+  for (const v of [va, vp, office, vo]) assert.ok(await has(v, n.note_id), v.email);
+  assert.equal(await has(vp, n.note_id, { view: "mine" }), false);
+  assert.equal((await notifs()).length, b3);
+  // กลับเป็นเฉพาะฉัน: คนอื่นไม่เห็น
+  await C.saveNote(vb, { note_date: d(2), text: "ส่วนตัว" }, n.note_id);
+  assert.equal(await has(va, n.note_id), false); assert.equal(await has(vp, n.note_id), false);
+  // ตรวจข้อมูล: คนที่เลือกต้องมีอย่างน้อย 1 · แชร์ให้คนที่ไม่ใช่ผู้ใช้ / Observer ไม่ได้
+  await fails(C.saveNote(vb, { note_date: d(2), text: "x", visibility: "people", shared_with: [] }), "VALIDATION");
+  await fails(C.saveNote(vb, { note_date: d(2), text: "x", visibility: "people", shared_with: ["nobody@example.com"] }), "VALIDATION");
+  await fails(C.saveNote(vb, { note_date: d(2), text: "x", visibility: "people", shared_with: [OBS] }), "VALIDATION");
+  // audit ไม่มีข้อความโน้ต
+  const au = (await S.readTabs(["AUDIT_LOG"])).AUDIT_LOG.rows.filter((r) => r.entity_id === n.note_id);
+  assert.ok(au.length >= 4 && au.every((r) => !JSON.stringify(r).includes("เตรียมเอกสาร")), "audit ไม่เก็บข้อความ");
+});
 await t("โน้ตจาก Production Calendar (source=production) ใช้ตารางเดียวกัน ขึ้นในปฏิทินบริษัท ไม่เกิดข้อมูลซ้ำ", async () => {
   const n = (await C.saveNote(vp, { note_date: d(2), text: "เตรียมไฟถ่ายงาน" }, undefined, "production")).note;
   assert.ok((await feed(vp)).items.some((i) => i.id === n.note_id && i.layer === "note"));

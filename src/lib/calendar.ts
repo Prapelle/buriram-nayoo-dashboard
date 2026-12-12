@@ -65,11 +65,26 @@ export function validateEvent(input: Record<string, unknown>): { ok: true; v: Ev
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, v };
 }
 
-export type NoteInput = { note_date: string; note_time: string; text: string; remind_at: string };
+export type NoteVisibility = "private" | "people" | "company";
+export const NOTE_VISIBILITY: Record<NoteVisibility, string> = { private: "เฉพาะฉัน", people: "คนที่เลือก", company: "ทั้งบริษัท" };
+export type NoteInput = { note_date: string; note_time: string; text: string; remind_at: string; visibility: NoteVisibility; shared_with: string[] };
+/** ใครเห็นโน้ต (นอกจาก Super Admin): null = ทุกคน · รายชื่อ = เจ้าของ + คนที่แชร์ให้ */
+export function noteAudience(n: Row): string[] | null {
+  const o = lc(n.owner_email);
+  if (n.visibility === "company") return null;
+  if (n.visibility === "people") return [o, ...splitEmails(n.shared_with).filter((e) => e !== o)];
+  return [o];
+}
+export const splitEmails = (v: string | undefined) => [...new Set(String(v ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean))];
 export function validateNote(input: Record<string, unknown>): { ok: true; v: NoteInput } | { ok: false; errors: Record<string, string> } {
   const s = (k: string) => String(input[k] ?? "").replace(/\r\n?/g, "\n").trim();
-  const v: NoteInput = { note_date: s("note_date"), note_time: s("note_time"), text: s("text"), remind_at: s("remind_at") };
+  const vis = s("visibility") || "private";
+  const shared = Array.isArray(input.shared_with) ? [...new Set((input.shared_with as unknown[]).map((e) => String(e ?? "").trim().toLowerCase()).filter(Boolean))] : [];
+  const v: NoteInput = { note_date: s("note_date"), note_time: s("note_time"), text: s("text"), remind_at: s("remind_at"), visibility: (vis in NOTE_VISIBILITY ? vis : "private") as NoteVisibility, shared_with: vis === "people" ? shared : [] };
   const errors: Record<string, string> = {};
+  if (!(vis in NOTE_VISIBILITY)) errors.visibility = "เลือกว่าใครเห็น";
+  if (vis === "people" && !shared.length) errors.shared_with = "เลือกคนที่จะให้เห็นอย่างน้อย 1 คน";
+  if (shared.length > 50) errors.shared_with = "เลือกได้ไม่เกิน 50 คน";
   if (!isDay(v.note_date)) errors.note_date = "เลือกวันที่";
   if (v.note_time && !isTime(v.note_time)) errors.note_time = "เวลาไม่ถูกต้อง";
   if (!v.text) errors.text = "ใส่ข้อความ"; else if (v.text.length > 1000) errors.text = "ยาวเกิน 1,000 ตัวอักษร";

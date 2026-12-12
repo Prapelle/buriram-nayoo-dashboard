@@ -40,7 +40,9 @@ async function seedIfEmpty(t: Record<string, Tab>): Promise<boolean> {
     tasks.push({ task_id: id, group: s.group, name: s.name, sort_order: String(i + 1), link_path: RACI_SEED_LINKS[s.name] ?? "", metric_key: "", note: "", active: "y", updated_by: "seed", updated_at: now });
     for (const c of s.cells) { const e = emailOfNick(c.nick); if (e) cells.push({ task_id: id, user_email: e, code: c.code, updated_by: "seed", updated_at: now }); else missing.add(c.nick); }
   });
-  await atomicWrite([{ insert: RACI_TASKS_TAB, rows: tasks.map((r) => toRow(t[RACI_TASKS_TAB].headers, r)) }, { insert: RACI_CELLS_TAB, rows: cells.map((r) => toRow(t[RACI_CELLS_TAB].headers, r)) }]);
+  // ลบรหัสตั้งต้นเดิมก่อนใส่ ในทรานแซกชันเดียวกัน: 2 คำขอที่ใส่พร้อมกันจึงจบที่ชุดเดียว (11/12/2026 — เคยได้ 2 ชุด)
+  const clear: AtomicOp[] = tasks.flatMap((r) => [{ deleteWhere: RACI_TASKS_TAB, col: "task_id", value: r.task_id }, { deleteWhere: RACI_CELLS_TAB, col: "task_id", value: r.task_id }]);
+  await atomicWrite([...clear, { insert: RACI_TASKS_TAB, rows: tasks.map((r) => toRow(t[RACI_TASKS_TAB].headers, r)) }, { insert: RACI_CELLS_TAB, rows: cells.map((r) => toRow(t[RACI_CELLS_TAB].headers, r)) }]);
   await writeAudit("system", "raci_seed", "raci", "seed", `ข้อมูลตั้งต้น RACI: ${tasks.length} งาน · ${cells.length} ช่อง${missing.size ? ` · ไม่พบ ${[...missing].join(", ")}` : ""}`);
   return true;
 }
@@ -49,11 +51,33 @@ async function load(): Promise<Record<string, Tab>> {
   let t = await readAll();
   try { if (await seedIfEmpty(t)) t = await readAll(); } catch (e) { logError("raci.seed", e); }
   // กันแถวซ้ำ (ใส่ข้อมูลตั้งต้นพร้อมกัน 2 คำขอ): งานซ้ำรหัสใช้แถวแรก · ช่องซ้ำใช้แถวที่แก้ล่าสุด
-  const seen = new Set<string>();
-  t[RACI_TASKS_TAB].rows = t[RACI_TASKS_TAB].rows.filter((r) => r.task_id && !seen.has(r.task_id) && seen.add(r.task_id));
-  const cell = new Map<string, Row>();
-  for (const c of t[RACI_CELLS_TAB].rows) { const k = `${c.task_id}|${lc(c.user_email)}`; if (c.task_id && (!cell.has(k) || (cell.get(k)!.updated_at ?? "") <= (c.updated_at ?? ""))) cell.set(k, c); }
-  t[RACI_CELLS_TAB].rows = [...cell.values()];
+  const seen = new Set<string>(), dupTasks = new Set<string>();
+  const tasks = t[RACI_TASKS_TAB].rows.filter((r) => { if (!r.task_id) return false; if (seen.has(r.task_id)) { dupTasks.add(r.task_id); return false; } seen.add(r.task_id); return true; });
+  const cell = new Map<string, Row>(), dupCells = new Set<string>();
+  for (const c of t[RACI_CELLS_TAB].rows) {
+    const k = `${c.task_id}|${lc(c.user_email)}`;
+    if (!c.task_id) continue;
+    if (cell.has(k)) dupCells.add(c.task_id);
+    if (!cell.has(k) || (cell.get(k)!.updated_at ?? "") <= (c.updated_at ?? "")) cell.set(k, c);
+  }
+  const cells = [...cell.values()];
+  // ซ่อมข้อมูลซ้ำในฐานข้อมูล (ครั้งเดียว): ลบแล้วใส่แถวที่ถูกต้องคืนในทรานแซกชันเดียว · ซ่อมไม่ได้ก็ยังแสดงผลถูก
+  const fix = [...new Set([...dupTasks, ...dupCells])];
+  if (fix.length) {
+    try {
+      const ops: AtomicOp[] = [];
+      for (const id of fix) {
+        ops.push({ deleteWhere: RACI_TASKS_TAB, col: "task_id", value: id }, { deleteWhere: RACI_CELLS_TAB, col: "task_id", value: id });
+        const tr = tasks.filter((r) => r.task_id === id), cr = cells.filter((c) => c.task_id === id);
+        if (tr.length) ops.push({ insert: RACI_TASKS_TAB, rows: tr.map((r) => toRow(t[RACI_TASKS_TAB].headers, r)) });
+        if (cr.length) ops.push({ insert: RACI_CELLS_TAB, rows: cr.map((r) => toRow(t[RACI_CELLS_TAB].headers, r)) });
+      }
+      await atomicWrite(ops);
+      await writeAudit("system", "raci_dedupe", "raci", "dedupe", `ลบแถวซ้ำของหน้าที่ของทีม ${fix.length} งาน`);
+    } catch (e) { logError("raci.dedupe", e); }
+  }
+  t[RACI_TASKS_TAB].rows = tasks;
+  t[RACI_CELLS_TAB].rows = cells;
   return t;
 }
 
