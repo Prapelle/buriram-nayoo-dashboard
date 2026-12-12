@@ -205,8 +205,8 @@ assert.equal(csvSafe(5), 5); ok("ข้อความที่ขึ้นต�
   assert.deepEqual(kids("super_admin", "งาน Admin"), ["/settings/company", "/follow-up", "/meetings", "/dashboard/import", "/dashboard/export"]);
   assert.deepEqual(kids("admin", "งาน Admin"), ["/settings/company", "/follow-up", "/meetings", "/dashboard/import", "/dashboard/export"]);
   for (const r of ["marketing", "ae", "observer", "production"] as const) assert.deepEqual(kids(r, "งาน Admin"), ["/follow-up", "/meetings", "/dashboard/import"], r);
-  assert.deepEqual(kids("super_admin", "ทีม"), ["/people", "/raci", "/staff-performance", "/commission", "/settings/performance", "/settings/jd", "/pitching", "/pitching/decision"]);
-  for (const r of ["admin", "marketing", "ae", "observer", "production"] as const) assert.deepEqual(kids(r, "ทีม"), ["/people", "/raci", "/staff-performance", "/commission"], r);
+  assert.deepEqual(kids("super_admin", "ทีม"), ["/people", "/raci", "/staff-performance", "/misc-work", "/commission", "/settings/performance", "/settings/jd", "/pitching", "/pitching/decision"]);
+  for (const r of ["admin", "marketing", "ae", "observer", "production"] as const) assert.deepEqual(kids(r, "ทีม"), ["/people", "/raci", "/staff-performance", "/misc-work", "/commission"], r);
   // งาน Admin / ทีม อยู่ทุกระบบ · Production note เฉพาะระบบ Production ต่อจาก งาน Production
   for (const sys of ["dashboard", "work", "account", "production", "calendar"] as const) {
     const m = navOfSystem(navFor("super_admin"), sys);

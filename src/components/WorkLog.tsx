@@ -5,7 +5,7 @@ import { thDate, thMonth } from "@/lib/thdate";
 
 /**
  * บันทึกงานจิปาถะ (2/12/2026) — ไม่นำมาคิดคะแนน
- * WorkLogButton: ปุ่ม "+ บันทึกงาน" ข้างกระดิ่งแจ้งเตือน (ทุกระบบ) · WorkLogList: รายการรายเดือนในหน้า ประสิทธิภาพรายคน
+ * WorkLogButton: ปุ่ม "+ บันทึกงาน" ข้างกระดิ่งแจ้งเตือน (ทุกระบบ) · WorkLogPage: หน้า งานจิปาถะ ในเมนูทีม (ย้ายจากหน้าประสิทธิภาพรายคน 12/12/2026)
  */
 const CATS = ["ประสานงาน", "จัดซื้อ / เบิกของ", "เอกสารทั่วไป", "ต้อนรับ / รับสาย", "อื่น ๆ"];
 const BACKDATE = 3;
@@ -65,7 +65,7 @@ export function WorkLogButton() {
           <Fields f={f} set={setF} />
           {note && <p role="status" className={`text-sm ${note.ok ? "text-green-700" : "text-red-700"}`}>{note.text}</p>}
           <div className="flex items-center justify-between gap-2">
-            <a href="/staff-performance#worklog" className="text-xs text-sky-700 underline">ดูบันทึกทั้งหมด</a>
+            <a href="/misc-work" className="text-xs text-sky-700 underline">ดูบันทึกทั้งหมด</a>
             <button type="button" disabled={busy || !f.detail.trim()} onClick={save} className="h-9 rounded-md bg-brand-600 px-4 text-sm font-medium text-white disabled:opacity-50">บันทึก</button>
           </div>
         </div>
@@ -117,5 +117,17 @@ export function WorkLogList({ month }: { month: string }) {
         );
       })}
     </section>
+  );
+}
+
+/** หน้า งานจิปาถะ (เมนูทีม · 12/12/2026) — เลือกเดือน + รายการ · Super Admin / Admin เห็นทุกคน คนอื่นเห็นของตัวเอง */
+export function WorkLogPage() {
+  const [month, setMonth] = useState(() => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7));
+  return (
+    <div className="space-y-4">
+      <label className="inline-block text-sm"><span className="mb-1 block text-xs text-slate-600">เดือน</span>
+        <DateInput month aria-label="เดือน" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="rounded-md border border-slate-300 px-2 py-1.5 text-sm" /></label>
+      <WorkLogList month={month} />
+    </div>
   );
 }

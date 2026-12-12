@@ -4,7 +4,6 @@ import { Notice, type Msg } from "@/components/Toast";
 import { DateInput } from "@/components/DateInput";
 import { useCallback, useEffect, useState } from "react";
 import { thMonth } from "@/lib/thdate";
-import { WorkLogList } from "@/components/WorkLog";
 
 type Line = { key: string; label: string; unit: "count" | "baht" | "percent"; how: string; actual: number | null; target: number | null; pct: number | null; weight?: number; detail?: string };
 type Person = { email: string; name: string; positions: { key: string; label: string; metrics: Line[]; score?: number | null }[]; overall: number | null };
@@ -86,7 +85,6 @@ export function PerfReport() {
           </section>
         ))}
       </>)}
-      <WorkLogList month={month} />
     </div>
   );
 }

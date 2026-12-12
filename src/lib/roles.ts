@@ -93,6 +93,7 @@ export const NAV: NavItem[] = [
     { href: "/people", label: "หน้าบุคคล", roles: ALL, icon: "users", system: "shared" },
     { href: "/raci", label: "หน้าที่ของทีม", roles: ALL, icon: "board", system: "shared" },
     { href: "/staff-performance", label: "ประสิทธิภาพรายคน", roles: ALL, icon: "target", system: "shared" }, // Admin เห็นทุกคน / คนอื่นเห็นของตัวเอง
+    { href: "/misc-work", label: "งานจิปาถะ", roles: ALL, icon: "book", system: "shared" }, // ย้ายจากท้ายหน้าประสิทธิภาพรายคน (12/12/2026) · Super Admin / Admin เห็นทุกคน คนอื่นเห็นของตัวเอง
     { href: "/commission", label: "ค่าคอม", roles: ALL, icon: "money", system: "shared" }, // พนักงานเห็นของตัวเอง · Super Admin / Admin เห็นทุกคน
     { href: "/settings/performance", label: "ตั้งเป้าประสิทธิภาพรายคน", roles: SUPER, icon: "target", system: "shared" },
     { href: "/settings/jd", label: "เช็กลิสต์ JD", roles: SUPER, icon: "book", system: "shared" }, // แม่แบบ JD · นำเข้าจากข้อความ · ผูกคน
