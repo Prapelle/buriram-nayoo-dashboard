@@ -3,7 +3,7 @@ import { logError } from "@/lib/log";
 import { migratingResponse } from "@/lib/http-errors";
 import { requireRole } from "@/lib/guard";
 import {
-  addTopic, createOneOnOne, getOneOnOne, OneOnOneError, personTimeline, saveOneOnOne, setAgreementStatus, setTopicDiscussed, teamOverview,
+  addTopic, cancelOneOnOneDraft, createOneOnOne, getOneOnOne, OneOnOneError, personTimeline, saveOneOnOne, setAgreementStatus, setTopicDiscussed, teamOverview,
 } from "@/lib/one-on-one-service";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +38,7 @@ export async function POST(req: Request) {
       case "create": return NextResponse.json(await createOneOnOne(viewer, user, month));
       case "save": return NextResponse.json(await saveOneOnOne(viewer, user, month, (b.data ?? {}) as Record<string, unknown>, false));
       case "finish": return NextResponse.json(await saveOneOnOne(viewer, user, month, (b.data ?? {}) as Record<string, unknown>, true));
+      case "cancel_draft": return NextResponse.json(await cancelOneOnOneDraft(viewer, user, month));
       case "topic": return NextResponse.json(await addTopic(viewer, user, b.text, month || undefined));
       case "topic_discussed": return NextResponse.json(await setTopicDiscussed(viewer, String(b.topic_id ?? ""), b.discussed === true));
       case "agreement_status": return NextResponse.json(await setAgreementStatus(viewer, String(b.agreement_id ?? ""), String(b.status ?? "")));

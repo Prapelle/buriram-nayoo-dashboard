@@ -190,6 +190,24 @@ export async function saveOneOnOne(viewer: V, targetRaw: string, month: string, 
   return { record: viewOf(rec, true), agreements: agreements.map(agreementOut) };
 }
 
+/**
+ * ยกเลิกร่าง 1:1 (12/12/2026) — ลบบันทึกเดือนนั้นและข้อตกลงในร่าง · เฉพาะฉบับที่ยังเป็นร่าง (ฉบับเสร็จแล้วลบไม่ได้)
+ * หัวข้ออยากคุยผูกกับเดือน ไม่ใช่กับบันทึก จึงยังอยู่ · เปิดบันทึกเดือนเดิมใหม่ได้
+ */
+export async function cancelOneOnOneDraft(viewer: V, targetRaw: string, month: string) {
+  guard(() => requireSuperAdmin(viewer));
+  const target = lc(targetRaw);
+  if (!isMonth(month)) throw new OneOnOneError(422, "เดือนไม่ถูกต้อง (YYYY-MM)", "VALIDATION");
+  const t = await load(), prev = recordOf(t, target, month);
+  if (!prev) throw new OneOnOneError(404, "ไม่พบบันทึกเดือนนี้", "NOT_FOUND");
+  if (prev.status === "done") throw new OneOnOneError(409, "บันทึกนี้เสร็จแล้ว ยกเลิกไม่ได้ (ยกเลิกได้เฉพาะร่าง)", "DONE");
+  const agr = t[OO_AGREEMENTS_TAB].rows.filter((a) => a.oo_id === prev.oo_id).length;
+  await atomicWrite([{ deleteWhere: OO_AGREEMENTS_TAB, col: "oo_id", value: prev.oo_id }, { deleteWhere: OO_TAB, col: "oo_id", value: prev.oo_id }]);
+  const filled = ["meeting_date", "mood", "went_well", "to_improve", "blockers", "ideas"].filter((c) => (prev[c] ?? "").trim());
+  await writeAudit(lc(viewer.email), "one_on_one_cancel", "one_on_one", prev.oo_id, `ยกเลิกร่าง 1:1 ${target} ${month} · ช่องที่กรอกไว้: ${filled.join(", ") || "ไม่มี"} · ข้อตกลง ${agr} ข้อ`.slice(0, 900));
+  return { cancelled: prev.oo_id, month };
+}
+
 /** เปลี่ยนสถานะข้อตกลง · เจ้าตัว: open ↔ done เท่านั้น · Super Admin: open / done / dropped */
 export async function setAgreementStatus(viewer: V, agreementId: string, status: string) {
   const t = await load();

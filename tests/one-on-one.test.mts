@@ -168,4 +168,22 @@ await t("ไฮไลต์หลุดเป้า: ปกติ <100% · แ�
   assert.equal(P.isMissed({ target: 10, pct: 80 }), true); assert.equal(P.isMissed({ target: 10, pct: 100 }), false);
   assert.equal(P.isMissed({ target: 0, pct: 90 }), true); assert.equal(P.isMissed({ target: null, pct: null }), false); assert.equal(P.isMissed({ target: 5, pct: null }), false);
 });
+await t("ยกเลิกร่าง: ลบบันทึก + ข้อตกลงในร่าง · หัวข้อยังอยู่ · เปิดใหม่ได้ · ฉบับเสร็จแล้วยกเลิกไม่ได้ · เฉพาะ Super Admin · มี audit", async () => {
+  const m = "2026-01";
+  await O.createOneOnOne(sup, B, m);
+  await O.addTopic(sup, B, "เรื่องลูกค้าใหม่", m);
+  await O.saveOneOnOne(sup, B, m, { mood: "3", went_well: "ร่าง", agreements: [{ what: "ทดลองข้อตกลง", due_date: "2026-01-31", share_to_team: true }] }, false);
+  await fails(O.cancelOneOnOneDraft(vb, B, m), "FORBIDDEN"); await fails(O.cancelOneOnOneDraft(office, B, m), "FORBIDDEN");
+  await fails(O.cancelOneOnOneDraft(sup, B, "2026-13"), "VALIDATION"); await fails(O.cancelOneOnOneDraft(sup, B, "2025-12"), "NOT_FOUND");
+  const r = await O.cancelOneOnOneDraft(sup, B, m);
+  assert.equal(r.month, m);
+  const tabs = await S.readTabs(["ONE_ON_ONES", "ONE_ON_ONE_AGREEMENTS", "ONE_ON_ONE_TOPICS", "AUDIT_LOG"]);
+  assert.ok(!tabs.ONE_ON_ONES.rows.some((x) => x.oo_id === r.cancelled)); assert.ok(!tabs.ONE_ON_ONE_AGREEMENTS.rows.some((x) => x.oo_id === r.cancelled));
+  assert.ok(tabs.ONE_ON_ONE_TOPICS.rows.some((x) => x.text === "เรื่องลูกค้าใหม่"), "หัวข้อยังอยู่");
+  assert.ok(tabs.AUDIT_LOG.rows.some((x) => x.action === "one_on_one_cancel" && x.entity_id === r.cancelled));
+  await fails(O.saveOneOnOne(sup, B, m, { mood: "4" }, false), "NOT_FOUND"); // บันทึกร่างที่ค้างมาทีหลังไม่สร้างกลับ
+  await O.createOneOnOne(sup, B, m); // เปิดใหม่ได้
+  await O.saveOneOnOne(sup, B, m, { meeting_date: "2026-01-20", mood: "4", agreements: [] }, true);
+  await fails(O.cancelOneOnOneDraft(sup, B, m), "DONE");
+});
 console.log("one-on-one: ผ่านทั้งหมด");

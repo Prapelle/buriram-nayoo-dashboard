@@ -130,6 +130,16 @@ export function OneOnOne({ email }: { email: string }) {
     setMsg({ type: "ok", text: again ? "บันทึกการแก้ไขแล้ว" : "บันทึกเสร็จแล้ว · แจ้งพนักงานว่าบันทึกพร้อมให้ดู" });
     await Promise.all([loadTl(), openMonth(detail.month)]);
   });
+  const cancelDraft = () => detail && window.confirm(`ยกเลิกร่างบันทึก 1:1 เดือน ${thMonth(detail.month)}?\nสิ่งที่พิมพ์ไว้และข้อตกลงในร่างจะถูกลบ (หัวข้ออยากคุยยังอยู่) · เปิดบันทึกเดือนนี้ใหม่ได้`) && run(async () => {
+    if (timer.current) clearTimeout(timer.current);
+    dirty.current = false;
+    for (let i = 0; saving.current && i < 50; i++) await new Promise((r) => setTimeout(r, 100)); // รอบันทึกร่างที่ค้างอยู่ให้จบก่อน
+    if (timer.current) clearTimeout(timer.current);
+    await api(API, { action: "cancel_draft", user: email, month: detail.month });
+    setDetail(null); setForm(null); setSaveState("");
+    await loadTl();
+    setMsg({ type: "ok", text: `ยกเลิกร่างบันทึก 1:1 เดือน ${thMonth(detail.month)} แล้ว` });
+  });
   const addTopic = () => run(async () => { await api(API, { action: "topic", user: email, text: topic }); setTopic(""); await loadTl(); if (detail) await openMonth(detail.month); setMsg({ type: "ok", text: "เพิ่มหัวข้อแล้ว" }); });
   // ระหว่างแก้ฟอร์ม: โหลดเฉพาะข้อมูลสด ไม่ทับสิ่งที่กำลังพิมพ์
   const after = async () => { if (detail && form) await refreshLive(); else if (detail) await openMonth(detail.month); };
@@ -210,7 +220,8 @@ export function OneOnOne({ email }: { email: string }) {
           </Section>
           <div className="flex flex-wrap gap-2">
             {done ? <button type="button" disabled={busy} onClick={() => finish(true)} className={btn.primary}>บันทึกการแก้ไข</button>
-              : <button type="button" disabled={busy} onClick={() => finish(false)} className={btn.primary}>✓ บันทึกเสร็จ (แจ้งพนักงาน)</button>}
+              : <><button type="button" disabled={busy} onClick={() => finish(false)} className={btn.primary}>✓ บันทึกเสร็จ (แจ้งพนักงาน)</button>
+                <button type="button" disabled={busy} onClick={cancelDraft} className="rounded-lg border border-red-200 px-3 py-1.5 text-sm text-red-700">ยกเลิกร่าง</button></>}
           </div>
         </>) : rec && !rec.hidden && (<>
           <Section n={1} title="ความรู้สึกโดยรวม"><p className="text-sm">{rec.mood ? `${MOODS[Number(rec.mood) - 1]} ${rec.mood}/5` : "—"}{rec.meeting_date ? ` · คุยวันที่ ${thDate(rec.meeting_date)}` : ""}</p></Section>
