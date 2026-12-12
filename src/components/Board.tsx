@@ -41,10 +41,11 @@ export function BoardScroller({ children }: { children: React.ReactNode }) {
 
 /**
  * เรียงการ์ดในคอลัมน์ตามวันที่: วันที่ใกล้ถึง (รวมที่เลยกำหนดแล้ว) อยู่บน ไล่ลงไปวันหลัง ๆ · การ์ดที่ไม่มีวันที่อยู่ล่างสุด (9/12/2026)
- * วันเท่ากันคงลำดับเดิม
+ * วันเท่ากันคงลำดับเดิม · ส่ง "YYYY-MM-DD HH:MM" เพื่อเรียงตามเวลาในวันเดียวกัน (12/12/2026)
  */
 export function byDate<T>(list: T[], dateOf: (x: T) => string | undefined | null): T[] {
-  return list.map((x, i) => ({ x, i, d: String(dateOf(x) ?? "").slice(0, 10) }))
+  const key = (v: unknown) => { const t = String(v ?? ""); const tail = t.slice(10); return t.slice(0, 10) + (/^ \d{2}:\d{2}$/.test(tail) ? tail : ""); }; // "วัน" หรือ "วัน HH:MM"
+  return list.map((x, i) => ({ x, i, d: key(dateOf(x)) }))
     .sort((a, b) => (a.d && b.d ? a.d.localeCompare(b.d) : a.d ? -1 : b.d ? 1 : 0) || a.i - b.i)
     .map((y) => y.x);
 }

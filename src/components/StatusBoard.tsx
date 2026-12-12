@@ -77,7 +77,7 @@ export function StatusBoard({ kind, readOnly = false }: { kind: "seller" | "buye
   const cols = useMemo(() => {
     const m: Record<string, Lead[]> = Object.fromEntries([...statuses, OTHER].map((s) => [s, []]));
     for (const r of shown) m[colOf(r)].push(r);
-    for (const k of Object.keys(m)) m[k] = byDate(m[k], (r) => r.next_follow_up_at); // วันติดตามใกล้ถึงอยู่บน
+    for (const k of Object.keys(m)) m[k] = byDate(m[k], (r) => r.next_follow_up_at && `${r.next_follow_up_at.slice(0, 10)} ${r.next_follow_up_time || "99:99"}`); // ไม่ระบุเวลา = ท้ายวันนั้น // วันติดตามใกล้ถึงอยู่บน
     return m;
   }, [shown, statuses, colOf]);
   const today = todayBkk();
@@ -95,8 +95,8 @@ export function StatusBoard({ kind, readOnly = false }: { kind: "seller" | "buye
     // ยังไม่ปิดงาน → ต้องเลือกวันติดต่อครั้งถัดไป (เสนอ +3 วันทำการ) · ยกเลิก = ไม่ย้าย (2/12/2026)
     let next_follow_up_at: string | undefined;
     if (leadNeedsNext({ ...row, [cfg.field]: to })) {
-      const t0 = todayBkk(), cur = (row.next_follow_up_at ?? "").slice(0, 10);
-      const d = await ask({ title: `${row.customer_name}: ${colOf(row) === OTHER ? "" : `${colOf(row)} → `}${to}`, label: "ติดต่อครั้งถัดไป", initial: cur > t0 ? cur : suggestNext(t0), date: { min: t0, hint: "ระบบเสนออีก 3 วันทำการ เปลี่ยนได้" }, confirm: "ย้ายสถานะ" });
+      const t0 = todayBkk(), cur = (row.next_follow_up_at ?? "").slice(0, 10), curT = cur > t0 ? row.next_follow_up_time ?? "" : "";
+      const d = await ask({ title: `${row.customer_name}: ${colOf(row) === OTHER ? "" : `${colOf(row)} → `}${to}`, label: "ติดต่อครั้งถัดไป", initial: cur > t0 ? `${cur}${curT ? ` ${curT}` : ""}` : suggestNext(t0), date: { min: t0, hint: "ระบบเสนออีก 3 วันทำการ เปลี่ยนได้", time: true }, confirm: "ย้ายสถานะ" });
       if (d === null) return; next_follow_up_at = d;
     }
     setBusy((b) => new Set(b).add(id)); setMsg(null);
@@ -163,7 +163,7 @@ export function StatusBoard({ kind, readOnly = false }: { kind: "seller" | "buye
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                           <span className="font-mono">{r.lead_code}</span>
                           {r.staff && <span>{r.staff}</span>}
-                          {r.next_follow_up_at && <span className={overdue ? "font-semibold text-red-600" : ""}>ติดตาม {dmy(r.next_follow_up_at)}{overdue && " (เลยกำหนด)"}</span>}
+                          {r.next_follow_up_at && <span className={overdue ? "font-semibold text-red-600" : ""}>ติดตาม {dmy(r.next_follow_up_at)}{r.next_follow_up_time && ` ${r.next_follow_up_time} น.`}{overdue && " (เลยกำหนด)"}</span>}
                         </div>
                         {!readOnly && <select aria-label={`เปลี่ยน ${cfg.label} ${r.customer_name}`} value={isOther ? "" : colOf(r)} disabled={b} onChange={(e) => move(r.lead_id, e.target.value)}
                           className="mt-2 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs">

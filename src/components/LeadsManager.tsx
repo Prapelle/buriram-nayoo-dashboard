@@ -269,9 +269,11 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
                 {field("last_contacted_at", "ติดต่อล่าสุด", { type: "date" })}
                 <div className="text-sm sm:col-span-1">
                   {field("next_follow_up_at", "ติดตามครั้งถัดไป", { type: "date" })}
+                  {form.next_follow_up_at && <label className="mt-1 flex items-center gap-2 text-xs text-slate-600">เวลา <input type="time" aria-label="เวลาติดตาม (ไม่บังคับ)" value={form.next_follow_up_time ?? ""} onChange={(e) => set("next_follow_up_time", e.target.value)} className={`${inp("next_follow_up_time")} !w-28`} /> <span className="text-slate-400">ไม่บังคับ</span></label>}
+                  {err("next_follow_up_time")}
                   <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label="ตั้งวันติดตาม">
                     {[1, 3, 7].map((n) => <button key={n} type="button" onClick={() => { set("next_follow_up_at", addDays(todayBkk(), n)); setAutoFollow(""); }} className="rounded-full border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100">+{n} วัน</button>)}
-                    {form.next_follow_up_at && <button type="button" onClick={() => { set("next_follow_up_at", ""); setAutoFollow(""); }} className="px-1 text-xs text-slate-500 underline">ล้าง</button>}
+                    {form.next_follow_up_at && <button type="button" onClick={() => { set("next_follow_up_at", ""); set("next_follow_up_time", ""); setAutoFollow(""); }} className="px-1 text-xs text-slate-500 underline">ล้าง</button>}
                   </div>
                 </div>
                 <div className="sm:col-span-2 md:col-span-2">{field("need_description", "รายละเอียดเพิ่มเติม (Remark)", { area: true })}</div>
@@ -379,7 +381,7 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
                   {r.staff && <span className="rounded bg-slate-50 px-1.5 py-0.5 text-slate-600">{r.staff}</span>}
                 </div>
                 {r.interest && <p className="mt-1 line-clamp-2 text-xs text-slate-600">สนใจ: {r.interest}</p>}
-                {r.next_follow_up_at && <p className={`mt-1 text-xs ${overdue ? "font-semibold text-red-600" : "text-slate-600"}`}>ติดตาม {dmy(r.next_follow_up_at)}{overdue && " (เลยกำหนด)"}</p>}
+                {r.next_follow_up_at && <p className={`mt-1 text-xs ${overdue ? "font-semibold text-red-600" : "text-slate-600"}`}>ติดตาม {dmy(r.next_follow_up_at)}{r.next_follow_up_time && ` ${r.next_follow_up_time} น.`}{overdue && " (เลยกำหนด)"}</p>}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {r.phone && <a href={telHref(r.phone)} className="inline-flex h-11 flex-1 items-center justify-center rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white">โทร {r.phone}</a>}
                   {r.line_id && <a href={lineHref(r.line_id)} target="_blank" rel="noreferrer" className="inline-flex h-11 flex-1 items-center justify-center rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-800">LINE</a>}
@@ -411,7 +413,7 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
                     <td className="whitespace-nowrap text-xs">{[r.property_type, r.price_range].filter(Boolean).join(" · ")}</td>
                     <td><select aria-label={`Call Status ${r.lead_code}`} value={normCall(r.call_status) || CALL_DEFAULT} disabled={busy || !r.need} onChange={(e) => quick(r, "call_status", e.target.value)} className={`rounded px-1.5 py-1 text-xs ${CALL_COLOR[normCall(r.call_status) || CALL_DEFAULT]}`}>{CALL_STATUS.map((s) => <option key={s}>{s}</option>)}</select></td>
                     <td className="max-w-32 truncate">{r.staff}</td>
-                    <td className={`whitespace-nowrap ${overdue ? "font-semibold text-red-600" : ""}`}>{dmy(r.next_follow_up_at) || <span className="text-slate-300">ว่าง</span>}{overdue && " (เลยกำหนด)"}</td>
+                    <td className={`whitespace-nowrap ${overdue ? "font-semibold text-red-600" : ""}`}>{dmy(r.next_follow_up_at) ? `${dmy(r.next_follow_up_at)}${r.next_follow_up_time ? ` ${r.next_follow_up_time}` : ""}` : <span className="text-slate-300">ว่าง</span>}{overdue && " (เลยกำหนด)"}</td>
                     <td className="whitespace-nowrap p-2 text-right"><button onClick={() => { setViewing(r); setForm(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="underline">ดู</button>{!readOnly && <> · <button onClick={() => openForm(r)} className="underline">แก้ไข</button></>}</td>
                   </tr>);
               })}</tbody>

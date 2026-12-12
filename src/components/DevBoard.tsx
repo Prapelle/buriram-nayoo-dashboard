@@ -41,7 +41,7 @@ export function DevBoard({ kind = "developer", readOnly = false }: { kind?: DevK
   const activeOf = useMemo(() => { const m = new Map<string, DevProduct[]>(); for (const p of products) if (productState(p, today) !== "expired") { if (!m.has(p.developer_id)) m.set(p.developer_id, []); m.get(p.developer_id)!.push(p); } return m; }, [products, today]);
   const locked = (d: Dev) => AUTO_STATUS.includes(d.status) || (activeOf.get(d.developer_id) ?? []).some((p) => productState(p, today) === "active");
   const shown = useMemo(() => { const s = q.trim().toLowerCase(); return all.filter((d) => (!staffF || d.staff === staffF) && (!tierF || d.tier === tierF) && (!s || [d.dev_code, d.company_name, d.project_main, d.project_sub1, d.project_sub2, d.contact_name, d.phone].some((x) => (x ?? "").toLowerCase().includes(s)))); }, [all, q, staffF, tierF]);
-  const cols = useMemo(() => { const m: Record<string, Dev[]> = Object.fromEntries(DEV_STATUS.map((s) => [s, []])); for (const d of shown) (m[d.status || DEV_DEFAULT] ?? m[DEV_DEFAULT]).push(d); for (const k of Object.keys(m)) m[k] = byDate(m[k], (d) => d.next_follow_up_at); return m; }, [shown]); // วันติดต่อใกล้ถึงอยู่บน
+  const cols = useMemo(() => { const m: Record<string, Dev[]> = Object.fromEntries(DEV_STATUS.map((s) => [s, []])); for (const d of shown) (m[d.status || DEV_DEFAULT] ?? m[DEV_DEFAULT]).push(d); for (const k of Object.keys(m)) m[k] = byDate(m[k], (d) => d.next_follow_up_at && `${d.next_follow_up_at.slice(0, 10)} ${d.next_follow_up_time || "99:99"}`); return m; }, [shown]); // วันติดต่อใกล้ถึงอยู่บน
 
   async function move(id: string, to: string) {
     const d = all.find((x) => x.developer_id === id);
@@ -53,8 +53,8 @@ export function DevBoard({ kind = "developer", readOnly = false }: { kind?: DevK
     // ยังไม่ปิดงาน → ต้องเลือกวันติดต่อครั้งถัดไป (เสนอ +3 วันทำการ) · ยกเลิก = ไม่ย้าย (2/12/2026)
     let next_follow_up_at: string | undefined;
     if (devNeedsNext(to)) {
-      const t0 = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), cur = (d.next_follow_up_at ?? "").slice(0, 10);
-      const x = await ask({ title: `${d.company_name || d.project_main}: ${d.status || DEV_DEFAULT} → ${to}`, label: "ติดต่อครั้งถัดไป", initial: cur > t0 ? cur : suggestNext(t0), date: { min: t0, hint: "ระบบเสนออีก 3 วันทำการ เปลี่ยนได้" }, confirm: "ย้ายสถานะ" });
+      const t0 = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10), cur = (d.next_follow_up_at ?? "").slice(0, 10), curT = cur > t0 ? d.next_follow_up_time ?? "" : "";
+      const x = await ask({ title: `${d.company_name || d.project_main}: ${d.status || DEV_DEFAULT} → ${to}`, label: "ติดต่อครั้งถัดไป", initial: cur > t0 ? `${cur}${curT ? ` ${curT}` : ""}` : suggestNext(t0), date: { min: t0, hint: "ระบบเสนออีก 3 วันทำการ เปลี่ยนได้", time: true }, confirm: "ย้ายสถานะ" });
       if (x === null) return; next_follow_up_at = x;
     }
     setBusy((b) => new Set(b).add(id)); setMsg(null);
@@ -109,7 +109,7 @@ export function DevBoard({ kind = "developer", readOnly = false }: { kind?: DevK
                         <div className="flex items-start justify-between gap-2"><button type="button" onClick={() => setViewId(d.developer_id)} className="text-left font-medium leading-snug hover:underline" aria-label={`ดู ${d.dev_code} ${d.company_name || d.project_main}`}>{d.company_name || d.project_main}</button>{d.tier && <span className="rounded bg-slate-800 px-1.5 text-[11px] font-semibold text-white">{d.tier}</span>}</div>
                         {d.company_name && d.project_main && <div className="text-xs text-slate-500">{d.project_main}</div>}
                         {act.map((p) => <div key={p.product_id} className="mt-1 text-[11px]"><span className="rounded bg-green-100 px-1">{p.product}</span> {productState(p, today) === "future" ? `เริ่ม ${dmy(p.start_date)}` : `หมด ${dmy(p.end_date)}`}</div>)}
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500"><span className="font-mono">{d.dev_code}</span>{d.staff && <span>{d.staff}</span>}{d.next_follow_up_at && <span className={overdue ? "font-semibold text-red-600" : ""}>ติดต่อ {dmy(d.next_follow_up_at)}</span>}</div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500"><span className="font-mono">{d.dev_code}</span>{d.staff && <span>{d.staff}</span>}{d.next_follow_up_at && <span className={overdue ? "font-semibold text-red-600" : ""}>ติดต่อ {dmy(d.next_follow_up_at)}{d.next_follow_up_time && ` ${d.next_follow_up_time} น.`}</span>}</div>
                         {lock ? <p className="mt-2 text-[11px] text-slate-500">Status ตามวันของ Product</p> : readOnly ? null : (
                           <select aria-label={`เปลี่ยน Status ${d.company_name || d.project_main}`} value={d.status || DEV_DEFAULT} disabled={b} onChange={(e) => move(d.developer_id, e.target.value)} className="mt-2 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs">
                             {DEV_STATUS.filter((s) => !AUTO_STATUS.includes(s)).map((s) => <option key={s}>{s}</option>)}

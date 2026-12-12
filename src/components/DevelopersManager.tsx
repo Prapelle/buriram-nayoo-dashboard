@@ -194,7 +194,9 @@ export function DevelopersManager({ kind = "developer", canDelete = true, readOn
             {fld("nayoo_url", LABEL.nayoo_url, { type: "url" })}{sel("staff", "Staff", form!.staff && !data.staffUsers.includes(form!.staff) ? [...data.staffUsers, form!.staff] : data.staffUsers)}
             {lockedStatus ? <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">Status</span><input disabled value={editing!.status} className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-sm" /><span className="text-xs text-slate-500">เปลี่ยนเองตามวันของ Product</span></label>
               : sel("status", "Status", DEV_STATUS.filter((s) => !AUTO_STATUS.includes(s)), "")}
-            {fld("last_contacted_at", LABEL.last_contacted_at, { type: "date" })}{fld("next_follow_up_at", LABEL.next_follow_up_at, { type: "date" })}
+            {fld("last_contacted_at", LABEL.last_contacted_at, { type: "date" })}<div>{fld("next_follow_up_at", LABEL.next_follow_up_at, { type: "date" })}
+              {form.next_follow_up_at && <label className="mt-1 flex items-center gap-2 text-xs text-slate-600">เวลา <input type="time" aria-label="เวลาติดต่อ (ไม่บังคับ)" value={form.next_follow_up_time ?? ""} onChange={(e) => setForm({ ...form!, next_follow_up_time: e.target.value })} className={`${inp("next_follow_up_time")} !w-28`} /> <span className="text-slate-400">ไม่บังคับ</span></label>}
+              {errors.next_follow_up_time && <span className="text-xs text-red-600">{errors.next_follow_up_time}</span>}</div>
             {sel("last_contact_method", form.status === "เข้าพบแล้ว" && (!editing || editing.status !== "เข้าพบแล้ว") ? "สถานะการเข้าพบ *" : "สถานะการเข้าพบ", CONTACT_METHODS)}
           </div>
           <div className="grid gap-3 md:grid-cols-2">{fld("remark", "Remark", { area: true })}{fld("notes", "Note (บันทึกภายใน)", { area: true })}</div>
@@ -218,7 +220,7 @@ export function DevelopersManager({ kind = "developer", canDelete = true, readOn
           <div className="flex items-center justify-between"><h2 className="font-semibold">{viewing.dev_code} · {viewing.company_name || viewing.project_main}</h2>
             <span className="flex flex-wrap items-center gap-4 text-sm">{!readOnly && <><button onClick={() => logContact(viewing)} disabled={busy} className="h-9 rounded-lg border border-slate-300 bg-white px-3 font-medium hover:bg-slate-50">บันทึกการติดต่อ</button><button onClick={() => openForm(viewing)} className="underline">แก้ไข</button></>}<button onClick={() => setViewId("")} className="underline">ปิด</button></span></div>
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            {DEV_EDITABLE.filter((k) => !["remark", "notes"].includes(k)).map((k) => <div key={k}><dt className="text-xs text-slate-500">{LABEL[k]}</dt><dd className="break-words">{k === "nayoo_url" && viewing[k] ? <a href={viewing[k]} target="_blank" rel="noopener noreferrer" className="underline">{viewing[k]}</a> : k.endsWith("_at") ? dmy(viewing[k]) || "—" : viewing[k] || <span className="text-slate-300">—</span>}</dd></div>)}
+            {DEV_EDITABLE.filter((k) => !["remark", "notes", "next_follow_up_time"].includes(k)).map((k) => <div key={k}><dt className="text-xs text-slate-500">{LABEL[k]}</dt><dd className="break-words">{k === "nayoo_url" && viewing[k] ? <a href={viewing[k]} target="_blank" rel="noopener noreferrer" className="underline">{viewing[k]}</a> : k === "next_follow_up_at" ? (dmy(viewing[k]) ? `${dmy(viewing[k])}${viewing.next_follow_up_time ? ` ${viewing.next_follow_up_time} น.` : ""}` : "—") : k.endsWith("_at") ? dmy(viewing[k]) || "—" : viewing[k] || <span className="text-slate-300">—</span>}</dd></div>)}
           </dl>
           {[["Remark", viewing.remark], ["Note", viewing.notes]].map(([k, v]) => <div key={k} className="text-sm"><div className="text-xs text-slate-500">{k}</div><p className="whitespace-pre-wrap">{v || <span className="text-slate-300">—</span>}</p></div>)}
           <div className="space-y-2">
@@ -283,7 +285,7 @@ export function DevelopersManager({ kind = "developer", canDelete = true, readOn
               <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="font-medium">{d.company_name || d.project_main || "—"}</div><div className="text-xs text-slate-500"><span className="font-mono">{d.dev_code}</span>{d.contact_name && ` · ${d.contact_name}`}</div></div>
                 <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${ST_COLOR[d.status || DEV_DEFAULT] ?? "bg-slate-100"}`}>{d.status || DEV_DEFAULT}</span></div>
               {act.map((p) => <div key={p.product_id} className="mt-1 text-xs">{p.product} <span className="text-slate-500">ถึง {dmy(p.end_date)}</span></div>)}
-              {d.next_follow_up_at && <p className={`mt-1 text-xs ${over ? "font-semibold text-red-600" : "text-slate-600"}`}>ติดต่อ {dmy(d.next_follow_up_at)}</p>}
+              {d.next_follow_up_at && <p className={`mt-1 text-xs ${over ? "font-semibold text-red-600" : "text-slate-600"}`}>ติดต่อ {dmy(d.next_follow_up_at)}{d.next_follow_up_time && ` ${d.next_follow_up_time} น.`}</p>}
               <div className="mt-2 flex flex-wrap gap-2">
                 {d.phone && <a href={telHref(d.phone)} className="inline-flex h-11 flex-1 items-center justify-center rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white">โทร {d.phone}</a>}
                 {d.line_id && <a href={lineHref(d.line_id)} target="_blank" rel="noreferrer" className="inline-flex h-11 flex-1 items-center justify-center rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-800">LINE</a>}
@@ -304,7 +306,7 @@ export function DevelopersManager({ kind = "developer", canDelete = true, readOn
                   <td>{d.contact_name}</td><td className="text-xs">{d.phone && <a href={telHref(d.phone)} className="hover:underline">{d.phone}</a>}<div>{d.line_id && <a href={lineHref(d.line_id)} target="_blank" rel="noreferrer" className="hover:underline">{d.line_id}</a>}</div></td><td>{d.tier}</td>
                   <td><span className={`rounded px-1.5 py-0.5 text-xs ${ST_COLOR[d.status || DEV_DEFAULT] ?? "bg-slate-100"}`}>{d.status || DEV_DEFAULT}</span></td>
                   <td className="text-xs">{act.length ? act.map((p) => <div key={p.product_id}>{p.product} <span className="text-slate-500">ถึง {dmy(p.end_date)}</span></div>) : <span className="text-slate-300">—</span>}</td>
-                  <td>{d.staff}</td><td className={over ? "font-semibold text-red-600" : ""}>{dmy(d.next_follow_up_at)}</td>
+                  <td>{d.staff}</td><td className={over ? "font-semibold text-red-600" : ""}>{dmy(d.next_follow_up_at)}{d.next_follow_up_time && ` ${d.next_follow_up_time}`}</td>
                   <td className="whitespace-nowrap pr-2 text-right"><button onClick={() => { setViewId(d.developer_id); setForm(null); setProd(null); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="underline">ดู</button>{!readOnly && <> · <button onClick={() => openForm(d)} className="underline">แก้ไข</button></>}</td>
                 </tr>);
             })}</tbody>

@@ -1,3 +1,4 @@
+import { splitDateTime } from "./follow-time";
 import { leadNeedsNext, resolveNext } from "./next-contact";
 import { normRole } from "./roles";
 import { canonChannel } from "./dashboard";
@@ -9,7 +10,7 @@ import { logLeadStatus, logLeadStatusMany } from "./perf-service";
 import { notifyLeads } from "./notify-service";
 import { CALL_DEFAULT, CALL_STATUS, isSellerLead, normCall, SELL_DEFAULT, SELL_STATUS } from "./lead-options";
 import { areaLabel, AREA_SUGGEST, contactableFor, findDuplicates, LEAD_COLUMNS, leadStatusOf, nextLeadCode, normalizeEmail, normalizeLine, normalizePhone, pipelineOf, resolveNeedStatus, stampStatus, statusFieldOf, todayBkk, validateLead, type DupMatch, type Lead } from "./leads";
-import { appendRows, deleteWhere, readTab, readTabs, toRow, updateById } from "./sheets";
+import { appendRows, deleteWhere, readTab, readTabs, toRow, updateById, ensureTabColumns } from "./sheets";
 import { readColumns } from "./tabdata";
 import { diffProps, PROP_COLUMNS, validateProps, type LeadProperty } from "./lead-properties";
 import type { Role } from "./roles";
@@ -48,8 +49,14 @@ async function applyProps(leadId: string, d: PropDiff, actor: string, now: strin
 const propSummary = (d: PropDiff | null) => d ? [d.add.length ? `ทรัพย์ +${d.add.length}` : "", d.update.length ? `แก้ทรัพย์ ${d.update.length}` : "", d.remove.length ? `ลบทรัพย์ ${d.remove.length}` : ""].filter(Boolean).join(" · ") : "";
 
 async function load() {
-  try { return await readTabs(["LEADS", "APP_USERS", "APP_CONFIG"]); }
+  let t: Awaited<ReturnType<typeof readTabs>>;
+  try { t = await readTabs(["LEADS", "APP_USERS", "APP_CONFIG"]); }
   catch { throw new LeadError(409, "อ่านฐานข้อมูลไม่ได้ กรุณาไปที่ ตั้งค่า → เตรียม Google Sheet", "SHEET_NOT_READY"); }
+  // ช่องใหม่ (12/12/2026: เวลาติดตาม) — เพิ่มคอลัมน์ให้เองครั้งแรก
+  if (t.LEADS.headers.length && !t.LEADS.headers.includes("next_follow_up_time")) {
+    try { if (await ensureTabColumns("LEADS", t.LEADS.headers, LEAD_COLUMNS)) t = { ...t, ...(await readTabs(["LEADS"])) }; } catch (e) { console.error("ensureTabColumns LEADS", e); }
+  }
+  return t;
 }
 const pick = (r: Record<string, string>): Lead => { const o: Lead = Object.fromEntries(LEAD_COLUMNS.map((c) => [c, r[c] ?? ""])); o.call_status = normCall(o.call_status); return o; };
 
@@ -309,9 +316,11 @@ export async function changeLeadStatus(leadId: string, field: StatusField, value
   if (field === "call_status") rec.contactable = contactableFor(value, prev.contactable);
   // ย้ายสถานะ (ยังไม่ปิดงาน) ต้องใส่วันติดต่อครั้งถัดไป (2/12/2026)
   if (leadNeedsNext(rec)) {
-    const nx = resolveNext(nextFollowUp ?? (prev.next_follow_up_at && prev.next_follow_up_at >= todayBkk() ? prev.next_follow_up_at : ""), todayBkk());
+    const pickd = nextFollowUp === undefined ? null : splitDateTime(nextFollowUp); // "วัน" หรือ "วัน เวลา" (เวลาไม่บังคับ 12/12/2026)
+    const nx = resolveNext(pickd ? pickd.date : (prev.next_follow_up_at && prev.next_follow_up_at >= todayBkk() ? prev.next_follow_up_at : ""), todayBkk());
     if (!nx.ok) throw new LeadError(422, nx.error, "VALIDATION", { fields: { next_follow_up_at: nx.error } });
     rec.next_follow_up_at = nx.value;
+    rec.next_follow_up_time = pickd ? pickd.time : nx.value === prev.next_follow_up_at ? prev.next_follow_up_time ?? "" : "";
   }
   rec.status = pipelineOf(rec);
   Object.assign(rec, stampStatus(prev, rec, todayBkk()), { updated_by: actor, updated_at: new Date().toISOString() });

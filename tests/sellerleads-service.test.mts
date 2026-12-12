@@ -70,6 +70,19 @@ await t("Lead เก่าที่ Call Status ยังเป็นชื่�
   const listed = (await listLeads()).rows.find((x) => x.lead_id === cur.lead_id)!; assert.equal(listed.call_status, "เข้าชมแล้ว");
   const r = await changeLeadStatus(cur.lead_id, "call_status", "ซื้อสำเร็จ", listed.updated_at, "sales@example.com"); assert.equal(row(cur.lead_id).call_status, "ซื้อสำเร็จ"); cur = r.lead;
 });
+await t("เวลาติดตาม (ไม่บังคับ 12/12/2026): ย้ายสถานะพร้อม วัน เวลา → เก็บเวลา · เลือกแค่วัน → ล้างเวลา · ฟอร์มใส่เวลาผิด → 422 · ไม่มีวัน = ไม่มีเวลา", async () => {
+  const day = (n: number) => new Date(Date.now() + 7 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  const x = (await saveLead({ ...base, customer_name: "นัดเวลา", phone: "0897771234", line_id: "", email: "", need: "ซื้อ", next_follow_up_at: day(2) }, "sales@example.com")).lead;
+  let r = await changeLeadStatus(x.lead_id, "call_status", "ติดต่อได้แล้ว", x.updated_at, "sales@example.com", undefined, `${day(5)} 14:30`);
+  assert.equal(row(x.lead_id).next_follow_up_at, day(5)); assert.equal(row(x.lead_id).next_follow_up_time, "14:30");
+  r = await changeLeadStatus(x.lead_id, "call_status", "รอเข้าชม", r.lead.updated_at, "sales@example.com", undefined, day(6));
+  assert.equal(row(x.lead_id).next_follow_up_at, day(6)); assert.equal(row(x.lead_id).next_follow_up_time, "", "เลือกวันใหม่ไม่มีเวลา → ล้างเวลาเดิม");
+  await fails(saveLead({ ...r.lead, next_follow_up_time: "25:00", updated_at_seen: r.lead.updated_at }, "sales@example.com"), "VALIDATION");
+  const r2 = await saveLead({ ...r.lead, next_follow_up_time: "9.05", updated_at_seen: r.lead.updated_at }, "sales@example.com");
+  assert.equal(r2.lead.next_follow_up_time, "09:05");
+  const r3 = await saveLead({ ...r2.lead, next_follow_up_at: "", next_follow_up_time: "10:00", call_status: "ไม่สนใจ", updated_at_seen: r2.lead.updated_at }, "sales@example.com");
+  assert.equal(r3.lead.next_follow_up_time, "");
+});
 await t("Lead เก่าที่ยังไม่ระบุ Need → 409 NO_NEED", async () => {
   const rows = tabs.get("LEADS")!.rows as string[][]; const h = rows[0]; const ri = rows.findIndex((x, i) => i > 0 && x[h.indexOf("lead_id")] === cur.lead_id);
   rows[ri][h.indexOf("need")] = ""; await fails(changeLeadStatus(cur.lead_id, "call_status", "จอง", cur.updated_at, "x@example.com"), "NO_NEED");

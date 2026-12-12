@@ -185,5 +185,12 @@ await t("โนติบนมือถือ (5/12/2026): ทุกการแ
   finally { globalThis.fetch = real; }
   assert.deepEqual(hits, ["https://push.example/ae"]);
 });
+await t("Developer: เวลาติดต่อครั้งถัดไป (ไม่บังคับ 12/12/2026) — ย้าย Status พร้อม วัน เวลา → เก็บเวลา · ฟอร์มเวลาผิด → 422", async () => {
+  const day = (n: number) => new Date(Date.now() + 7 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+  const r = await DS.saveDeveloper({ company_name: "บ.นัดเวลา", project_main: "โครงการ ข" }, ADMIN);
+  const m = await DS.changeDevStatus(r.dev.developer_id, "มีแผนเข้าพบ", r.dev.updated_at, ADMIN, undefined, `${day(4)} 10:15`);
+  assert.equal(m.dev.next_follow_up_at, day(4)); assert.equal(m.dev.next_follow_up_time, "10:15");
+  await assert.rejects(DS.saveDeveloper({ ...m.dev, next_follow_up_time: "7pm", updated_at_seen: m.dev.updated_at }, ADMIN), (e: unknown) => (e as { code?: string }).code === "VALIDATION");
+});
 D.setD1ForTest(null); ST.invalidateD1State();
 console.log("ผ่านทั้งหมด (การแจ้งเตือน)");

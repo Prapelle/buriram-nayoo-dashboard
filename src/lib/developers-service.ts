@@ -1,3 +1,4 @@
+import { splitDateTime } from "./follow-time";
 /**
  * Developer (ลูกค้าโครงการหมู่บ้าน) — อ่าน/เขียน Google Sheets
  * แท็บ DEVELOPERS (หนึ่งแถวต่อบริษัท/โครงการ) · DEVELOPER_PRODUCTS (หนึ่งแถวต่อ Product ที่ขาย) · DEVELOPER_STATUS_LOG (ประวัติ Status สำหรับรายงาน)
@@ -15,7 +16,7 @@ import {
   addDays, AUTO_PAYMENT, AUTO_STATUS, bkkDay, isClose, KIND_LABEL, kindOf, type DevKind, autoChanges, CONTACT_COLUMNS, CONTACT_METHODS, NEXT_CONTACT_DAYS, DEFAULT_PRODUCTS, DEV_COLUMNS, DEV_DEFAULT, DEV_EDITABLE, DEV_STATUS, findDevDuplicates, IMPORT_HEADERS, LOG_COLUMNS, nextDevCode, normLine, normName, normPhone,
   PRODUCT_COLUMNS, productDrivenStatus, productState, todayBkk, validateDev, validateProduct, type Dev, type DevDup, type DevProduct,
 } from "./developers";
-import { appendRows, atomicWrite, deleteWhere, existingTabs, readTabs, toRow, updateById } from "./sheets";
+import { appendRows, atomicWrite, deleteWhere, existingTabs, readTabs, toRow, updateById, ensureTabColumns } from "./sheets";
 import { casWrite, dedupeCode } from "./row-guard";
 
 export class DevError extends Error {
@@ -35,6 +36,10 @@ async function load(): Promise<Record<string, Tab>> {
   } catch { throw new DevError(409, "ยังไม่มีแท็บ Developer — ให้ Admin กด ตั้งค่า → ตั้งค่าระบบ → เตรียม Google Sheet", "SHEET_NOT_READY"); }
   if (!t.DEVELOPERS.headers.includes("developer_id") || !t.DEVELOPER_PRODUCTS.headers.includes("product_id") || !t.DEVELOPER_STATUS_LOG.headers.includes("log_id"))
     throw new DevError(409, "แท็บ Developer ยังไม่พร้อม — ให้ Admin กด เตรียม Google Sheet", "SHEET_NOT_READY");
+  // ช่องใหม่ (12/12/2026: เวลาติดต่อครั้งถัดไป) — เพิ่มคอลัมน์ให้เองครั้งแรก
+  if (!t.DEVELOPERS.headers.includes("next_follow_up_time")) {
+    try { if (await ensureTabColumns("DEVELOPERS", t.DEVELOPERS.headers, DEV_COLUMNS)) t = { ...t, ...(await readTabs(["DEVELOPERS"])) }; } catch (e) { console.error("ensureTabColumns DEVELOPERS", e); }
+  }
   return t;
 }
 const pickDev = (r: Record<string, string>): Dev => Object.fromEntries(DEV_COLUMNS.map((c) => [c, r[c] ?? ""]));
@@ -111,7 +116,7 @@ function applyStatus(rec: Dev, to: string, now: string) {
 function touchContact(rec: Dev, date: string, method?: string) {
   rec.last_contacted_at = date;
   if (method) rec.last_contact_method = method;
-  if (!rec.next_follow_up_at || rec.next_follow_up_at <= date) rec.next_follow_up_at = addDays(date, NEXT_CONTACT_DAYS);
+  if (!rec.next_follow_up_at || rec.next_follow_up_at <= date) { rec.next_follow_up_at = addDays(date, NEXT_CONTACT_DAYS); rec.next_follow_up_time = ""; } // วันใหม่อัตโนมัติ → ไม่มีเวลา
 }
 /** ตรวจว่าพร้อมบันทึกการติดต่อ (มีแท็บประวัติ + คอลัมน์สถานะการเข้าพบ) */
 function contactReady(t: Record<string, Tab>, method: string) {
@@ -208,12 +213,14 @@ export async function changeDevStatus(id: string, to: string, updatedAtSeen: str
   if (to === "เข้าพบแล้ว") contactReady(t, String(method ?? ""));
   // ย้าย Status (ยังไม่ปิดงาน) ต้องใส่วันติดต่อครั้งถัดไป (2/12/2026)
   const needNext = devNeedsNext(to);
-  const nx = needNext ? resolveNext(nextFollowUp ?? (prev.next_follow_up_at && prev.next_follow_up_at >= todayBkk() ? prev.next_follow_up_at : ""), todayBkk()) : null;
+  const pickd = nextFollowUp === undefined ? null : splitDateTime(nextFollowUp); // "วัน" หรือ "วัน เวลา" (เวลาไม่บังคับ 12/12/2026)
+  const nx = needNext ? resolveNext(pickd ? pickd.date : (prev.next_follow_up_at && prev.next_follow_up_at >= todayBkk() ? prev.next_follow_up_at : ""), todayBkk()) : null;
   if (nx && !nx.ok) throw new DevError(422, nx.error, "VALIDATION", { fields: { next_follow_up_at: nx.error } });
   const now = new Date().toISOString();
   const rec: Dev = { ...prev, updated_by: actor, updated_at: now };
   applyStatus(rec, to, now);
-  if (nx?.ok) rec.next_follow_up_at = nx.value; // ใช้วันที่ผู้ใช้เลือก (ไม่ใช้ค่าอัตโนมัติ +30 วัน)
+  if (nx?.ok) { rec.next_follow_up_at = nx.value; rec.next_follow_up_time = pickd ? pickd.time : nx.value === prev.next_follow_up_at ? prev.next_follow_up_time ?? "" : ""; } // ใช้วันที่ผู้ใช้เลือก (ไม่ใช้ค่าอัตโนมัติ +30 วัน)
+  else if (rec.next_follow_up_at !== prev.next_follow_up_at) rec.next_follow_up_time = "";
   if (to === "เข้าพบแล้ว") rec.last_contact_method = String(method);
   await writeRow("DEVELOPERS", t.DEVELOPERS.headers, "developer_id", id, prev.updated_at, rec);
   await writeLogs(t, [manualLog(rec, prev.status || DEV_DEFAULT, to, actor, now)]);

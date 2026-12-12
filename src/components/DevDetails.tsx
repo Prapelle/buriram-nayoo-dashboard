@@ -8,7 +8,7 @@ const DATES = new Set(["last_contacted_at", "next_follow_up_at"]);
 
 /** รายละเอียด Developer / Home Builder (อ่านอย่างเดียว) สำหรับหน้าต่างดูข้อมูลบนบอร์ด Sale developer / Sale home builder (11/11/2026) */
 export function DevDetails({ dev, products, today, homeBuilder }: { dev: Dev; products: DevProduct[]; today: string; homeBuilder?: boolean }) {
-  const keys = DEV_EDITABLE.filter((k) => !["remark", "notes"].includes(k) && !(homeBuilder && k.startsWith("project_")));
+  const keys = DEV_EDITABLE.filter((k) => !["remark", "notes", "next_follow_up_time"].includes(k) && !(homeBuilder && k.startsWith("project_")));
   const cur = products.filter((p) => productState(p, today) !== "expired").sort((a, b) => a.end_date.localeCompare(b.end_date));
   const old = products.filter((p) => productState(p, today) === "expired").sort((a, b) => b.end_date.localeCompare(a.end_date));
   const line = (p: DevProduct, past = false) => (
@@ -23,6 +23,7 @@ export function DevDetails({ dev, products, today, homeBuilder }: { dev: Dev; pr
         {keys.map((k) => <div key={k} className="min-w-0"><dt className="text-xs text-slate-500">{LABEL[k] ?? k}</dt><dd className="break-words">{
           !dev[k] ? <span className="text-slate-300">—</span>
             : k === "nayoo_url" ? <a href={dev[k]} target="_blank" rel="noopener noreferrer" className="break-all text-sky-700 underline">{dev[k]}</a>
+            : k === "next_follow_up_at" ? `${dmy(dev[k])}${dev.next_follow_up_time ? ` ${dev.next_follow_up_time} น.` : ""}`
             : DATES.has(k) ? dmy(dev[k]) : dev[k]}</dd></div>)}
       </dl>
       {[["Remark", dev.remark], ["Note", dev.notes]].map(([k, v]) => <div key={k} className="text-sm"><div className="text-xs text-slate-500">{k}</div><p className="whitespace-pre-wrap">{v || <span className="text-slate-300">—</span>}</p></div>)}

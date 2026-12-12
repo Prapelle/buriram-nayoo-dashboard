@@ -1,3 +1,4 @@
+import { normTime } from "./follow-time";
 import { ALL_CHANNELS, SERVICES } from "./dashboard";
 import { isIsoDate } from "./import/normalize";
 
@@ -50,10 +51,10 @@ export function pipelineOf(r: Lead): "Won" | "Lost" | "Qualified" | "Contacted" 
 export const PIPELINE_MAP = { Qualified: [...SELL_Q, ...QUALIFIED_CALL, ...WON], Won: WON, Lost: LOST };
 
 export const LEAD_COLUMNS = ["lead_id", "lead_code", "received_at", "customer_name", "company_name", "phone", "email", "source_channel", "campaign_name", "utm_source", "utm_medium", "utm_campaign", "area", "service_category", "service_interest", "need_description", "owner_email", "status", "contactable", "last_contacted_at", "next_follow_up_at", "qualified_at", "won_at", "lost_reason", "notes", "created_by", "created_at", "updated_by", "updated_at",
-  "need", "buy_status", "sell_status", "property_type", "property_condition", "price_range", "call_status", "staff", "line_id", "interest"];
+  "need", "buy_status", "sell_status", "property_type", "property_condition", "price_range", "call_status", "staff", "line_id", "interest", "next_follow_up_time"];
 /** status ไม่ได้กรอกเองแล้ว (คำนวณจาก Buy/Sell Status) · owner_email ไม่แสดงในฟอร์มแต่คงค่าเดิมไว้ */
 export const EDITABLE = ["received_at", "customer_name", "company_name", "phone", "email", "source_channel", "campaign_name", "utm_source", "utm_medium", "utm_campaign", "area", "service_category", "service_interest", "need_description", "owner_email", "contactable", "last_contacted_at", "next_follow_up_at", "lost_reason", "notes",
-  "need", "buy_status", "sell_status", "property_type", "property_condition", "price_range", "call_status", "staff", "line_id", "interest"];
+  "need", "buy_status", "sell_status", "property_type", "property_condition", "price_range", "call_status", "staff", "line_id", "interest", "next_follow_up_time"];
 export type Lead = Record<string, string>;
 
 /** คุยกับลูกค้าได้แล้ว (ติดต่อได้แล้วขึ้นไป หรือ ไม่สนใจ) → contactable TRUE · ติดต่อไม่ได้ → FALSE · อื่น ๆ คงค่าเดิม */
@@ -106,6 +107,8 @@ export function validateLead(input: Record<string, unknown>): { ok: true; rec: L
   if (rec.owner_email && !/^[^\s@]+@[^\s@]+$/.test(rec.owner_email)) errors.owner_email = "ผู้รับผิดชอบต้องเป็นอีเมล";
   if (!["", "TRUE", "FALSE"].includes(rec.contactable)) errors.contactable = "ค่าไม่ถูกต้อง";
   for (const k of ["last_contacted_at", "next_follow_up_at"]) if (rec[k] && !isIsoDate(rec[k])) errors[k] = "วันที่ไม่ถูกต้อง";
+  // เวลาติดตาม (ไม่บังคับ 12/12/2026): HH:MM · ไม่มีวันที่ = ไม่มีเวลา
+  { const tm = normTime(rec.next_follow_up_time); if (tm === null) { errors.next_follow_up_time = "เวลาไม่ถูกต้อง (เช่น 14:30)"; rec.next_follow_up_time = ""; } else rec.next_follow_up_time = rec.next_follow_up_at ? tm : ""; }
   for (const [k, max] of Object.entries(LIMITS)) if (rec[k] && rec[k].length > max) errors[k] = `${LABEL[k] ?? k}: ยาวเกิน ${max} ตัวอักษร`;
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, rec };
 }

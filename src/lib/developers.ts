@@ -1,3 +1,4 @@
+import { normTime } from "./follow-time";
 /**
  * Developer (ลูกค้าโครงการหมู่บ้านที่ซื้อโฆษณา) — กฎล้วน (ไม่เรียก Google Sheets) ใช้ทั้งฝั่ง Server และหน้าเว็บ
  * Status (ลำดับคอลัมน์บนหน้า Sale developer — ผู้ใช้กำหนด 31/10/2026):
@@ -20,7 +21,8 @@ export const EXPIRING_DAYS = 30;
 export const DEV_COLUMNS = ["developer_id", "dev_code", "company_name", "project_main", "project_sub1", "project_sub2", "contact_name", "phone", "line_id", "tier", "nayoo_url",
   "staff", "status", "status_changed_at", "last_contacted_at", "next_follow_up_at", "won_at", "remark", "notes", "created_by", "created_at", "updated_by", "updated_at",
   "last_contact_method", // ต่อท้าย 31/10/2026: สถานะการเข้าพบล่าสุด (โทร / Line / เจอหน้า)
-  "kind"]; // ต่อท้าย 1/11/2026: developer (ว่าง = developer) / home_builder
+  "kind", // ต่อท้าย 1/11/2026: developer (ว่าง = developer) / home_builder
+  "next_follow_up_time"]; // ต่อท้าย 12/12/2026: เวลาติดต่อครั้งถัดไป (ไม่บังคับ HH:MM)
 /** ประเภทลูกค้า (1/11/2026): Developer (โครงการหมู่บ้าน) กับ Home Builder ใช้ระบบเดียวกัน แยกด้วยคอลัมน์ kind · Home Builder ไม่มีช่องโครงการ */
 export type DevKind = "developer" | "home_builder";
 export const DEV_KINDS: DevKind[] = ["developer", "home_builder"];
@@ -28,7 +30,7 @@ export const kindOf = (d: { kind?: string }): DevKind => (d.kind === "home_build
 export const parseKind = (v: unknown): DevKind => (v === "home_builder" ? "home_builder" : "developer");
 export const KIND_LABEL: Record<DevKind, string> = { developer: "Developer", home_builder: "Home Builder" };
 export const PROJECT_FIELDS = ["project_main", "project_sub1", "project_sub2"];
-export const DEV_EDITABLE = ["company_name", "project_main", "project_sub1", "project_sub2", "contact_name", "phone", "line_id", "tier", "nayoo_url", "staff", "status", "last_contacted_at", "next_follow_up_at", "remark", "notes", "last_contact_method"];
+export const DEV_EDITABLE = ["company_name", "project_main", "project_sub1", "project_sub2", "contact_name", "phone", "line_id", "tier", "nayoo_url", "staff", "status", "last_contacted_at", "next_follow_up_at", "remark", "notes", "last_contact_method", "next_follow_up_time"];
 export const PRODUCT_COLUMNS = ["product_id", "developer_id", "product", "start_date", "end_date", "price_thb", "notes", "created_by", "created_at", "updated_by", "updated_at",
   "category"]; // ต่อท้าย 31/10/2026: ประเภท Product / Service / Event
 /** ประเภทของสิ่งที่ขาย (31/10/2026) · Product เดิมที่ยังไม่มีประเภท = Product */
@@ -44,7 +46,7 @@ export const LOG_COLUMNS = ["log_id", "developer_id", "staff", "from_status", "t
 export const LABEL: Record<string, string> = {
   company_name: "ชื่อบริษัท", project_main: "โครงการหลัก", project_sub1: "โครงการรอง 1", project_sub2: "โครงการรอง 2", contact_name: "ชื่อผู้ติดต่อ",
   phone: "เบอร์", line_id: "Line", tier: "Tier", nayoo_url: "Nayoo URL", staff: "Staff", status: "Status", last_contacted_at: "ติดต่อล่าสุด",
-  next_follow_up_at: "ติดต่อครั้งถัดไป", remark: "Remark", notes: "Note", last_contact_method: "สถานะการเข้าพบ",
+  next_follow_up_at: "ติดต่อครั้งถัดไป", next_follow_up_time: "เวลา", remark: "Remark", notes: "Note", last_contact_method: "สถานะการเข้าพบ",
 };
 const LIMITS: Record<string, number> = { company_name: 200, project_main: 200, project_sub1: 200, project_sub2: 200, contact_name: 150, phone: 40, line_id: 100, nayoo_url: 500, staff: 100, remark: 2000, notes: 2000 };
 
@@ -77,9 +79,11 @@ export function validateDev(input: Record<string, unknown>, kind: DevKind = "dev
   if (rec.phone && normPhone(rec.phone).length < 9) errors.phone = "เบอร์โทรไม่ถูกต้อง";
   if (rec.nayoo_url) { try { const u = new URL(rec.nayoo_url); if (!/^https?:$/.test(u.protocol)) throw 0; } catch { errors.nayoo_url = "URL ต้องขึ้นต้นด้วย https://"; } }
   for (const k of ["last_contacted_at", "next_follow_up_at"]) if (rec[k] && !isIso(rec[k])) errors[k] = "วันที่ไม่ถูกต้อง";
+  { const tm = normTime(rec.next_follow_up_time); if (tm === null) { errors.next_follow_up_time = "เวลาไม่ถูกต้อง (เช่น 14:30)"; rec.next_follow_up_time = ""; } else rec.next_follow_up_time = tm; } // เวลา (ไม่บังคับ 12/12/2026)
   if (rec.last_contact_method && !CONTACT_METHODS.includes(rec.last_contact_method)) errors.last_contact_method = "เลือก โทร / Line / เจอหน้า";
   // ไม่ใส่วันติดต่อครั้งถัดไป แต่มีวันติดต่อล่าสุด → ติดต่อล่าสุด + 30 วัน
   if (!rec.next_follow_up_at && isIso(rec.last_contacted_at)) rec.next_follow_up_at = addDays(rec.last_contacted_at, NEXT_CONTACT_DAYS);
+  if (!rec.next_follow_up_at) rec.next_follow_up_time = "";
   if (!rec.status) rec.status = DEV_DEFAULT;
   if (!(DEV_STATUS as readonly string[]).includes(rec.status)) errors.status = "Status ไม่ถูกต้อง";
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, rec };
