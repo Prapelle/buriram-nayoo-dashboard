@@ -149,3 +149,57 @@ export async function setCell(viewer: V, taskId: string, userRaw: string, codeRa
   const all = rows.map((r) => r.code);
   return { task_id: taskId, user_email: user, code, warnings: rowWarnings(all) };
 }
+
+// ── ปรับ RACI ให้ตรงกับ JD (12/12/2026) · รายการอยู่ที่ jd-seed.ts ──
+export type RaciAlignRow = { kind: "new_task" | "cell"; task: string; who: string; change: string; action: "apply" | "done" | "skipped"; reason: string };
+export async function alignRaciWithJd(viewer: V, opts: { dryRun?: boolean } = {}) {
+  try { requireSuperAdmin(viewer); } catch (e) { if (e instanceof PeopleAccessError) throw new RaciError(e.status, "แก้หน้าที่ของทีมได้เฉพาะ Super Admin", e.code); throw e; }
+  const { RACI_JD_NEW_TASKS, RACI_JD_CELL_CHANGES } = await import("./jd-seed");
+  const t = await load(), now = new Date().toISOString(), actor = lc(viewer.email), eff = todayBkk();
+  const H = { task: t[RACI_TASKS_TAB].headers, cell: t[RACI_CELLS_TAB].headers, log: t[RACI_LOG_TAB].headers };
+  const out: RaciAlignRow[] = [], audits: [string, string][] = [];
+  const cells = new Map<string, Row[]>(); // task_id → แถวช่องหลังเปลี่ยน
+  const cellsOf = (id: string) => { if (!cells.has(id)) cells.set(id, t[RACI_CELLS_TAB].rows.filter((c) => c.task_id === id && c.code).map((c) => ({ ...c }))); return cells.get(id)!; };
+  const logs: Row[] = [], newTasks: Row[] = [];
+  const emailOf = (nick: string) => { const e = emailOfNick(nick); if (!e || !t.APP_USERS.rows.some((u) => lc(u.email) === e && isActive(u.active))) throw new RaciError(409, `ไม่พบผู้ใช้ ${nick} — ยังไม่ได้เขียนอะไร`, "USER_MATCH"); return e; };
+  for (const n of RACI_JD_NEW_TASKS) {
+    const who = Object.entries(n.cells).map(([k, v]) => `${k} ${v}`).join(" · ");
+    if (t[RACI_TASKS_TAB].rows.some((r) => r.task_id === n.task_id || (r.active !== "n" && r.name.trim() === n.name))) { out.push({ kind: "new_task", task: n.name, who, change: "เพิ่มงาน", action: "done", reason: "มีงานนี้แล้ว" }); continue; }
+    newTasks.push({ task_id: n.task_id, group: n.group, name: n.name, sort_order: n.sort_order, link_path: "", metric_key: "", note: "", active: "y", updated_by: actor, updated_at: now });
+    const list = cellsOf(n.task_id);
+    for (const [nick, code] of Object.entries(n.cells)) {
+      const e = emailOf(nick);
+      list.push({ task_id: n.task_id, user_email: e, code, updated_by: actor, updated_at: now });
+      logs.push({ log_id: crypto.randomUUID(), task_id: n.task_id, user_email: e, from_code: "", to_code: code, effective_date: eff, changed_by: actor, changed_at: now });
+    }
+    out.push({ kind: "new_task", task: n.name, who, change: `เพิ่มงานในกลุ่ม ${n.group}`, action: "apply", reason: "" });
+    audits.push([n.task_id, `เพิ่มงาน ${n.name} (${n.group}) · ${who} (มีผล ${eff}) — ปรับให้ตรงกับ JD`]);
+  }
+  for (const c of RACI_JD_CELL_CHANGES) {
+    const task = t[RACI_TASKS_TAB].rows.find((r) => r.active !== "n" && r.name.trim() === c.task), e = emailOf(c.nick);
+    const row: RaciAlignRow = { kind: "cell", task: c.task, who: c.nick, change: `${c.from} → ${c.to}`, action: "skipped", reason: c.why };
+    if (!task) { row.reason = "ไม่พบงานนี้"; out.push(row); continue; }
+    const list = cellsOf(task.task_id), cur = list.find((x) => lc(x.user_email) === e)?.code ?? "";
+    if (cur === c.to) { row.action = "done"; row.reason = "เปลี่ยนแล้ว"; out.push(row); continue; }
+    if (t[RACI_LOG_TAB].rows.some((l) => l.task_id === task.task_id && lc(l.user_email) === e && l.from_code === c.from && l.to_code === c.to)) { row.action = "done"; row.reason = `เคยเปลี่ยนแล้ว ตอนนี้เป็น ${cur || "ว่าง"} (มีคนแก้ภายหลัง) — ไม่ทับ`; out.push(row); continue; }
+    if (cur !== c.from) { row.reason = `ตอนนี้เป็น ${cur || "ว่าง"} (มีคนแก้แล้ว) — ไม่ทับ`; out.push(row); continue; }
+    const i = list.findIndex((x) => lc(x.user_email) === e);
+    list.splice(i, 1, { task_id: task.task_id, user_email: e, code: c.to, updated_by: actor, updated_at: now });
+    logs.push({ log_id: crypto.randomUUID(), task_id: task.task_id, user_email: e, from_code: cur, to_code: c.to, effective_date: eff, changed_by: actor, changed_at: now });
+    row.action = "apply"; out.push(row);
+    audits.push([task.task_id, `${task.name} · ${c.nick}: ${cur} → ${c.to} (มีผล ${eff}) — ${c.why}`]);
+  }
+  const changes = out.filter((r) => r.action === "apply").length;
+  if (opts.dryRun || !changes) return { dryRun: !!opts.dryRun, rows: out, changes };
+  const touched = [...new Set([...newTasks.map((r) => r.task_id), ...logs.map((l) => l.task_id)])];
+  const ops: AtomicOp[] = [];
+  if (newTasks.length) ops.push({ insert: RACI_TASKS_TAB, rows: newTasks.map((r) => toRow(H.task, r)) });
+  for (const id of touched) {
+    ops.push({ deleteWhere: RACI_CELLS_TAB, col: "task_id", value: id });
+    const rows = cellsOf(id); if (rows.length) ops.push({ insert: RACI_CELLS_TAB, rows: rows.map((r) => toRow(H.cell, r)) });
+  }
+  ops.push({ insert: RACI_LOG_TAB, rows: logs.map((r) => toRow(H.log, r)) });
+  await atomicWrite(ops);
+  for (const [id, text] of audits) await writeAudit(actor, id.startsWith("raci-jd-") && text.startsWith("เพิ่มงาน") ? "raci_task_create" : "raci_cell", "raci_task", id, text.slice(0, 900));
+  return { dryRun: false, rows: out, changes };
+}

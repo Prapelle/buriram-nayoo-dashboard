@@ -14,6 +14,7 @@ const S = await import("../src/lib/sheets");
 const { initializeSpreadsheet } = await import("../src/lib/init-sheet");
 const { saveUser } = await import("../src/lib/users-service");
 const J = await import("../src/lib/jd-service");
+const R = await import("../src/lib/raci-service");
 const L = await import("../src/lib/jd");
 const SD = await import("../src/lib/jd-seed");
 const { TEAM_NICKNAMES } = await import("../src/lib/team-nicknames");
@@ -27,9 +28,9 @@ const tables = async () => S.readTabs(["JD_TEMPLATES", "JD_ITEMS", "JD_ASSIGNMEN
 
 // ตารางตรวจรับท้ายเอกสาร
 const ACCEPT: [string, number, number, string[]][] = [
-  ["content-creator", 12, 6, ["ต้นสัก"]], ["production-lead", 27, 22, ["ต้นสัก", "คเชน"]], ["art-director", 13, 9, ["คเชน"]], ["sale-developer", 13, 6, ["พิม"]],
-  ["sales-lead", 20, 20, ["พิม"]], ["admin-office", 11, 6, ["บุ๋มบิ๋ม"]], ["executive-assistant", 21, 21, ["บุ๋มบิ๋ม"]], ["graphic-designer", 12, 6, ["คเชน", "ออฟ"]],
-  ["video-creator", 12, 6, ["น้อง"]], ["sale-home-builder", 13, 6, ["Minta"]], ["ae-sell", 13, 6, ["นุ๊กนิก"]], ["ae-buy", 13, 6, ["จ๋า"]],
+  ["content-creator", 12, 6, ["ต้นสัก"]], ["production-lead", 27, 22, ["ต้นสัก", "คเชน"]], ["art-director", 13, 9, ["คเชน"]], ["sale-developer", 14, 8, ["พิม"]],
+  ["sales-lead", 20, 20, ["พิม"]], ["admin-office", 9, 7, ["บุ๋มบิ๋ม"]], ["executive-assistant", 21, 21, ["บุ๋มบิ๋ม"]], ["graphic-designer", 12, 6, ["คเชน", "ออฟ"]],
+  ["video-creator", 12, 6, ["น้อง"]], ["sale-home-builder", 14, 7, ["Minta"]], ["ae-sell", 13, 6, ["นุ๊กนิก"]], ["ae-buy", 13, 6, ["จ๋า"]],
 ];
 
 await t("ไฟล์ seed/jd ตรงกับโมดูลที่ฝังในแอป", () => { execFileSync("node", ["scripts/gen-jd-seed.mjs", "--check"], { stdio: "pipe" }); });
@@ -42,10 +43,10 @@ await t("parse: [baseline] ท้าย section = baseline ทุกข้อ ·
   assert.equal(SD.beMonthToCe("2570-06"), "2027-06"); assert.equal(SD.beMonthToCe(""), ""); assert.equal(SD.beMonthToCe("2027-03"), "2027-03");
 });
 
-await t("จำนวนข้อ/baseline ของแต่ละไฟล์ตรงตารางตรวจรับ (รวม 180 / 120 · 14 การผูก)", () => {
+await t("จำนวนข้อ/baseline ของแต่ละไฟล์ตรงตารางตรวจรับ (รวม 180 / 124 · 14 การผูก)", () => {
   const docs = SD.seedDocsParsed();
   assert.deepEqual(docs.map((d) => [d.jd_key, d.total, d.baseline]), ACCEPT.map(([k, a, b]) => [k, a, b]));
-  assert.equal(docs.reduce((n, d) => n + d.total, 0), 180); assert.equal(docs.reduce((n, d) => n + d.baseline, 0), 120);
+  assert.equal(docs.reduce((n, d) => n + d.total, 0), 180); assert.equal(docs.reduce((n, d) => n + d.baseline, 0), 124);
   assert.equal(SD.SEED_JD_ASSIGNMENTS.length, 14);
   for (const d of docs) for (const s of d.sections) assert.ok(!/\[baseline\]/i.test(s.section), d.jd_key);
 });
@@ -79,7 +80,7 @@ await t("ใส่จริง: ผลตรงตารางตรวจรั
   const r = await J.seedFactDigitalJd(sup);
   console.table(r.rows.map((x) => ({ jd: x.jd_key, title: x.title, ผล: x.action, ข้อ: x.total, baseline: x.baseline, ผูกกับ: x.people.join(", "), ใหม่: x.newAssignments.join(", ") })));
   assert.deepEqual(r.rows.map((x) => [x.jd_key, x.total, x.baseline, x.people]), ACCEPT.map(([k, a, b, p]) => [k, a, b, p]));
-  assert.deepEqual(r.totals, { total: 180, baseline: 120, people: 14, newAssignments: 3, written: 12 });
+  assert.deepEqual(r.totals, { total: 180, baseline: 124, people: 14, newAssignments: 3, written: 12 });
   assert.deepEqual(Object.fromEntries(r.rows.map((x) => [x.jd_key, x.action])), {
     "content-creator": "created", "production-lead": "filled", "art-director": "filled", "sale-developer": "created", "sales-lead": "filled", "admin-office": "created",
     "executive-assistant": "filled", "graphic-designer": "replaced", "video-creator": "filled", "sale-home-builder": "filled", "ae-sell": "filled", "ae-buy": "filled" });
@@ -120,5 +121,29 @@ await t("ไม่ทับ JD ที่มีคนประเมินแล�
   await J.assess(sup, a.assign_id, tp.items[0].item_id, "passed", "");
   const r = await J.seedFactDigitalJd(sup, { dryRun: true });
   assert.match(r.rows.find((x) => x.jd_key === "video-creator")!.reason, /ประเมินแล้ว/);
+});
+await t("RACI: เพิ่ม 3 งาน · รายงานผลลูกค้าไปที่พิม/Minta · สรุป KPI ปาร์คทำ · ลง RACI_LOG · ทำซ้ำไม่ซ้ำ · ไม่ทับช่องที่มีคนแก้", async () => {
+  const P = "jsuparkit@gmail.com", BB = "peerasudanayoo@gmail.com", PIM = "chnikarnpim.buriramnayoo@gmail.com", MT = "hatailuk.surinnayoo@gmail.com", TS = "tonsak.surinnayoo@gmail.com";
+  const g0 = await R.getRaci(sup); // ใส่ข้อมูลตั้งต้น RACI (เหมือนในระบบจริง)
+  const logs0 = (await S.readTabs(["RACI_LOG"])).RACI_LOG.rows.length;
+  // มีคนแก้ช่องหนึ่งไปก่อน → ต้องไม่ทับ
+  const kpi = (g0 as { tasks: { task_id: string; name: string }[] }).tasks.find((x) => x.name === "สรุป KPI รายเดือนให้ผู้บริหาร")!;
+  const dry = await R.alignRaciWithJd(sup, { dryRun: true });
+  assert.equal(dry.changes, 8); assert.equal((await S.readTabs(["RACI_LOG"])).RACI_LOG.rows.length, logs0);
+  const r = await R.alignRaciWithJd(sup);
+  assert.equal(r.changes, 8);
+  const g = await R.getRaci(sup) as { tasks: { task_id: string; name: string; group: string; cells: Record<string, string> }[] };
+  const task = (n: string) => g.tasks.find((x) => x.name === n)!;
+  assert.deepEqual(task("รายงานผลให้ลูกค้าโครงการ").cells[PIM], "R"); assert.equal(task("รายงานผลให้ลูกค้าโครงการ").cells[MT], "R"); assert.equal(task("รายงานผลให้ลูกค้าโครงการ").cells[BB], "C");
+  assert.equal(task("รายงานผลให้ลูกค้าโครงการ").cells[TS], "C", "ช่องอื่นไม่เปลี่ยน");
+  assert.equal(task("สรุป KPI รายเดือนให้ผู้บริหาร").cells[P], "R/A"); assert.equal(task("สรุป KPI รายเดือนให้ผู้บริหาร").cells[BB], "I");
+  assert.equal(task("เขียนบรีฟให้กราฟิกและวิดีโอ").cells[TS], "R"); assert.equal(task("อัปเดตสถานะการ์ดในบอร์ด Content").cells[TS], "R"); assert.equal(task("จัดเก็บเอกสาร สัญญา และไฟล์ให้เป็นระบบ").cells[BB], "R");
+  const names = g.tasks.map((x) => x.name);
+  assert.ok(names.indexOf("เขียนบรีฟให้กราฟิกและวิดีโอ") === names.indexOf("เขียนแคปชัน / สคริปต์") + 1, "แทรกต่อจากงานแคปชัน");
+  assert.equal((await S.readTabs(["RACI_LOG"])).RACI_LOG.rows.length, logs0 + 5 + 9);
+  const again = await R.alignRaciWithJd(sup); assert.equal(again.changes, 0); assert.equal(g.tasks.length, (await R.getRaci(sup) as { tasks: unknown[] }).tasks.length);
+  await R.setCell(sup, kpi.task_id, P, "A"); // มีคนแก้กลับ
+  const d3 = await R.alignRaciWithJd(sup, { dryRun: true });
+  assert.equal(d3.changes, 0, "เคยเปลี่ยนแล้ว มีคนแก้กลับ → ไม่ทับ");
 });
 console.log("jd-seed: ผ่านทั้งหมด");

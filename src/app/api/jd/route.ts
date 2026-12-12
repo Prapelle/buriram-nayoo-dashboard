@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { logError } from "@/lib/log";
 import { migratingResponse } from "@/lib/http-errors";
 import { requireRole } from "@/lib/guard";
+import { alignRaciWithJd } from "@/lib/raci-service";
 import { assign, getJdAdmin, importItems, JdError, removeItem, saveItem, saveTemplate, seedDefaults, seedFactDigitalJd, updateAssignment } from "@/lib/jd-service";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,10 @@ export async function POST(req: Request) {
       case "assign": return NextResponse.json(await assign(v, String(b.user_email ?? ""), String(b.jd_id ?? ""), String(b.target_month ?? "")));
       case "assign_update": return NextResponse.json(await updateAssignment(v, String(b.assign_id ?? ""), { status: b.status, target_month: b.target_month }));
       case "seed": return NextResponse.json(await seedDefaults(v));
-      case "seed_fact": return NextResponse.json(await seedFactDigitalJd(v, { dryRun: b.dry_run === true }));
+      case "seed_fact": { // ใส่ JD แล้วปรับ RACI ให้ตรงกับ JD (12/12/2026)
+        const dryRun = b.dry_run === true, jd = await seedFactDigitalJd(v, { dryRun });
+        return NextResponse.json({ ...jd, raci: await alignRaciWithJd(v, { dryRun }) });
+      }
       default: return NextResponse.json({ error: "action ไม่ถูกต้อง" }, { status: 400 });
     }
   } catch (e) { return fail(e); }

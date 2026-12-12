@@ -69,3 +69,22 @@ export const seedDocsParsed = (): SeedDocParsed[] => JD_SEED_DOCS.map((d) => {
   const sections = parseImport(d.text);
   return { ...d, sections, total: sections.reduce((n, s) => n + s.items.length, 0), baseline: sections.reduce((n, s) => n + (s.baseline ? s.items.length : 0), 0) };
 });
+
+/**
+ * ปรับ RACI ให้ตรงกับ JD (ผู้ใช้กำหนด 12/12/2026) — ใช้คู่กับปุ่ม "ใส่ JD ทีม Fact digital"
+ * - งานใหม่ใช้รหัสคงที่ (ทำซ้ำไม่เกิดซ้ำ) · ข้ามถ้ามีงานชื่อเดียวกันอยู่แล้ว
+ * - เปลี่ยนรหัสเฉพาะช่องที่ยังเป็นค่าเดิม (from) — ถ้ามีคนแก้ช่องนั้นไปแล้ว จะข้ามและรายงาน ไม่ทับ
+ * ชื่อ "ผู้บริหาร" = ปาร์ค (ดู team-nicknames)
+ */
+export const RACI_JD_NEW_TASKS: { task_id: string; group: string; name: string; sort_order: string; cells: Record<string, string> }[] = [
+  { task_id: "raci-jd-20261212-01", group: "Production", name: "เขียนบรีฟให้กราฟิกและวิดีโอ", sort_order: "2.5", cells: { "ผู้บริหาร": "A", "ต้นสัก": "R", "คเชน": "I", "ออฟ": "I", "น้อง": "I" } },
+  { task_id: "raci-jd-20261212-02", group: "Production", name: "อัปเดตสถานะการ์ดในบอร์ด Content", sort_order: "7.5", cells: { "ผู้บริหาร": "A", "ต้นสัก": "R" } },
+  { task_id: "raci-jd-20261212-03", group: "Admin office / EA", name: "จัดเก็บเอกสาร สัญญา และไฟล์ให้เป็นระบบ", sort_order: "22.5", cells: { "ผู้บริหาร": "A", "บุ๋มบิ๋ม": "R" } },
+];
+export const RACI_JD_CELL_CHANGES: { task: string; nick: string; from: string; to: string; why: string }[] = [
+  { task: "รายงานผลให้ลูกค้าโครงการ", nick: "พิม", from: "I", to: "R", why: "เป็นหน้าที่ Sale developer" },
+  { task: "รายงานผลให้ลูกค้าโครงการ", nick: "Minta", from: "I", to: "R", why: "เป็นหน้าที่ Sale home builder" },
+  { task: "รายงานผลให้ลูกค้าโครงการ", nick: "บุ๋มบิ๋ม", from: "R", to: "C", why: "ย้ายไปให้คนขาย" },
+  { task: "สรุป KPI รายเดือนให้ผู้บริหาร", nick: "ผู้บริหาร", from: "A", to: "R/A", why: "ก่อนบุ๋มบิ๋มขึ้น EA ปาร์คทำเอง" },
+  { task: "สรุป KPI รายเดือนให้ผู้บริหาร", nick: "บุ๋มบิ๋ม", from: "R", to: "I", why: "ก่อนขึ้น EA ปาร์คทำเอง" },
+];

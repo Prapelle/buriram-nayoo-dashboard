@@ -18,7 +18,8 @@ async function post(body: unknown) {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error ?? `HTTP ${r.status}`), { fields: j.fields }); return j;
 }
 
-type FactReport = { dryRun: boolean; rows: { jd_key: string; title: string; action: "created" | "filled" | "replaced" | "skipped"; reason: string; total: number; baseline: number; people: string[]; newAssignments: string[] }[]; totals: { total: number; baseline: number; people: number; newAssignments: number; written: number } };
+type FactReport = { dryRun: boolean; rows: { jd_key: string; title: string; action: "created" | "filled" | "replaced" | "skipped"; reason: string; total: number; baseline: number; people: string[]; newAssignments: string[] }[]; totals: { total: number; baseline: number; people: number; newAssignments: number; written: number }; raci: { rows: { kind: string; task: string; who: string; change: string; action: "apply" | "done" | "skipped"; reason: string }[]; changes: number } };
+const RACI_ACT = { apply: "จะเปลี่ยน", done: "เรียบร้อยแล้ว", skipped: "ข้าม" } as const;
 const FACT_LABEL = { created: "สร้างใหม่", filled: "เติมข้อ", replaced: "แทนข้อเดิม", skipped: "ข้าม" } as const;
 
 export function JdSettings() {
@@ -68,9 +69,12 @@ export function JdSettings() {
                 <td className="text-xs">{r.people.map((p) => r.newAssignments.includes(p) ? `${p} (ใหม่)` : p).join(", ")}</td></tr>))}
               <tr className="border-t border-slate-300 font-semibold"><td className="py-1">รวม</td><td /><td className="pr-2 text-right">{fact.totals.total}</td><td className="pr-2 text-right">{fact.totals.baseline}</td><td className="text-xs">{fact.totals.people} การผูก (ใหม่ {fact.totals.newAssignments})</td></tr>
             </tbody></table></div>
+          <h3 className="pt-2 text-sm font-semibold">ปรับหน้าที่ของทีม (RACI) ให้ตรงกับ JD</h3>
+          <ul className="space-y-0.5 text-sm">{fact.raci.rows.map((r, i) => (
+            <li key={i}><span className={r.action === "skipped" ? "text-amber-700" : r.action === "done" ? "text-slate-400" : ""}>{fact.dryRun ? RACI_ACT[r.action] : r.action === "apply" ? "เปลี่ยนแล้ว" : RACI_ACT[r.action]}</span> · {r.task} · {r.kind === "cell" ? `${r.who} ${r.change}` : `${r.change} (${r.who})`}{r.reason ? <span className="text-xs text-slate-500"> — {r.reason}</span> : null}</li>))}</ul>
           <div className="flex gap-2">
-            {fact.dryRun && (fact.totals.written > 0 || fact.totals.newAssignments > 0) && <button type="button" disabled={busy} onClick={() => run(async () => { const r: FactReport = await post({ action: "seed_fact" }); setFact(r); return `ใส่ JD แล้ว ${r.totals.written} ชุด · ผูกคนใหม่ ${r.totals.newAssignments} รายการ`; })} className={btn.primary}>ยืนยันใส่ JD</button>}
-            {fact.dryRun && !fact.totals.written && !fact.totals.newAssignments && <span className="text-sm text-slate-500">ไม่มีอะไรต้องใส่ (ใส่ครบแล้ว)</span>}
+            {fact.dryRun && (fact.totals.written > 0 || fact.totals.newAssignments > 0 || fact.raci.changes > 0) && <button type="button" disabled={busy} onClick={() => run(async () => { const r: FactReport = await post({ action: "seed_fact" }); setFact(r); return `ใส่ JD แล้ว ${r.totals.written} ชุด · ผูกคนใหม่ ${r.totals.newAssignments} รายการ · ปรับ RACI ${r.raci.changes} รายการ`; })} className={btn.primary}>ยืนยันใส่ JD</button>}
+            {fact.dryRun && !fact.totals.written && !fact.totals.newAssignments && !fact.raci.changes && <span className="text-sm text-slate-500">ไม่มีอะไรต้องใส่ (ใส่ครบแล้ว)</span>}
             <button type="button" onClick={() => setFact(null)} className={btn.secondary}>ปิด</button>
           </div>
         </div>
