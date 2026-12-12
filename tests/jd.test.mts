@@ -153,6 +153,19 @@ await t("1:1: ข้อ JD ที่ยังไม่ผ่านขึ้น�
   assert.equal((await O.teamOverview(sup)).people.find((x) => x.email === A)!.jd_pct, 40);
   assert.equal((await O.teamOverview(sup)).people.find((x) => x.email === B)!.jd_pct, null);
 });
+await t("มีทั้ง JD ตำแหน่งปัจจุบันและตำแหน่งที่รอขึ้น: ภาพรวมทีมแยก % สองตัว (12/12/2026)", async () => {
+  let row = (await O.teamOverview(sup)).people.find((x) => x.email === A)!;
+  assert.equal(row.jd_current, null, "JD ปัจจุบันที่ปิดแล้วไม่นับ"); assert.equal(row.jd_promotion, 40);
+  const cur = (await J.saveTemplate(sup, { title: "ผู้ช่วยตัดต่อ (ทดสอบ)", kind: "current" })).jd_id;
+  await J.importItems(sup, cur, "- ตัดต่อคลิปสั้น\n- ถ่ายวิดีโอรีวิวบ้าน", []);
+  const as = await J.assign(sup, A, cur, "");
+  const it = (await J.personJd(sup, A)).assignments.find((x) => x.assign_id === as.assign_id)!.items[0];
+  await J.assess(sup, as.assign_id, it.item_id, "passed", "");
+  row = (await O.teamOverview(sup)).people.find((x) => x.email === A)!;
+  assert.equal(row.jd_current, 50); assert.equal(row.jd_promotion, 40);
+  const b = (await O.teamOverview(sup)).people.find((x) => x.email === B)!;
+  assert.equal(b.jd_current, null); assert.equal(b.jd_promotion, null);
+});
 // 11/12/2026: ชื่อตำแหน่ง AE เติมวงเล็บ — JD ที่สร้างไว้ด้วยชื่อเก่ายังจับคู่ได้ (ไม่สร้างซ้ำ ไม่แก้ชื่อในข้อมูลเดิม)
 let oldAeBuyId = "";
 await t("ชื่อ JD เก่า/ใหม่ของ AE ถือเป็น JD เดียวกัน (jdTitleKeys)", async () => {
@@ -173,7 +186,7 @@ await t("ข้อมูลตั้งต้น: สร้าง JD ตาม�
   assert.equal(r1.assignments, 0); assert.equal(r1.skipped.length, 12, "ในเทสต์ไม่มีผู้ใช้ทีมจริง");
   const r2 = await J.seedDefaults(sup);
   assert.equal(r2.templates, 0);
-  assert.equal((await J.getJdAdmin(sup)).templates.length, 10);
+  assert.equal((await J.getJdAdmin(sup)).templates.length, 11, "10 ชื่อตั้งต้น + JD ทดสอบ ผู้ช่วยตัดต่อ");
   assert.equal(L.SEED_ASSIGNMENTS.length, 12); assert.equal(new Set(L.SEED_TEMPLATES.map((x) => x.title)).size, 10);
   const { emailOfNick } = await import("../src/lib/team-nicknames");
   assert.ok(L.SEED_ASSIGNMENTS.every((s) => emailOfNick(s.nick)), "ทุกชื่อเล่นในข้อมูลตั้งต้นจับคู่อีเมลได้");

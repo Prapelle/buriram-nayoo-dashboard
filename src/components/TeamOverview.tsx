@@ -5,7 +5,7 @@ import { Notice, type Msg } from "./Toast";
 import { thMonth } from "@/lib/thdate";
 
 /** หน้า /people (Super Admin, ระบบทีม เฟส 1): รายชื่อทีม · ตำแหน่ง · 1:1 เดือนนี้ · ข้อตกลงค้าง · ความคืบหน้า JD */
-type Person = { email: string; name: string; positions: string[]; oo_status: "none" | "draft" | "done"; open_agreements: number; jd_pct: number | null };
+type Person = { email: string; name: string; positions: string[]; oo_status: "none" | "draft" | "done"; open_agreements: number; jd_pct: number | null; jd_current?: number | null; jd_promotion?: number | null };
 const OO: Record<Person["oo_status"], { text: string; cls: string }> = {
   done: { text: "คุยแล้ว", cls: "bg-emerald-100 text-emerald-800" },
   draft: { text: "กำลังบันทึก", cls: "bg-amber-100 text-amber-800" },
@@ -35,7 +35,11 @@ export function TeamOverview() {
               <span className="text-xs text-slate-500">{p.positions.length ? p.positions.join(" · ") : "ยังไม่ได้ตั้งตำแหน่ง"}</span>
               <span className={`w-fit rounded-md px-2 py-0.5 text-xs ${OO[p.oo_status].cls}`}>1:1 {OO[p.oo_status].text}</span>
               <span className={`text-xs ${p.open_agreements ? "text-amber-700" : "text-slate-400"}`}>ข้อตกลงค้าง {p.open_agreements}</span>
-              <span className="text-xs text-slate-400">JD {p.jd_pct === null ? "–" : `${p.jd_pct}%`}</span>
+              {/* JD แยก ตำแหน่งปัจจุบัน / ตำแหน่งที่รอขึ้น (12/12/2026) · ไม่มี JD ประเภทนั้น = ไม่แสดง */}
+              <span className="text-xs text-slate-500">{p.jd_current == null && p.jd_promotion == null ? <span className="text-slate-400">JD –</span> : <>
+                {p.jd_current != null && <span title="JD ตำแหน่งปัจจุบัน">JD ปัจจุบัน <b className="font-semibold text-slate-700">{p.jd_current}%</b></span>}
+                {p.jd_current != null && p.jd_promotion != null && " · "}
+                {p.jd_promotion != null && <span title="JD ตำแหน่งที่รอขึ้น">รอขึ้น <b className="font-semibold text-slate-700">{p.jd_promotion}%</b></span>}</>}</span>
             </Link>
           </li>
         ))}

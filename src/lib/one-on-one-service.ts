@@ -92,7 +92,7 @@ export async function teamOverview(viewer: V) {
     people: people.map((p) => {
       const rec = recordOf(t, p.email, month);
       const open = t[OO_AGREEMENTS_TAB].rows.filter((a) => a.agreement_id && lc(a.user_email) === p.email && a.status === "open").length;
-      return { email: p.email, name: p.name, positions: p.positions.map(positionLabel), oo_status: rec?.status === "done" ? "done" : rec ? "draft" : "none", open_agreements: open, jd_pct: jd.get(p.email) ?? null };
+      return { email: p.email, name: p.name, positions: p.positions.map(positionLabel), oo_status: rec?.status === "done" ? "done" : rec ? "draft" : "none", open_agreements: open, jd_pct: jd.get(p.email)?.all ?? null, jd_current: jd.get(p.email)?.current ?? null, jd_promotion: jd.get(p.email)?.promotion ?? null };
     }),
   };
 }

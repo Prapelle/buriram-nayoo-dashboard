@@ -195,15 +195,20 @@ export async function pendingJdItems(email: string) {
   return personJdFrom(t, lc(email)).filter((a) => a.status === "in_progress").map((a) => ({ assign_id: a.assign_id, title: a.title, passed: a.passed, total: a.total, baselineOk: a.baselineOk,
     items: a.items.filter((i) => i.status !== "passed").map((i) => ({ item_id: i.item_id, section: i.section, text: i.text, baseline: i.baseline, status: i.status, evidence: i.evidence })) })).filter((a) => a.total > 0);
 }
-/** % ความคืบหน้ารวมของคน (JD ที่กำลังประเมิน) — ไม่มี = null */
-export function jdPctOf(t: Record<string, Tab>, email: string): number | null {
-  const list = personJdFrom(t, lc(email)).filter((a) => a.status === "in_progress" && a.total > 0);
+/** % ความคืบหน้ารวมของคน (JD ที่กำลังประเมิน) — ไม่มี = null · kind = เฉพาะตำแหน่งปัจจุบัน / เฉพาะเลื่อนตำแหน่ง (12/12/2026) */
+export function jdPctOf(t: Record<string, Tab>, email: string, kind?: "current" | "promotion"): number | null {
+  const list = personJdFrom(t, lc(email)).filter((a) => a.status === "in_progress" && a.total > 0 && (!kind || (kind === "promotion" ? a.kind === "promotion" : a.kind !== "promotion")));
   const total = list.reduce((n, a) => n + a.total, 0);
   return total ? Math.round((list.reduce((n, a) => n + a.passed, 0) / total) * 100) : null;
 }
-export async function jdPctAll(): Promise<Map<string, number | null>> {
-  const out = new Map<string, number | null>();
-  try { if (!(await getD1())) return out; const t = await load(); for (const e of new Set(t[JD_ASSIGNMENTS_TAB].rows.map((a) => lc(a.user_email)))) out.set(e, jdPctOf(t, e)); } catch { /* ยังไม่มีตาราง */ }
+export type JdPct = { all: number | null; current: number | null; promotion: number | null };
+export async function jdPctAll(): Promise<Map<string, JdPct>> {
+  const out = new Map<string, JdPct>();
+  try {
+    if (!(await getD1())) return out;
+    const t = await load();
+    for (const e of new Set(t[JD_ASSIGNMENTS_TAB].rows.map((a) => lc(a.user_email)))) out.set(e, { all: jdPctOf(t, e), current: jdPctOf(t, e, "current"), promotion: jdPctOf(t, e, "promotion") });
+  } catch { /* ยังไม่มีตาราง */ }
   return out;
 }
 

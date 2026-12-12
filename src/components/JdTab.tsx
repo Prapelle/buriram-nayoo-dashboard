@@ -15,6 +15,11 @@ export const JD_STATUS: Record<Item["status"], { text: string; cls: string }> = 
   not_yet: { text: "ยังไม่ผ่าน", cls: "bg-red-100 text-red-700" },
 };
 const KIND: Record<string, string> = { current: "ตำแหน่งปัจจุบัน", promotion: "เลื่อนตำแหน่ง" };
+// แยกกลุ่ม (12/12/2026): ตำแหน่งปัจจุบันก่อน แล้วตำแหน่งที่รอขึ้น เรียงเดือนเป้าหมายใกล้สุดก่อน (ไม่มีเป้าหมายไว้ท้าย) · ปิดแล้วไว้ท้ายกลุ่ม
+const GROUPS = [{ key: "current", title: "ตำแหน่งปัจจุบัน" }, { key: "promotion", title: "ตำแหน่งที่รอขึ้น" }] as const;
+const groupOf = (a: { kind: string }) => (a.kind === "promotion" ? "promotion" : "current");
+const byTarget = (a: { target_month: string; status: string; title: string }, b: { target_month: string; status: string; title: string }) =>
+  Number(a.status === "closed") - Number(b.status === "closed") || (a.target_month || "9999-99").localeCompare(b.target_month || "9999-99") || a.title.localeCompare(b.title, "th");
 const inp = "w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm";
 export async function jdPost(body: unknown) {
   const r = await fetch("/api/people/jd", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -70,7 +75,10 @@ export function JdTab({ email }: { email: string }) {
     <div className="space-y-4">
       <Notice msg={msg} onClose={() => setMsg(null)} />
       {!d.assignments.length && <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">ยังไม่ได้ผูก JD{d.canAssess ? " — ผูกได้ที่ ทีม → เช็กลิสต์ JD" : ""}</p>}
-      {list.map((a) => {
+      {GROUPS.map((g) => ({ ...g, items: list.filter((a) => groupOf(a) === g.key).sort(byTarget) })).filter((g) => g.items.length).map((g) => (
+        <div key={g.key} className="space-y-3">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-700">{g.title}<span className="rounded-full bg-slate-100 px-2 text-xs font-normal text-slate-500">{g.items.length} JD</span></h2>
+      {g.items.map((a) => {
         const sections = [...new Set(a.items.map((i) => i.section))];
         return (
           <section key={a.assign_id} className={`space-y-3 rounded-xl border bg-white p-4 ${a.status === "closed" ? "border-slate-200 opacity-70" : "border-slate-200"}`}>
@@ -118,6 +126,7 @@ export function JdTab({ email }: { email: string }) {
               </div>))}
           </section>);
       })}
+        </div>))}
       {closed > 0 && <button type="button" onClick={() => setShowClosed(!showClosed)} className="text-sm text-slate-500 underline">{showClosed ? "ซ่อน" : "แสดง"} JD ที่ปิดแล้ว ({closed})</button>}
       {d.isSelf && <p className="text-xs text-slate-500">🔒 เห็นเฉพาะคุณและผู้บริหาร · ส่งหลักฐานแล้วผู้บริหารจะเป็นคนประเมิน</p>}
     </div>
