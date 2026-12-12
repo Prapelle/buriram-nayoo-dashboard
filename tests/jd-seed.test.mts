@@ -64,7 +64,7 @@ for (const n of TEAM_NICKNAMES.filter((x) => DISPLAY[x.nick])) await saveUser({ 
 await J.seedDefaults(sup); // 10 JD เปล่า + 12 การผูก (เหมือนที่กดไว้เมื่อ 10/12)
 let adm = await J.getJdAdmin(sup);
 const gd = adm.templates.find((x) => x.title === "Graphic designer")!;
-await J.importItems(sup, gd.jd_id, "# พื้นฐานของตำแหน่ง\n" + SD.REPLACE_LEGACY["graphic-designer"].slice(0, 6).join("\n") + "\n# ขั้นต่อไป\n" + SD.REPLACE_LEGACY["graphic-designer"].slice(6).join("\n"), ["พื้นฐานของตำแหน่ง"]);
+await J.importItems(sup, gd.jd_id, "# พื้นฐานของตำแหน่ง\n" + SD.REPLACE_LEGACY["graphic-designer"][0].slice(0, 6).join("\n") + "\n# ขั้นต่อไป\n" + SD.REPLACE_LEGACY["graphic-designer"][0].slice(6).join("\n"), ["พื้นฐานของตำแหน่ง"]);
 const kachenGd = adm.assignments.find((a) => a.jd_id === gd.jd_id && a.user_email === "kachen.surinnayoo@gmail.com")!;
 await J.updateAssignment(sup, kachenGd.assign_id, { status: "passed" });
 const before = await tables();
@@ -145,5 +145,21 @@ await t("RACI: เพิ่ม 3 งาน · รายงานผลลูก�
   await R.setCell(sup, kpi.task_id, P, "A"); // มีคนแก้กลับ
   const d3 = await R.alignRaciWithJd(sup, { dryRun: true });
   assert.equal(d3.changes, 0, "เคยเปลี่ยนแล้ว มีคนแก้กลับ → ไม่ทับ");
+});
+await t("JD ในระบบเป็นฉบับแรก (dc6ecba) → แทนด้วยฉบับล่าสุด 5 ชุด · ชุดอื่นข้าม · ข้อเดิมปิดใช้", async () => {
+  const V1: [string, string][] = [["admin-office", "Admin office"], ["sale-developer", "Sale developer"], ["sale-home-builder", "Sale home builder"], ["ae-sell", "AE คนต้องการขาย"], ["ae-buy", "AE คนต้องการซื้อ"]];
+  let a = await J.getJdAdmin(sup);
+  for (const [k, title] of V1) { // ทำให้ข้อในระบบเป็นฉบับแรก
+    const tp = a.templates.find((x) => x.title === title)!;
+    for (const i of tp.items) await J.removeItem(sup, i.item_id);
+    await J.importItems(sup, tp.jd_id, SD.REPLACE_LEGACY[k][0].join("\n"), []);
+  }
+  const r = await J.seedFactDigitalJd(sup);
+  assert.deepEqual(r.rows.filter((x) => x.action === "replaced").map((x) => x.jd_key).sort(), V1.map(([k]) => k).sort());
+  assert.ok(r.rows.filter((x) => !V1.some(([k]) => k === x.jd_key)).every((x) => x.action === "skipped"));
+  assert.equal(r.totals.total, 180); assert.equal(r.totals.baseline, 124); assert.equal(r.totals.newAssignments, 0);
+  a = await J.getJdAdmin(sup);
+  for (const d of SD.seedDocsParsed()) { const tp = a.templates.find((x) => x.title === d.title)!; assert.deepEqual(tp.items.map((i) => i.text), d.sections.flatMap((s) => s.items), d.title); }
+  assert.equal((await J.seedFactDigitalJd(sup)).totals.written, 0, "กดซ้ำไม่เปลี่ยนอีก");
 });
 console.log("jd-seed: ผ่านทั้งหมด");

@@ -314,7 +314,7 @@ export async function seedFactDigitalJd(viewer: V, opts: { dryRun?: boolean } = 
     const items = tpl ? activeItems(TI.rows, tpl.jd_id) : [];
     const touched = tpl ? jdTouched(t, tpl.jd_id) : false;
     const legacy = REPLACE_LEGACY[d.jd_key];
-    const isLegacy = !!legacy && items.length === legacy.length && items.every((i) => legacy.includes(i.text));
+    const isLegacy = (legacy ?? []).some((set) => items.length === set.length && items.every((i) => set.includes(i.text)));
     const row: FactSeedRow = { jd_key: d.jd_key, title: d.title, action: "skipped", reason: "", total: d.total, baseline: d.baseline, people: [], newAssignments: [] };
     const clash = TT.rows.find((x) => x.jd_id && x.jd_id !== tpl?.jd_id && lc(x.title) === lc(d.title));
     let action: FactSeedRow["action"];
