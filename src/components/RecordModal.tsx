@@ -5,7 +5,7 @@ import { useEffect } from "react";
 /** หน้าต่างดูข้อมูล (อ่านอย่างเดียว) ของการ์ดบนบอร์ด — Esc / คลิกนอกกรอบ = ปิด (11/11/2026) */
 export function RecordModal({ label, kicker, title, badges, highlight, actions, onClose, children }: {
   label: string; kicker?: React.ReactNode; title: React.ReactNode; badges?: React.ReactNode; highlight?: boolean;
-  actions: { href: string; text: string; primary?: boolean }[]; onClose: () => void; children: React.ReactNode;
+  actions: { href?: string; onClick?: () => void; text: string; primary?: boolean }[]; onClose: () => void; children: React.ReactNode;
 }) {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
   return (
@@ -21,8 +21,9 @@ export function RecordModal({ label, kicker, title, badges, highlight, actions, 
         </div>
         {children}
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
-          {actions.map((a, i) => <Link key={a.href} href={a.href} prefetch={false} autoFocus={i === 0}
-            className={a.primary ? "inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700" : "inline-flex h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm hover:bg-slate-50"}>{a.text}</Link>)}
+          {actions.map((a, i) => { const cls = a.primary ? "inline-flex h-9 items-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700" : "inline-flex h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm hover:bg-slate-50";
+            return a.onClick ? <button key={a.text} type="button" onClick={a.onClick} autoFocus={i === 0} className={cls}>{a.text}</button> // ทำบนหน้าเดิม (12/12/2026)
+              : <Link key={a.href} href={a.href!} prefetch={false} autoFocus={i === 0} className={cls}>{a.text}</Link>; })}
           <button type="button" onClick={onClose} className="inline-flex h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm hover:bg-slate-50">ปิด</button>
         </div>
       </div>

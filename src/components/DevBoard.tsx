@@ -9,6 +9,7 @@ import { BoardScroller, BoardTabs, byDate } from "@/components/Board";
 import { useAsk } from "@/components/AskDialog";
 import { RecordModal } from "@/components/RecordModal";
 import { DevDetails } from "@/components/DevDetails";
+import { DevQuickEdit } from "@/components/DevQuickEdit";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AUTO_STATUS, KIND_LABEL, type DevKind, CONTACT_METHODS, DEV_DEFAULT, DEV_STATUS, productState, TIERS, type Dev, type DevProduct } from "@/lib/developers";
 
@@ -30,13 +31,14 @@ export function DevBoard({ kind = "developer", readOnly = false }: { kind?: DevK
   const [q, setQ] = useState(""); const [staffF, setStaffF] = useState(""); const [tierF, setTierF] = useState("");
   const [busy, setBusy] = useState<Set<string>>(new Set()); const [dragId, setDragId] = useState(""); const [over, setOver] = useState("");
   const [viewId, setViewId] = useState(""); // กดการ์ด = ดูข้อมูล (11/11/2026)
+  const [editId, setEditId] = useState(""); // แก้ไขบนบอร์ดเลย ไม่ต้องไปหน้า Developer (12/12/2026)
 
   const load = useCallback(async (silent = false) => {
     try { const r = await fetch(`/api/developers?kind=${kind}`); const j = await r.json(); if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`); setAll(j.devs); setProducts(j.products); setStaff(j.staff); setToday(j.today); setState("ok"); }
     catch (e) { if (silent) return; setMsg({ type: "error", text: e instanceof Error ? e.message : "โหลดข้อมูลไม่ได้" }); setState("error"); }
   }, [kind]);
   useEffect(() => { load(); }, [load]);
-  useAutoRefresh(() => load(true), busy.size > 0 || !!dragId);
+  useAutoRefresh(() => load(true), busy.size > 0 || !!dragId || !!editId); // ระหว่างแก้ไขไม่ดึงข้อมูลใหม่ (กันทับ)
 
   const activeOf = useMemo(() => { const m = new Map<string, DevProduct[]>(); for (const p of products) if (productState(p, today) !== "expired") { if (!m.has(p.developer_id)) m.set(p.developer_id, []); m.get(p.developer_id)!.push(p); } return m; }, [products, today]);
   const locked = (d: Dev) => AUTO_STATUS.includes(d.status) || (activeOf.get(d.developer_id) ?? []).some((p) => productState(p, today) === "active");
@@ -77,7 +79,7 @@ export function DevBoard({ kind = "developer", readOnly = false }: { kind?: DevK
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">ค้นหา</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="บริษัท / โครงการ / ผู้ติดต่อ" className="w-56 h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm" /></label>
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">Staff</span><select aria-label="กรอง Staff" value={staffF} onChange={(e) => setStaffF(e.target.value)} className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"><option value="">ทั้งหมด</option>{staff.map((s) => <option key={s}>{s}</option>)}</select></label>
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">Tier</span><select aria-label="กรอง Tier" value={tierF} onChange={(e) => setTierF(e.target.value)} className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm"><option value="">ทั้งหมด</option>{TIERS.map((s) => <option key={s}>{s}</option>)}</select></label>
-        <span className="ml-auto text-xs text-slate-500">{shown.length.toLocaleString("en-US")} รายการ · เพิ่ม/แก้ไขรายละเอียดและ Product ที่หน้า <Link href={page} className="underline">{L}</Link></span>
+        <span className="ml-auto text-xs text-slate-500">{shown.length.toLocaleString("en-US")} รายการ · กดการ์ด → แก้ไขได้ที่นี่ · เพิ่มรายการใหม่ / Product ที่หน้า <Link href={page} className="underline">{L}</Link></span>
       </div>
       {state === "loading" && <Skeleton kind={"board"} />}
       {state === "ok" && all.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">ยังไม่มี {L} — เพิ่มได้ที่หน้า {L}</p>}
@@ -125,9 +127,12 @@ export function DevBoard({ kind = "developer", readOnly = false }: { kind?: DevK
       <p className="text-xs text-slate-500">• ลากการ์ดเพื่อเปลี่ยน Status (มือถือใช้เมนูบนการ์ด) · 🔒 = ระบบย้ายให้เองตามวันของ Product · ปิดการขาย = Win ของเดือนนั้น · ย้ายไป เข้าพบแล้ว → ติดต่อล่าสุด = วันนี้</p>
       {(() => { const v = viewId ? all.find((x) => x.developer_id === viewId) : undefined; return v ? (
         <RecordModal label={`${v.dev_code} ${v.company_name || v.project_main}`} kicker={<><span className="font-mono">{v.dev_code}</span> · {v.status || DEV_DEFAULT}{v.tier && ` · Tier ${v.tier}`}</>} title={v.company_name || v.project_main} onClose={() => setViewId("")}
-          actions={[...(readOnly ? [] : [{ href: `${page}?edit=${encodeURIComponent(v.developer_id)}`, text: "แก้ไข", primary: true }]), { href: `${page}?view=${encodeURIComponent(v.developer_id)}`, text: "Product / บันทึกการติดต่อ" }]}>
+          actions={[...(readOnly ? [] : [{ onClick: () => { setEditId(v.developer_id); setViewId(""); }, text: "แก้ไข", primary: true }]), { href: `${page}?view=${encodeURIComponent(v.developer_id)}`, text: "Product / บันทึกการติดต่อ" }]}>
           <DevDetails dev={v} products={products.filter((p) => p.developer_id === v.developer_id)} today={today} homeBuilder={kind === "home_builder"} />
         </RecordModal>) : null; })()}
+      {(() => { const v = editId ? all.find((x) => x.developer_id === editId) : undefined; return v ? (
+        <DevQuickEdit dev={v} kind={kind} staff={staff} onClose={() => setEditId("")}
+          onSaved={(d) => { setAll((a) => a.map((x) => (x.developer_id === d.developer_id ? d : x))); setEditId(""); setViewId(d.developer_id); setMsg({ type: "ok", text: `บันทึก ${d.dev_code} แล้ว` }); void load(true); }} />) : null; })()}
       {askEl}
     </div>
   );
