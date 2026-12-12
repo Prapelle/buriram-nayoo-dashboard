@@ -18,12 +18,16 @@ async function post(body: unknown) {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error ?? `HTTP ${r.status}`), { fields: j.fields }); return j;
 }
 
+type FactReport = { dryRun: boolean; rows: { jd_key: string; title: string; action: "created" | "filled" | "replaced" | "skipped"; reason: string; total: number; baseline: number; people: string[]; newAssignments: string[] }[]; totals: { total: number; baseline: number; people: number; newAssignments: number; written: number } };
+const FACT_LABEL = { created: "สร้างใหม่", filled: "เติมข้อ", replaced: "แทนข้อเดิม", skipped: "ข้าม" } as const;
+
 export function JdSettings() {
   const [d, setD] = useState<Data | null>(null); const [msg, setMsg] = useState<Msg>(null); const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState<string>(""); const [tplForm, setTplForm] = useState<Partial<Tpl> | null>(null);
   const [importText, setImportText] = useState(""); const [baseSec, setBaseSec] = useState<Record<string, boolean>>({}); const [showImport, setShowImport] = useState(false);
   const [editItem, setEditItem] = useState<Partial<Item> & { jd_id?: string } | null>(null);
   const [assignForm, setAssignForm] = useState({ user_email: "", target_month: "" });
+  const [fact, setFact] = useState<FactReport | null>(null);
   const load = useCallback(async () => {
     try { const r = await fetch("/api/jd", { cache: "no-store" }); const j = await r.json(); if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`); setD(j); setSel((s) => s || j.templates[0]?.jd_id || ""); }
     catch (e) { setMsg({ type: "error", text: e instanceof Error ? e.message : "โหลดไม่สำเร็จ" }); }
@@ -50,7 +54,27 @@ export function JdSettings() {
         {tpl && <button type="button" onClick={() => setTplForm({ ...tpl })} className={btn.secondary}>✎ แก้ชื่อ / ประเภท</button>}
         <button type="button" disabled={busy} onClick={() => run(async () => { const r = await post({ action: "seed" }); return `ข้อมูลตั้งต้น: สร้าง JD ${r.templates} ชุด · ผูกคน ${r.assignments} รายการ${r.skipped.length ? ` · ข้าม ${r.skipped.join(", ")}` : ""}`; })}
           title="สร้าง JD เปล่า 10 ชุดตามชื่อ และผูก 12 คนตามตาราง (ทำซ้ำได้ ข้ามที่มีแล้ว)" className="text-sm text-brand-700 underline">สร้างข้อมูลตั้งต้น</button>
+        <button type="button" disabled={busy} onClick={() => run(async () => { setFact(await post({ action: "seed_fact", dry_run: true })); })}
+          title="ใส่ JD ทีม Fact digital จาก seed/jd (ดูผลก่อน แล้วค่อยยืนยัน · ทำซ้ำได้)" className="text-sm text-brand-700 underline">ใส่ JD ทีม Fact digital</button>
       </div>
+
+      {fact && (
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+          <h2 className="font-semibold">{fact.dryRun ? "ตัวอย่าง (ยังไม่ได้เขียน)" : "ใส่ JD ทีม Fact digital แล้ว"}</h2>
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-slate-500"><th className="py-1 pr-2">JD</th><th className="pr-2">ผล</th><th className="pr-2 text-right">ข้อ</th><th className="pr-2 text-right">baseline</th><th>ผูกกับ</th></tr></thead>
+            <tbody>{fact.rows.map((r) => (
+              <tr key={r.jd_key} className="border-t border-slate-100"><td className="py-1 pr-2">{r.title}</td><td className="pr-2 text-xs">{FACT_LABEL[r.action]} · {r.reason}</td><td className="pr-2 text-right">{r.total}</td><td className="pr-2 text-right">{r.baseline}</td>
+                <td className="text-xs">{r.people.map((p) => r.newAssignments.includes(p) ? `${p} (ใหม่)` : p).join(", ")}</td></tr>))}
+              <tr className="border-t border-slate-300 font-semibold"><td className="py-1">รวม</td><td /><td className="pr-2 text-right">{fact.totals.total}</td><td className="pr-2 text-right">{fact.totals.baseline}</td><td className="text-xs">{fact.totals.people} การผูก (ใหม่ {fact.totals.newAssignments})</td></tr>
+            </tbody></table></div>
+          <div className="flex gap-2">
+            {fact.dryRun && (fact.totals.written > 0 || fact.totals.newAssignments > 0) && <button type="button" disabled={busy} onClick={() => run(async () => { const r: FactReport = await post({ action: "seed_fact" }); setFact(r); return `ใส่ JD แล้ว ${r.totals.written} ชุด · ผูกคนใหม่ ${r.totals.newAssignments} รายการ`; })} className={btn.primary}>ยืนยันใส่ JD</button>}
+            {fact.dryRun && !fact.totals.written && !fact.totals.newAssignments && <span className="text-sm text-slate-500">ไม่มีอะไรต้องใส่ (ใส่ครบแล้ว)</span>}
+            <button type="button" onClick={() => setFact(null)} className={btn.secondary}>ปิด</button>
+          </div>
+        </div>
+      )}
 
       {tplForm && (
         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">

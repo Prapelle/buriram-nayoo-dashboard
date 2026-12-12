@@ -15,6 +15,7 @@ echo "== notify (การแจ้งเตือน)"; npx tsx tests/notify.te
 echo "== people-guard (สิทธิ์ข้อมูลรายคน · เมนูทีม)"; npx tsx tests/people-guard.test.mts
 echo "== one-on-one (1:1 รายเดือน)"; npx tsx tests/one-on-one.test.mts
 echo "== jd (เช็กลิสต์ JD)"; npx tsx tests/jd.test.mts
+echo "== jd-seed (ใส่ JD ทีม Fact digital)"; npx tsx tests/jd-seed.test.mts
 echo "== raci (หน้าที่ของทีม)"; npx tsx tests/raci.test.mts
 echo "== calendar (ปฏิทินบริษัท)"; npx tsx tests/calendar.test.mts
 echo "== pitch (คะแนนพิชชิ่ง)"; npx tsx tests/pitch.test.mts

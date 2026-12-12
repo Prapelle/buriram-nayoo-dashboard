@@ -272,3 +272,95 @@ export async function seedDefaults(viewer: V) {
   if (ops.length) { await atomicWrite(ops); await writeAudit(actor, "jd_seed", "jd_template", "seed", `ข้อมูลตั้งต้น JD: สร้าง ${newT.length} ชุด · ผูก ${newA.length} รายการ${skipped.length ? ` · ข้าม ${skipped.join(", ")}` : ""}`); }
   return { templates: newT.length, assignments: newA.length, skipped };
 }
+
+// ── ใส่ JD ทีม Fact digital จาก seed/jd/*.md (12/12/2026) ──
+export type FactSeedRow = { jd_key: string; title: string; action: "created" | "filled" | "replaced" | "skipped"; reason: string; total: number; baseline: number; people: string[]; newAssignments: string[] };
+/**
+ * ใส่ JD ตามไฟล์ seed/jd (ใช้ตัว parse เดียวกับปุ่มนำเข้า) + ผูกคนตามตาราง — ทำซ้ำได้ (กติกาดู jd-seed.ts)
+ * dryRun = แสดงผลที่จะเกิดโดยไม่เขียน · ทุกการเขียนเรียก writeAudit (ผู้กด = Super Admin)
+ */
+export async function seedFactDigitalJd(viewer: V, opts: { dryRun?: boolean } = {}) {
+  guard(() => requireSuperAdmin(viewer));
+  const { seedDocsParsed, SEED_TITLE_ALIASES, REPLACE_LEGACY, SEED_JD_ASSIGNMENTS, beMonthToCe } = await import("./jd-seed");
+  const t = await load(), now = new Date().toISOString(), actor = lc(viewer.email);
+  const TT = t[JD_TEMPLATES_TAB], TI = t[JD_ITEMS_TAB], TA = t[JD_ASSIGNMENTS_TAB];
+  const docs = seedDocsParsed();
+
+  // 1) หาอีเมลจากชื่อเล่นใน APP_USERS — ไม่เจอ/เจอหลายคน = หยุดก่อนเขียนอะไร
+  const active = t.APP_USERS.rows.filter((u) => u.email && isActive(u.active));
+  const emailByNick = new Map<string, string>(), problems: string[] = [];
+  for (const nick of new Set(SEED_JD_ASSIGNMENTS.map((a) => a.nick))) {
+    const mapped = emailOfNick(nick);
+    const hits = [...new Set(active.filter((u) => lc(u.email) === mapped || lc(u.display_name) === lc(nick)).map((u) => lc(u.email)))];
+    if (hits.length === 1) emailByNick.set(nick, hits[0]);
+    else problems.push(hits.length ? `${nick}: เจอ ${hits.length} คน (${hits.join(", ")})` : `${nick}: ไม่พบใน APP_USERS`);
+  }
+  if (problems.length) throw new JdError(409, `หาผู้ใช้จากชื่อเล่นไม่ได้ — ยังไม่ได้เขียนอะไร: ${problems.join(" · ")}`, "USER_MATCH");
+  for (const a of SEED_JD_ASSIGNMENTS) if (!docs.some((d) => d.jd_key === a.jd_key)) throw new JdError(500, `ตารางผูกคนอ้าง JD ที่ไม่มีไฟล์: ${a.jd_key}`, "SEED_CONFIG");
+
+  // 2) วางแผนทีละ JD
+  const ops: AtomicOp[] = [], audits: [string, string, string, string][] = [], report: FactSeedRow[] = [];
+  const claimed = new Set<string>();
+  const findTpl = (d: (typeof docs)[number]) => {
+    for (const name of [d.title, ...(SEED_TITLE_ALIASES[d.jd_key] ?? [])]) {
+      const hit = TT.rows.find((x) => x.jd_id && lc(x.title) === lc(name) && !claimed.has(x.jd_id));
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const jdIdByKey = new Map<string, string>();
+  for (const d of docs) {
+    let tpl = findTpl(d);
+    const items = tpl ? activeItems(TI.rows, tpl.jd_id) : [];
+    const touched = tpl ? jdTouched(t, tpl.jd_id) : false;
+    const legacy = REPLACE_LEGACY[d.jd_key];
+    const isLegacy = !!legacy && items.length === legacy.length && items.every((i) => legacy.includes(i.text));
+    const row: FactSeedRow = { jd_key: d.jd_key, title: d.title, action: "skipped", reason: "", total: d.total, baseline: d.baseline, people: [], newAssignments: [] };
+    const clash = TT.rows.find((x) => x.jd_id && x.jd_id !== tpl?.jd_id && lc(x.title) === lc(d.title));
+    let action: FactSeedRow["action"];
+    if (!tpl) action = "created";
+    else if (!items.length) action = "filled";
+    else if (isLegacy && !touched) action = "replaced";
+    else action = "skipped";
+    if (action !== "skipped" && action !== "created" && clash) { action = "skipped"; row.reason = `มี JD ชื่อ "${d.title}" อีกชุดอยู่แล้ว`; }
+
+    if (action === "skipped") {
+      if (!row.reason) row.reason = touched ? "มีข้อและมีการประเมินแล้ว — ไม่ทับ" : `มีข้ออยู่แล้ว ${items.length} ข้อ`;
+      if (tpl) { claimed.add(tpl.jd_id); jdIdByKey.set(d.jd_key, tpl.jd_id); row.title = tpl.title; row.total = items.length; row.baseline = items.filter((i) => yes(i.baseline)).length; }
+    } else {
+      const rec: Row = { ...Object.fromEntries(JD_TEMPLATE_COLUMNS.map((c) => [c, ""])), ...(tpl ?? {}), jd_id: tpl?.jd_id ?? crypto.randomUUID(), title: d.title, kind: d.kind, position_key: d.position_key,
+        source_link: d.source_link, version: tpl?.version || "1", active: "y", updated_by: actor, updated_at: now };
+      ops.push(tpl ? { update: JD_TEMPLATES_TAB, idCol: "jd_id", id: rec.jd_id, values: toRow(TT.headers, rec) } : { insert: JD_TEMPLATES_TAB, rows: [toRow(TT.headers, rec)] });
+      if (action === "replaced") for (const i of items) ops.push({ update: JD_ITEMS_TAB, idCol: "item_id", id: i.item_id, values: toRow(TI.headers, { ...i, active: "n" }) });
+      let order = action === "filled" || action === "created" ? 0 : Math.max(0, ...items.map((i) => Number(i.sort_order) || 0));
+      const rows = d.sections.flatMap((s) => s.items.map((text) => ({ item_id: crypto.randomUUID(), jd_id: rec.jd_id, section: s.section, text, sort_order: String(++order), baseline: s.baseline ? "y" : "n", active: "y", prev_item_id: "" })));
+      ops.push({ insert: JD_ITEMS_TAB, rows: rows.map((r) => toRow(TI.headers, r)) });
+      const renamed = tpl && tpl.title !== d.title ? ` (เปลี่ยนชื่อจาก ${tpl.title})` : "";
+      row.reason = action === "created" ? "สร้างใหม่" : action === "filled" ? `เติมข้อเข้า JD เดิม${renamed}` : `แทนข้อเดิม ${items.length} ข้อ (ปิดใช้ ไม่ลบ)`;
+      audits.push([action === "created" ? "jd_template_create" : "jd_template_update", "jd_template", rec.jd_id,
+        `ใส่ JD ทีม Fact digital: ${d.title}${renamed} · ${action === "created" ? "สร้างใหม่" : action === "filled" ? "เติมข้อ" : `แทนข้อเดิม ${items.length} ข้อ`} · ${d.total} ข้อ (baseline ${d.baseline}) · ${d.kind}${d.position_key ? ` · ${d.position_key}` : ""}`]);
+      audits.push(["jd_import", "jd_template", rec.jd_id, `นำเข้า ${rows.length} ข้อ (${d.sections.length} section · baseline ${d.baseline}) เข้า ${d.title} จาก seed/jd/${d.jd_key}.md`]);
+      claimed.add(rec.jd_id); jdIdByKey.set(d.jd_key, rec.jd_id);
+    }
+    row.action = action;
+    report.push(row);
+  }
+
+  // 3) ผูกคน
+  const newA: Row[] = [];
+  for (const a of SEED_JD_ASSIGNMENTS) {
+    const email = emailByNick.get(a.nick)!, jdId = jdIdByKey.get(a.jd_key)!, tm = beMonthToCe(a.target_month_be), r = report.find((x) => x.jd_key === a.jd_key)!;
+    r.people.push(a.nick);
+    if ([...TA.rows, ...newA].some((x) => lc(x.user_email) === email && x.jd_id === jdId && x.status !== "closed")) continue;
+    const rec = { assign_id: crypto.randomUUID(), user_email: email, jd_id: jdId, target_month: tm, status: "in_progress", created_by: actor, created_at: now };
+    newA.push(rec); r.newAssignments.push(a.nick);
+    audits.push(["jd_assign", "jd_assignment", rec.assign_id, `ผูก ${r.title} กับ ${email}${tm ? ` · เป้าหมาย ${tm}` : ""} (ใส่ JD ทีม Fact digital)`]);
+  }
+  if (newA.length) ops.push({ insert: JD_ASSIGNMENTS_TAB, rows: newA.map((r) => toRow(TA.headers, r)) });
+
+  const summary = { dryRun: !!opts.dryRun, rows: report, totals: { total: report.reduce((n, r) => n + r.total, 0), baseline: report.reduce((n, r) => n + r.baseline, 0), people: report.reduce((n, r) => n + r.people.length, 0), newAssignments: newA.length, written: report.filter((r) => r.action !== "skipped").length } };
+  if (opts.dryRun || !ops.length) return summary;
+  await atomicWrite(ops);
+  for (const [action, type, id, text] of audits) await writeAudit(actor, action, type, id, text.slice(0, 900));
+  return summary;
+}

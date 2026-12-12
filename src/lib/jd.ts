@@ -26,24 +26,31 @@ export type ImportSection = { section: string; items: string[]; baseline: boolea
 /** section ที่ขึ้นต้นด้วย "A" / "กลุ่ม A" / มีคำว่า baseline หรือ พื้นฐาน → ค่าเริ่มต้นเป็น baseline (JD ชุดใหม่: กลุ่ม A = baseline) */
 export const defaultBaseline = (section: string) => /^(?:กลุ่ม\s*|group\s*)?A(?![A-Za-z0-9ก-๙])/i.test(section.trim()) || /baseline|พื้นฐาน/i.test(section);
 const ITEM_PREFIX = /^(?:[-*•]\s*(?:\[[ xX✓]?\]\s*)?|\[[ xX✓]?\]\s*|\d+[.)]\s+)/;
-/** แยกข้อความเป็น section → ข้อ · บรรทัดว่างข้าม · ข้อก่อน section แรกอยู่ใน section "" */
+/** ป้าย [baseline] ท้ายชื่อ section (12/12/2026) = ทุกข้อใน section นั้นเป็น baseline · ตัดป้ายออกจากชื่อ section */
+const BASELINE_TAG = /\s*\[baseline\]\s*$/i;
+/**
+ * แยกข้อความเป็น section → ข้อ · บรรทัดว่างข้าม · ข้อก่อน section แรกอยู่ใน section ""
+ * ถ้าข้อความมีป้าย [baseline] อย่างน้อย 1 section: ป้ายเป็นตัวตัดสิน (section ที่ไม่มีป้าย = ไม่ใช่ baseline)
+ * ถ้าไม่มีป้ายเลย: ใช้ค่าเริ่มต้นเดิม (defaultBaseline)
+ */
 export function parseImport(text: string): ImportSection[] {
-  const out: ImportSection[] = [];
-  let cur: ImportSection | null = null;
+  const out: (ImportSection & { tagged: boolean })[] = [];
+  let cur: (ImportSection & { tagged: boolean }) | null = null;
   const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n");
   for (const raw of lines) {
     const line = raw.replace(/ /g, " ").trim();
     if (!line) continue;
     if (line.startsWith("#")) {
-      const name = clean(line.replace(/^#+/, ""));
-      cur = { section: name, items: [], baseline: defaultBaseline(name) }; out.push(cur); continue;
+      const full = clean(line.replace(/^#+/, "")), tagged = BASELINE_TAG.test(full), name = clean(full.replace(BASELINE_TAG, ""));
+      cur = { section: name, items: [], baseline: defaultBaseline(name), tagged }; out.push(cur); continue;
     }
     const item = clean(line.replace(ITEM_PREFIX, ""));
     if (!item) continue;
-    if (!cur) { cur = { section: "", items: [], baseline: false }; out.push(cur); }
+    if (!cur) { cur = { section: "", items: [], baseline: false, tagged: false }; out.push(cur); }
     cur.items.push(item);
   }
-  return out.filter((s) => s.items.length || s.section);
+  const anyTag = out.some((s) => s.tagged);
+  return out.filter((s) => s.items.length || s.section).map(({ section, items, baseline, tagged }) => ({ section, items, baseline: anyTag ? tagged : baseline }));
 }
 
 // ── ความคืบหน้า ──
@@ -120,6 +127,7 @@ export const SEED_TEMPLATES: { title: string; kind: "current" | "promotion"; pos
 export const JD_TITLE_ALIASES: Record<string, string[]> = {
   "AE คนต้องการขาย (AE Listing)": ["AE คนต้องการขาย"],
   "AE คนต้องการซื้อ (Sales)": ["AE คนต้องการซื้อ"],
+  "Executive Assistant": ["ผู้ช่วยผู้บริหาร (Executive Assistant)"], // ชื่อใหม่จาก seed/jd (12/12/2026)
 };
 /** ชื่อทั้งหมดที่ถือว่าเป็น JD เดียวกัน (ตัวพิมพ์เล็ก) — ชื่อใหม่ก่อน แล้วชื่อเก่า */
 export const jdTitleKeys = (title: string): string[] => [title, ...(JD_TITLE_ALIASES[title] ?? [])].map((x) => x.trim().toLowerCase());
