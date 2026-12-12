@@ -7,7 +7,7 @@ const thb = (n: number) => `฿${n.toLocaleString("en-US", { maximumFractionDigi
 const DATES = new Set(["last_contacted_at", "next_follow_up_at"]);
 
 /** รายละเอียด Developer / Home Builder (อ่านอย่างเดียว) สำหรับหน้าต่างดูข้อมูลบนบอร์ด Sale developer / Sale home builder (11/11/2026) */
-export function DevDetails({ dev, products, today, homeBuilder }: { dev: Dev; products: DevProduct[]; today: string; homeBuilder?: boolean }) {
+export function DevDetails({ dev, products, today, homeBuilder, hideProducts }: { dev: Dev; products: DevProduct[]; today: string; homeBuilder?: boolean; hideProducts?: boolean }) {
   const keys = DEV_EDITABLE.filter((k) => !["remark", "notes", "next_follow_up_time"].includes(k) && !(homeBuilder && k.startsWith("project_")));
   const cur = products.filter((p) => productState(p, today) !== "expired").sort((a, b) => a.end_date.localeCompare(b.end_date));
   const old = products.filter((p) => productState(p, today) === "expired").sort((a, b) => b.end_date.localeCompare(a.end_date));
@@ -27,11 +27,11 @@ export function DevDetails({ dev, products, today, homeBuilder }: { dev: Dev; pr
             : DATES.has(k) ? dmy(dev[k]) : dev[k]}</dd></div>)}
       </dl>
       {[["Remark", dev.remark], ["Note", dev.notes]].map(([k, v]) => <div key={k} className="text-sm"><div className="text-xs text-slate-500">{k}</div><p className="whitespace-pre-wrap">{v || <span className="text-slate-300">—</span>}</p></div>)}
-      <div className="text-sm">
+      {!hideProducts && <div className="text-sm">
         <div className="text-xs text-slate-500">Product ที่ใช้อยู่</div>
         {cur.length ? <ul>{cur.map((p) => line(p))}</ul> : <p className="text-slate-500">ยังไม่มี Product ที่ใช้อยู่</p>}
         {old.length > 0 && <details className="mt-1"><summary className="cursor-pointer text-xs text-slate-500">Product ที่เคยใช้ ({old.length})</summary><ul className="text-slate-600">{old.map((p) => line(p, true))}</ul></details>}
-      </div>
+      </div>}
     </>
   );
 }
