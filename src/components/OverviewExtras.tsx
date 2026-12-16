@@ -85,3 +85,23 @@ export function FollowUpCard({ overdue, today, stale }: { overdue: number; today
     </div>
   );
 }
+
+/** เป้ารายได้บริษัททั้งปี (17/12/2026): ยอดรับจริงสะสมทั้งปีเทียบเป้า 4 ที่มา — Super Admin / Admin เท่านั้น (เส้นสีฟ้า = ผ่านไปกี่ % ของปี) */
+export function CompanyRevenueCard({ year, targets, actual, elapsed, unclassified }: { year: string; targets: Record<string, number | null>; actual: Record<string, number>; elapsed: number; unclassified: number }) {
+  const ROWS: [string, string][] = [["product", "Product (รวม Top deal)"], ["production", "Production"], ["event", "Event"], ["commission", "ค่าคอม"]];
+  const set = ROWS.filter(([k]) => targets[k] !== null);
+  const be = Number(year) + 543;
+  if (!set.length) return <p className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-sm text-slate-500">ยังไม่ได้ตั้งเป้ารายได้ปี {be} — <Link href="/settings/targets" className="underline">ตั้งเป้าหมายบริษัท</Link></p>;
+  const pct = (a: number, t: number) => (t > 0 ? Math.round((a / t) * 100) : null);
+  const sumT = set.reduce((a, [k]) => a + (targets[k] ?? 0), 0), sumA = set.reduce((a, [k]) => a + (actual[k] ?? 0), 0);
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex items-baseline justify-between gap-2"><h2 className="text-sm font-semibold">รายได้บริษัทปี {be} เทียบเป้า<span className="ml-2 font-normal text-slate-500">(รับเงินจริง ก่อน VAT · ผ่านไป {elapsed}% ของปี — เส้นสีฟ้า)</span></h2>
+        <Link href="/settings/targets" className="text-xs underline">ดูรายเดือน</Link></div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {set.map(([k, label]) => <Bar key={k} label={label} actual={actual[k] ?? 0} target={targets[k]} pctV={pct(actual[k] ?? 0, targets[k] ?? 0)} elapsed={k === "event" ? 0 : elapsed} unit="int" />)}
+      </div>
+      <p className="text-xs text-slate-500">รวม {thb(sumA)} / {thb(sumT)} ({pct(sumA, sumT) ?? 0}%) · บาท{unclassified > 0 && <span className="text-amber-700"> · มี {thb(unclassified)} จาก Product ที่ยังไม่ระบุกลุ่ม (ไม่นับ)</span>}</p>
+    </div>
+  );
+}

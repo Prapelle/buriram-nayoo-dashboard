@@ -12,7 +12,8 @@ import { ALL_CHANNELS, channelLabel, SERVICES, computeDashboardCompared, dmyS, t
 import type { CompareMode, DRange } from "@/lib/compare";
 import { KpiGrid } from "@/components/KpiCard";
 import { BarList, LineChart, Pending, StackedMonths, dm, my } from "@/components/charts";
-import { ChecklistCard, FollowUpCard, TargetCard } from "@/components/OverviewExtras";
+import { ChecklistCard, CompanyRevenueCard, FollowUpCard, TargetCard } from "@/components/OverviewExtras";
+import { getYearTargets, yearRevenue } from "@/lib/company-targets-service";
 import { buildChecklist, type Checklist } from "@/lib/data-checklist";
 import { followUps } from "@/lib/lead-insights";
 import { todayBkk } from "@/lib/leads";
@@ -34,6 +35,16 @@ const Card = ({ title, children }: { title: string; children: React.ReactNode })
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const role = await requirePage("/dashboard");
+  // เป้ารายได้บริษัททั้งปี (17/12/2026): ตัวเลขการเงิน — Super Admin / Admin เท่านั้น · โหลดไม่ได้ = ไม่แสดงการ์ด (ไม่ทำให้หน้าล้ม)
+  let company: { year: string; targets: Record<string, number | null>; actual: Record<string, number>; elapsed: number; unclassified: number } | null = null;
+  if (role === "super_admin" || role === "admin") {
+    try {
+      const now = new Date(Date.now() + 7 * 3600_000), year = String(now.getUTCFullYear());
+      const [t, r] = await Promise.all([getYearTargets(year), yearRevenue(year)]);
+      const start = Date.UTC(now.getUTCFullYear(), 0, 1), end = Date.UTC(now.getUTCFullYear() + 1, 0, 1);
+      company = { year, targets: { product: t.product, production: t.production, event: t.event, commission: t.commission }, actual: r.total, elapsed: Math.round(((now.getTime() - start) / (end - start)) * 100), unclassified: r.unclassified };
+    } catch (e) { logError("dashboard company targets", e); }
+  }
   const rg = await rangeOf(sp);
   const f: Filters = {
     from: rg.from, to: rg.to, channel: one(sp.channel) || undefined,
@@ -123,6 +134,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       <ChecklistCard lists={lists} />
       {fu && <FollowUpCard {...fu} />}
       <TargetCard p={progress} canEdit={canEditMarketing(role)} />
+      {company && <CompanyRevenueCard {...company} />}
       {mode && cmpNote && <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">⚠ {cmpNote}</p>}
       {prevRange && <p className="text-sm text-slate-600">เทียบกับ{mode === "yoy" ? "ช่วงเดียวกันของปีก่อน" : "ช่วงก่อนหน้า"}: <b>{dmyS(prevRange.from)} – {dmyS(prevRange.to)}</b> (ตัวกรองอื่นเหมือนกัน) · % เปลี่ยนแปลง = (ปัจจุบัน − ค่าเปรียบเทียบ) ÷ ค่าเปรียบเทียบ × 100 · ค่าเปรียบเทียบ = 0 → N/A</p>}
       {dash.warnings.map((w, i) => <p key={i} role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">⚠ {w}</p>)}
