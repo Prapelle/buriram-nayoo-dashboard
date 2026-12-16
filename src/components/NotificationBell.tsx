@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { NotifItem, Todo } from "@/lib/notify";
 import { PushToggle, registerSw } from "@/components/PushToggle";
+import { LineLink } from "@/components/LineLink";
 
 /**
  * กระดิ่งแจ้งเตือน (20/11/2026) บนแถบด้านบน
@@ -113,6 +114,7 @@ export function NotificationBell() {
                         <span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${TONE[t.tone]}`} /><span className="min-w-0 flex-1">{t.text}</span></button></li>))}</ul></div>))}
           </div>
           <PushToggle />
+          <LineLink />
         </div>)}
     </div>
   );

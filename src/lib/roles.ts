@@ -104,6 +104,7 @@ export const NAV: NavItem[] = [
   { href: "/settings", label: "ตั้งค่า", roles: ALL, icon: "gear", system: "shared", children: [
     { href: "/settings", label: "ตั้งค่าระบบ", roles: SUPER, icon: "gear", system: "shared" },
     { href: "/settings/targets", label: "เป้าหมายรายเดือน", roles: ALL, icon: "target", system: "dashboard" },
+    { href: "/settings/line-recipients", label: "ผู้รับสรุปทีม (LINE)", roles: SUPER, icon: "chat", system: "shared" }, // ย้ายจาก LILY (17/12/2026)
     { href: "/settings/import-guide", label: "คู่มือนำเข้าข้อมูล", roles: ALL, icon: "book", system: "dashboard" },
   ] },
   // คู่มือการใช้งานแบบเป็นขั้นตอน (5/11/2026): อยู่ล่างสุดของเมนูแต่ละระบบ · Dashboard ไม่มี (มี คู่มือนำเข้าข้อมูล / คำอธิบายตัวเลข อยู่แล้ว)

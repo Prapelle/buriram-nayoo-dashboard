@@ -21,6 +21,8 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/website/route.ts": { GET: VIEW, POST: ["admin"] }, // ทุก Role ดูได้ (11/11/2026)
   "src/app/api/import/plan/route.ts": ["admin"], "src/app/api/import/commit/route.ts": ["admin"], "src/app/api/import/history/route.ts": { GET: VIEW, POST: ["super_admin"] }, // POST = ลบข้อมูลรายงานที่นำเข้า (5/11/2026)
   "src/app/api/line-oa/route.ts": { GET: VIEW, POST: ["admin"] },
+  "src/app/api/line-link/route.ts": { GET: VIEW, POST: VIEW }, // เชื่อม LINE ของตัวเองกับ OA Facty (17/12/2026)
+  "src/app/api/line-recipients/route.ts": ["super_admin"], // ผู้รับสรุปทีม (LINE): Super Admin เท่านั้น
   "src/app/api/leads/route.ts": { GET: VIEW, POST: ["admin", "ae"], PATCH: ["admin", "ae"], DELETE: ["ae"] }, // Admin เพิ่ม/แก้ได้ ลบไม่ได้
   "src/app/api/badges/route.ts": ["admin", "ae"], // จำนวน Lead ที่ต้องติดตาม (ตัวเลขบนเมนู)
   "src/app/api/developers/route.ts": { GET: VIEW, POST: ["admin", "ae"], PATCH: ["admin", "ae"], DELETE: ["ae"] },
@@ -95,7 +97,7 @@ for (const f of pageFiles) {
 const pg = read("src/lib/page-guard.ts"); assert.ok(pg.includes('redirect("/login")') && pg.includes('redirect("/")') && pg.includes("canAccess(role, path)"));
 const can = (r: string, p: string) => canAccess(normRole(r)!, p);
 // ทุก Role เปิดดูได้ทุกหน้า (11/11/2026) ยกเว้น: Super Admin = ตั้งค่าระบบ / ตั้งเป้ารายคน · Admin ขึ้นไป = ส่งออก / นำเข้า Revenue · การเงิน = Super Admin, Admin, AE
-const SUPER_ONLY = ["/settings", "/settings/performance", "/settings/jd", "/pitching", "/pitching/decision"], ADMIN_UP = ["/dashboard/export", "/account/revenue/import", "/settings/company"], FIN_PAGES = ["/account", "/account/new", "/account/abc", "/account/summary", "/account/revenue"];
+const SUPER_ONLY = ["/settings", "/settings/line-recipients", "/settings/performance", "/settings/jd", "/pitching", "/pitching/decision"], ADMIN_UP = ["/dashboard/export", "/account/revenue/import", "/settings/company"], FIN_PAGES = ["/account", "/account/new", "/account/abc", "/account/summary", "/account/revenue"];
 const ROLES_ = ["super_admin", "admin", "ae", "marketing", "production", "observer"] as const;
 const allPages = [...new Set([...NAV.flatMap((x) => [x, ...(x.children ?? [])]).map((n) => n.href), "/", "/production", "/production/reports", "/account/abc", "/account/new", "/account/revenue/import", "/work/leads", "/dashboard/import"])];
 for (const r of ROLES_) for (const p of allPages) {
@@ -200,7 +202,7 @@ assert.equal(csvSafe(5), 5); ok("ข้อความที่ขึ้นต�
   // จัดเมนูใหม่ (10/12/2026): งาน Admin · ทีม · ตั้งค่า (กดเปิด/ปิดเมนูย่อย) · Production note อยู่ใต้ งาน Production เฉพาะระบบ Production
   type R = "super_admin" | "admin" | "marketing" | "ae" | "observer" | "production";
   const kids = (r: R, label: string) => navFor(r).find((n) => n.label === label)?.children?.map((c) => c.href) ?? [];
-  assert.deepEqual(kids("super_admin", "ตั้งค่า"), ["/settings", "/settings/targets", "/settings/import-guide"]);
+  assert.deepEqual(kids("super_admin", "ตั้งค่า"), ["/settings", "/settings/targets", "/settings/line-recipients", "/settings/import-guide"]);
   for (const r of ["admin", "marketing", "ae", "observer", "production"] as const) assert.deepEqual(kids(r, "ตั้งค่า"), ["/settings/targets", "/settings/import-guide"], r);
   assert.deepEqual(kids("super_admin", "งาน Admin"), ["/settings/company", "/follow-up", "/meetings", "/dashboard/import", "/dashboard/export"]);
   assert.deepEqual(kids("admin", "งาน Admin"), ["/settings/company", "/follow-up", "/meetings", "/dashboard/import", "/dashboard/export"]);
