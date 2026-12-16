@@ -16,6 +16,7 @@ import { CAL_ATTENDEE_COLUMNS, CAL_ATTENDEES_TAB, CAL_EVENT_COLUMNS, CAL_EVENTS_
 import {
   addDays, bkkMs, changedFields, dayOf, dueNotes, dueReminders, expandGroups, filterItems, isDay, isEventId, lc, LAYERS, newEventId, todayBkk,
   validateEvent, validateNote, whenText, yes, noteAudience, splitEmails, NOTE_VISIBILITY, type CalItem, type Layer, type Row,
+  minutesText,
 } from "./calendar";
 import { MEETING_TASKS_TAB, MEETINGS_TAB } from "./meetings-schema";
 import { OO_TAB } from "./one-on-one-schema";
@@ -350,7 +351,7 @@ export async function runCalendarReminders(now = Date.now()) {
   const evBy = new Map(soon.map((e) => [e.event_id, e]));
   const items: NotifInput[] = rem.map((r) => {
     const ev = evBy.get(r.event_id)!;
-    return { to: r.user_email, kind: "calendar", title: `${r.type === "morning" ? "วันนี้มีนัด" : `อีก ${ev.remind_minutes || 60} นาที`}: ${ev.title}`.slice(0, 300), body: `${whenText(ev)}${ev.location ? ` · ${ev.location}` : ""}${ev.meet_url ? ` · ${ev.meet_url}` : ""}`.slice(0, 500), href: eventHref(ev.event_id), ref_type: `cal_remind_${r.type}`, ref_id: ev.event_id };
+    return { to: r.user_email, kind: "calendar", title: `${r.type === "morning" ? "วันนี้มีนัด" : `อีก ${minutesText(Number(ev.remind_minutes) || 60)}`}: ${ev.title}`.slice(0, 300), body: `${whenText(ev)}${ev.location ? ` · ${ev.location}` : ""}${ev.meet_url ? ` · ${ev.meet_url}` : ""}`.slice(0, 500), href: eventHref(ev.event_id), ref_type: `cal_remind_${r.type}`, ref_id: ev.event_id };
   });
   const notes = dueNotes(now, t[CAL_NOTES_TAB].rows);
   for (const n of notes) items.push({ to: lc(n.owner_email), kind: "calendar", title: `เตือนโน้ต: ${n.text}`.slice(0, 300), body: n.note_time ? `${n.note_date} ${n.note_time}` : n.note_date, href: `/calendar?date=${n.note_date}`, ref_type: "cal_note", ref_id: n.note_id });

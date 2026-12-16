@@ -164,3 +164,9 @@ export function filterItems(items: CalItem[], opts: { me: string; superAdmin: bo
     return opts.view === "mine" ? i.involved.includes(me) : true;
   });
 }
+
+/** แปลงนาทีเป็นข้อความอ่านง่าย: 45 → "45 นาที" · 60 → "1 ชั่วโมง" · 90 → "1 ชั่วโมง 30 นาที" · 1440 → "24 ชั่วโมง" (16/12/2026) */
+export function minutesText(n: number): string {
+  const m = Math.max(0, Math.round(Number(n) || 0)), h = Math.floor(m / 60), r = m % 60;
+  return h ? `${h} ชั่วโมง${r ? ` ${r} นาที` : ""}` : `${r} นาที`;
+}

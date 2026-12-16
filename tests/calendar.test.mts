@@ -210,4 +210,7 @@ await t("อีเวนต์บริษัท: ใส่วันจัดง
   assert.equal((await A2.listEvents()).events.find((e) => e.name === "Home expo 2570")!.start, d(10), "ใส่ชื่อกลับเข้ารายการ = วันจัดงานเดิมกลับมา");
   assert.equal((await feed(vb)).items.filter((i) => i.layer === "company").length, 1);
 });
+await t("เวลาเตือนแสดงเป็นชั่วโมงกับนาที (1440 → 24 ชั่วโมง)", () => {
+  assert.equal(L.minutesText(15), "15 นาที"); assert.equal(L.minutesText(60), "1 ชั่วโมง"); assert.equal(L.minutesText(90), "1 ชั่วโมง 30 นาที"); assert.equal(L.minutesText(1440), "24 ชั่วโมง");
+});
 console.log("calendar: ผ่านทั้งหมด");
