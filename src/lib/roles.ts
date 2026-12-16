@@ -100,10 +100,10 @@ export const NAV: NavItem[] = [
     { href: "/pitching", label: "พิชชิ่ง", roles: SUPER, icon: "target", system: "shared" }, // เฟส 4 (10/12/2026): Super Admin เท่านั้น
     { href: "/pitching/decision", label: "สรุปตัดสิน", roles: SUPER, icon: "chart", system: "shared" },
   ] as NavItem[]).filter((c) => TEAM_LIVE[c.href] !== false) },
-  // ตั้งค่า: ตั้งค่าระบบ (Super Admin) · เป้าหมายรายเดือน · คู่มือนำเข้าข้อมูล (รวมคำอธิบายตัวเลข 10/12/2026)
+  // ตั้งค่า: ตั้งค่าระบบ (Super Admin) · ตั้งเป้าหมายบริษัท (เดิม เป้าหมายรายเดือน) · คู่มือนำเข้าข้อมูล (รวมคำอธิบายตัวเลข 10/12/2026)
   { href: "/settings", label: "ตั้งค่า", roles: ALL, icon: "gear", system: "shared", children: [
     { href: "/settings", label: "ตั้งค่าระบบ", roles: SUPER, icon: "gear", system: "shared" },
-    { href: "/settings/targets", label: "เป้าหมายรายเดือน", roles: ALL, icon: "target", system: "dashboard" },
+    { href: "/settings/targets", label: "ตั้งเป้าหมายบริษัท", roles: ALL, icon: "target", system: "dashboard" },
     { href: "/settings/line-recipients", label: "ผู้รับสรุปทีม (LINE)", roles: SUPER, icon: "chat", system: "shared" }, // ย้ายจาก LILY (17/12/2026)
     { href: "/settings/import-guide", label: "คู่มือนำเข้าข้อมูล", roles: ALL, icon: "book", system: "dashboard" },
   ] },

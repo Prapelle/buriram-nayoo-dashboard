@@ -26,7 +26,7 @@ function Bar({ label, actual, target, pctV, elapsed, unit, note, noteHref }: { l
 }
 
 export function TargetCard({ p, canEdit }: { p: Progress | null; canEdit: boolean }) {
-  if (!p) return canEdit ? <p className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-sm text-slate-500">ยังไม่ได้ตั้งงบ / เป้า Lead ของเดือนนี้ — <Link href="/settings/targets" className="underline">ตั้งเป้าหมายรายเดือน</Link></p> : null;
+  if (!p) return canEdit ? <p className="rounded-lg border border-dashed border-slate-300 bg-white p-3 text-sm text-slate-500">ยังไม่ได้ตั้งงบ / เป้า Lead ของเดือนนี้ — <Link href="/settings/targets" className="underline">ตั้งเป้าหมายบริษัท</Link></p> : null;
   return (
     <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex items-baseline justify-between"><h2 className="text-sm font-semibold">เป้าหมาย {p.label}{p.current && <span className="ml-2 font-normal text-slate-500">(ถึงวันนี้ · ผ่านไป {p.elapsedPct}% ของเดือน — เส้นสีฟ้า)</span>}</h2>

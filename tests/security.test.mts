@@ -21,6 +21,7 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/website/route.ts": { GET: VIEW, POST: ["admin"] }, // ทุก Role ดูได้ (11/11/2026)
   "src/app/api/import/plan/route.ts": ["admin"], "src/app/api/import/commit/route.ts": ["admin"], "src/app/api/import/history/route.ts": { GET: VIEW, POST: ["super_admin"] }, // POST = ลบข้อมูลรายงานที่นำเข้า (5/11/2026)
   "src/app/api/line-oa/route.ts": { GET: VIEW, POST: ["admin"] },
+  "src/app/api/company-targets/route.ts": ["admin"], // เป้ารายได้บริษัททั้งปี + ยอดรับจริง (17/12/2026): Super Admin + Admin
   "src/app/api/line-link/route.ts": { GET: VIEW, POST: VIEW }, // เชื่อม LINE ของตัวเองกับ OA Facty (17/12/2026)
   "src/app/api/line-recipients/route.ts": ["super_admin"], // ผู้รับสรุปทีม (LINE): Super Admin เท่านั้น
   "src/app/api/leads/route.ts": { GET: VIEW, POST: ["admin", "ae"], PATCH: ["admin", "ae"], DELETE: ["ae"] }, // Admin เพิ่ม/แก้ได้ ลบไม่ได้

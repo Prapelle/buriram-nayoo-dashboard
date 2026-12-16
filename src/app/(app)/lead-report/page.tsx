@@ -118,7 +118,7 @@ export default async function LeadReportPage({ searchParams }: { searchParams: P
                 <td className="px-2 text-right">{vs(r.sellLeads, r.t.sell_lead_target)}</td>
               </tr>))}</tbody>
           </table></div>
-          <Note className="" href="/settings/metrics/lead-report">ยอดจริง / เป้า · Open Listing = จำนวน Lead ขายที่ย้ายเข้าสถานะ สัญญาเปิด ในเดือนนั้น · Exclusive Listing = ย้ายเข้า เซ็นสัญญา · Lead เดียวกันลากไปมาในเดือนเดียวนับครั้งเดียว · นับจากประวัติการเปลี่ยนสถานะ · ลีดขายรับเข้า = Lead Need ขาย ตามวันที่รับ · เป้าตั้งที่ ตั้งค่า → เป้าหมายรายเดือน (* = ค่าตั้งต้น Open 12 / Exclusive 3 / ลีดขาย 20)</Note>
+          <Note className="" href="/settings/metrics/lead-report">ยอดจริง / เป้า · Open Listing = จำนวน Lead ขายที่ย้ายเข้าสถานะ สัญญาเปิด ในเดือนนั้น · Exclusive Listing = ย้ายเข้า เซ็นสัญญา · Lead เดียวกันลากไปมาในเดือนเดียวนับครั้งเดียว · นับจากประวัติการเปลี่ยนสถานะ · ลีดขายรับเข้า = Lead Need ขาย ตามวันที่รับ · เป้าตั้งที่ ตั้งค่า → ตั้งเป้าหมายบริษัท (* = ค่าตั้งต้น Open 12 / Exclusive 3 / ลีดขาย 20)</Note>
         </article>
       )}
 
