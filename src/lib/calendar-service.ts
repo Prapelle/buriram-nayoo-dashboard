@@ -19,6 +19,8 @@ import {
   minutesText,
 } from "./calendar";
 import { MEETING_TASKS_TAB, MEETINGS_TAB } from "./meetings-schema";
+import { PLAN_TASKS_TAB, PLANS_TAB } from "./plans-schema";
+import { parseJson, planHref } from "./plans";
 import { OO_TAB } from "./one-on-one-schema";
 import { devNeedsNext, leadNeedsNext } from "./next-contact";
 import { SELL_NEEDS } from "./lead-options";
@@ -63,7 +65,7 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
   const layers = (q.layers ? q.layers.split(",") : [...LAYERS]).filter((l): l is Layer => (LAYERS as readonly string[]).includes(l));
   const want = new Set(layers);
   // ความเร็ว (11/12/2026): อ่านทุกตารางที่ชั้นที่เลือกใช้ในรอบเดียว + งาน Production / อีเวนต์บริษัท พร้อมกัน (เดิมอ่านต่อกันทีละชั้น ~7 รอบ)
-  const extra = [...(want.has("meeting") ? [MEETING_TASKS_TAB, MEETINGS_TAB] : []), ...(want.has("oo") ? [OO_TAB] : []), ...(want.has("client") ? ["LEADS", "DEVELOPERS"] : [])];
+  const extra = [...(want.has("meeting") ? [MEETING_TASKS_TAB, MEETINGS_TAB] : []), ...(want.has("plan") ? [PLAN_TASKS_TAB, PLANS_TAB] : []), ...(want.has("oo") ? [OO_TAB] : []), ...(want.has("client") ? ["LEADS", "DEVELOPERS"] : [])];
   const boardP = want.has("production") ? import("./content-service").then((m) => m.getBoard()).catch((e) => { logError("calendar.production", e); return null; }) : Promise.resolve(null);
   const companyP = want.has("company") ? import("./account-service").then((m) => m.companyEvents()).catch((e) => { logError("calendar.company", e); return []; }) : Promise.resolve([]);
   const t = await load(extra).catch(async () => { // ตารางเสริมบางตัวยังไม่มี → อ่านตารางหลัก แล้วตารางเสริมทีละตัว (ไม่มี = ว่าง)
@@ -109,6 +111,25 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
       if (!x.task_id || !mBy.has(x.meeting_id) || !inRange(x.due_date, x.due_date, from, to)) continue;
       items.push({ id: x.task_id, layer: "meeting", title: x.what, start: x.due_date, end: "", all_day: true, href: `/meetings?id=${encodeURIComponent(x.meeting_id)}`, done: x.status === "เสร็จ",
         involved: [lc(x.assignee)], visibleTo: null, sub: `${name(x.assignee)} · ${mBy.get(x.meeting_id)}` });
+    }
+  }
+  // แผนงาน (17/12/2026): งานย่อยตามวันกำหนด + ช่วงเฟส (ทั้งวัน) · ทุกคนเห็น · "ของฉัน" = คนรับผิดชอบงาน / สมาชิกแผน
+  if (want.has("plan")) {
+    const plans = rowsOf(PLANS_TAB).filter((p) => p.plan_id && p.status !== "ยกเลิก");
+    const pBy = new Map(plans.map((p) => [p.plan_id, p]));
+    for (const x of rowsOf(PLAN_TASKS_TAB)) {
+      const p = pBy.get(x.plan_id);
+      if (!x.task_id || !p || !inRange(x.due_date, x.due_date, from, to)) continue;
+      items.push({ id: x.task_id, layer: "plan", title: x.title, start: x.due_date, end: "", all_day: true, href: planHref(p.plan_id), done: x.status === "เสร็จ",
+        involved: [lc(x.assignee)], visibleTo: null, sub: `${name(x.assignee)} · ${p.name}` });
+    }
+    for (const p of plans) {
+      const members = parseJson<string[]>(p.members, []).map(lc);
+      for (const [i, ph] of parseJson<{ name: string; start: string; end: string }[]>(p.phases, []).entries()) {
+        if (!isDay(ph.start) || !isDay(ph.end) || !inRange(ph.start, ph.end, from, to)) continue;
+        items.push({ id: `phase:${p.plan_id}:${i}`, layer: "plan", title: `${p.name}: ${ph.name}`, start: ph.start, end: ph.end, all_day: true, href: planHref(p.plan_id), done: p.status === "เสร็จ",
+          involved: members, visibleTo: null, sub: "เฟสของแผนงาน" });
+      }
     }
   }
   if (want.has("oo")) {

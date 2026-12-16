@@ -10,7 +10,7 @@ import { btn } from "./PageHeader";
  * สิทธิ์ทั้งหมดตรวจที่ API — หน้านี้แสดงเฉพาะสิ่งที่ API ส่งมา
  */
 export type Item = { id: string; layer: Layer; title: string; start: string; end: string; all_day: boolean; href: string; done: boolean; cancelled?: boolean; mine: boolean; sub?: string; meta?: Record<string, string> };
-type Layer = "event" | "company" | "production" | "meeting" | "client" | "oo" | "note";
+type Layer = "event" | "company" | "production" | "meeting" | "plan" | "client" | "oo" | "note";
 type Person = { email: string; name: string };
 type Feed = { from: string; to: string; today: string; me: string; canWrite: boolean; superAdmin: boolean; gcalEnabled?: boolean; people: Person[]; taggable: Person[]; items: Item[] };
 type EventDetail = { event: Record<string, string> & { all_day: boolean; creator_name: string }; attendees: Person[]; canEdit: boolean };
@@ -20,6 +20,7 @@ export const LAYER_UI: Record<Layer, { label: string; icon: string; cls: string;
   company: { label: "อีเวนต์บริษัท", icon: "🎪", cls: "bg-rose-100 text-rose-900 border-rose-300 font-semibold", dot: "bg-rose-600" },
   production: { label: "งาน Production", icon: "🎬", cls: "bg-pink-50 text-pink-900 border-pink-200", dot: "bg-pink-500" },
   meeting: { label: "งานจากประชุม", icon: "✅", cls: "bg-amber-50 text-amber-900 border-amber-200", dot: "bg-amber-500" },
+  plan: { label: "แผนงาน", icon: "🗂️", cls: "bg-sky-50 text-sky-900 border-sky-200", dot: "bg-sky-600" },
   client: { label: "นัดลูกค้า", icon: "🤝", cls: "bg-emerald-50 text-emerald-900 border-emerald-200", dot: "bg-emerald-600" },
   oo: { label: "1:1", icon: "💬", cls: "bg-violet-50 text-violet-900 border-violet-200", dot: "bg-violet-600" },
   note: { label: "โน้ต", icon: "📝", cls: "bg-yellow-50 text-yellow-900 border-yellow-300", dot: "bg-yellow-500" },

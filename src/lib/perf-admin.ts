@@ -127,7 +127,8 @@ export function teamItems(inp: Pick<AdminInput, "today" | "holidays" | "leads" |
     const due = String(t.due_date ?? "").slice(0, 10), done = t.status === "เสร็จ" ? String(t.done_day ?? "") || due : "";
     if (!t.task_id || !isDay(due) || due >= today || (done && done <= due)) continue;
     const overdueDay = nextDay(due);
-    out.push({ ref: `meeting|${t.task_id}|${due}`, kind: "meeting", id: t.task_id, code: "ประชุม", title: `${t.what ?? ""} (${t.meeting_title ?? ""})`, staff: t.assignee_name || t.assignee || "", overdueDay, deadline: addWorkdays(overdueDay, FOLLOW_DAYS, hol), clearedDay: done, href: `/meetings?id=${encodeURIComponent(t.meeting_id ?? "")}` });
+    // งานย่อยของแผนงาน (17/12/2026) ใช้ช่องทางเดียวกัน: ref_kind = "plan" · href / code มากับแถว
+    out.push({ ref: `${t.ref_kind || "meeting"}|${t.task_id}|${due}`, kind: "meeting", id: t.task_id, code: t.code || "ประชุม", title: `${t.what ?? ""} (${t.meeting_title ?? ""})`, staff: t.assignee_name || t.assignee || "", overdueDay, deadline: addWorkdays(overdueDay, FOLLOW_DAYS, hol), clearedDay: done, href: t.href || `/meetings?id=${encodeURIComponent(t.meeting_id ?? "")}` });
   }
   // ข้อตกลงที่แชร์ให้ทีม (ระบบทีม 1:1, 10/12/2026): กติกาเดียวกับงานจากประชุม · ไม่ลิงก์ไปบันทึก 1:1 (คนตามงานเปิดไม่ได้)
   for (const a of inp.agreements ?? []) {

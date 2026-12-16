@@ -224,8 +224,8 @@ export function todosOf(input: { me: string; myName: string; today: string; lead
   for (const t of input.meetingTasks ?? []) {
     const due = String(t.due_date ?? "").slice(0, 10);
     if (!t.task_id || t.status === "เสร็จ" || norm(t.assignee) !== me || !due || due > today) continue;
-    const fl = lastFollow.get(`meeting|${t.task_id}|${due}`);
-    out.push({ key: `meeting:${t.task_id}`, group: "งานจากประชุม", text: `${t.what} — กำหนดเสร็จ${late(due)}${t.meeting_title ? ` (${t.meeting_title})` : ""}${tag(fl)}`, href: `/meetings?id=${encodeURIComponent(t.meeting_id ?? "")}`, tone: fl || due < today ? "red" : "amber" });
+    const kind = t.ref_kind || "meeting", fl = lastFollow.get(`${kind}|${t.task_id}|${due}`);
+    out.push({ key: `${kind}:${t.task_id}`, group: t.group || "งานจากประชุม", text: `${t.what} — กำหนดเสร็จ${late(due)}${t.meeting_title ? ` (${t.meeting_title})` : ""}${tag(fl)}`, href: t.href || `/meetings?id=${encodeURIComponent(t.meeting_id ?? "")}`, tone: fl || due < today ? "red" : "amber" });
   }
   return out;
 }
@@ -241,7 +241,7 @@ export async function todosFor(email: string): Promise<Todo[]> {
   const opt = (p: Promise<{ rows: Row[] }>) => p.then((t) => t.rows).catch(() => [] as Row[]);
   const positions = await positionsOf(me);
   const wantsOrphans = positions.includes("ae_buy") || positions.includes("ae_sell");
-  const [leads, orphans, devs, cards, prodEmails, follows, waits, hols, mTasks] = await Promise.all([
+  const [leads, orphans, devs, cards, prodEmails, follows, waits, hols, mTasks, pTasks] = await Promise.all([
     myName ? readWhere("LEADS", { staff: myName }).then((t) => t.rows) : Promise.resolve([] as Row[]),
     wantsOrphans ? readWhere("LEADS", { staff: "" }).then((t) => t.rows).catch(() => [] as Row[]) : Promise.resolve([] as Row[]),
     myName ? readWhere("DEVELOPERS", { staff: myName }).then((t) => t.rows) : Promise.resolve([] as Row[]),
@@ -251,7 +251,8 @@ export async function todosFor(email: string): Promise<Todo[]> {
     d1 ? opt(readTab("CONTENT_WAITS")) : Promise.resolve([] as Row[]),
     d1 ? opt(readTab("PERF_HOLIDAYS")) : Promise.resolve([] as Row[]),
     d1 ? opt(readWhere(MEETING_TASKS_TAB, { assignee: me })).then(async (ts) => { if (!ts.length) return ts; const ms = await opt(readTab(MEETINGS_TAB)); const by = new Map(ms.map((m) => [m.meeting_id, m.title])); return ts.filter((x) => by.has(x.meeting_id)).map((x) => ({ ...x, meeting_title: by.get(x.meeting_id) ?? "" })); }) : Promise.resolve([] as Row[]),
+    d1 ? import("./plans-service").then((m) => m.myPlanTaskRows(me)).catch(() => [] as Row[]) : Promise.resolve([] as Row[]), // งานย่อยของแผนงาน (17/12/2026)
   ]);
   const isProduction = prodEmails.includes(me);
-  return todosOf({ me, myName, today, leads: [...leads, ...orphans].filter((r) => r.lead_id), devs, cards, isProduction, follows, waits, holidays: new Set(hols.map((h) => h.holiday_date).filter(Boolean)), positions, meetingTasks: mTasks });
+  return todosOf({ me, myName, today, leads: [...leads, ...orphans].filter((r) => r.lead_id), devs, cards, isProduction, follows, waits, holidays: new Set(hols.map((h) => h.holiday_date).filter(Boolean)), positions, meetingTasks: [...mTasks, ...pTasks] });
 }

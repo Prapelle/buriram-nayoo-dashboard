@@ -85,6 +85,14 @@ function cardOut(t: Record<string, Tab>, c: Rec, members: Rec[], today: string, 
   };
 }
 
+/** แผนงานที่ยังไม่จบ (ตัวเลือก "แผนงาน" ในการ์ด) — ไม่มีตาราง = ว่าง */
+async function plansForCards(): Promise<{ plan_id: string; name: string }[]> {
+  try {
+    const rows = (await readTabs(["PLANS"])).PLANS.rows;
+    return rows.filter((p) => p.plan_id && p.status !== "ยกเลิก").sort((a, b) => (b.start_date || "").localeCompare(a.start_date || "")).map((p) => ({ plan_id: p.plan_id, name: p.status === "เสร็จ" ? `${p.name} (เสร็จแล้ว)` : p.name }));
+  } catch { return []; }
+}
+
 export async function getBoard() {
   const [t, cmts] = await Promise.all([loadBoard(), commentCounts()]), today = todayBkk(), hol = holidaysOf(t);
   await syncCrcPosts({ cards: t.CONTENT_CARDS.rows, throttleMs: 5 * 60_000 }); // ส่งที่ค้าง (CRC เคยล่ม / เพิ่งตั้งค่า)
@@ -98,6 +106,7 @@ export async function getBoard() {
     users: workers(t).map((u) => ({ email: u.email.toLowerCase(), name: nameOf(u) })).sort((a, b) => a.name.localeCompare(b.name, "th")), // ตัวเลือกผู้ร่วมงาน = คนทำงาน
     customers: t.DEVELOPERS.rows.filter((d) => d.developer_id).map((d) => ({ developer_id: d.developer_id, name: d.company_name || d.project_main || d.dev_code })),
     settings: products.map((p) => { const s = settingOf(t, p); return { product: p, content_count: Number(s?.content_count || 0), report_days: Number(s?.report_days || 0) }; }),
+    plans: await plansForCards(), // แผนงานที่เลือกใส่การ์ดได้ (17/12/2026)
   };
 }
 
@@ -186,7 +195,7 @@ export async function saveCard(input: Record<string, unknown>, actor: string, id
   if (c.product && !productTypesOf(t.APP_CONFIG.rows).includes(c.product)) throw new ContentError(422, "ไม่พบ Product ที่เลือก", "VALIDATION", { fields: { product: "ไม่พบ Product ที่เลือก" } });
   const follow_days = c.follow_days || (c.product ? String(Number(settingOf(t, c.product)?.report_days || "") || "") : "");
   const fields: Rec = { title: c.title, content_type: c.content_type, sales_tag: c.sales_tag ? "TRUE" : "FALSE", crc_tag: c.crc_tag ? "TRUE" : "", sales_goal: c.sales_goal, developer_id, customer_name, product: c.product, follow_days,
-    planned_date: c.planned_date, details: c.details, caption: c.caption, drive_link: c.drive_link, report_link: c.report_link, post_id: c.post_id };
+    planned_date: c.planned_date, details: c.details, caption: c.caption, drive_link: c.drive_link, report_link: c.report_link, post_id: c.post_id, plan_id: c.plan_id };
 
   if (!id) {
     const rec: Rec = { ...blank(CARD_COLUMNS), ...fields, card_id: crypto.randomUUID(), card_code: nextCardCode(t.CONTENT_CARDS.rows.map((r) => r.card_code)), stage: S_FIRST, stage_at: now, created_by: actor, created_at: now, updated_by: actor, updated_at: now };

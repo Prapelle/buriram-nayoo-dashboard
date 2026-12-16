@@ -17,7 +17,7 @@ import { CONTENT_TYPES, DUTIES, PROD_STAGES, REPORT_STAGES, SALES_GOALS, archiva
 type Member = { email: string; name: string; duty: string; is_main: boolean };
 type Wait = { open: { kind: string; since: string; days: number } | null; alert: boolean; prod_days: number; report_days: number; planned_eff: string; report_due_eff: string };
 type Card = Record<string, string> & { due: "none" | "upcoming" | "due" | "overdue"; members: Member[]; wait: Wait; comment_count?: number };
-type Board = { waitKinds: string[]; cards: Card[]; today: string; products: string[]; users: { email: string; name: string }[]; customers: { developer_id: string; name: string }[]; settings: { product: string; content_count: number; report_days: number }[] };
+type Board = { waitKinds: string[]; cards: Card[]; today: string; products: string[]; users: { email: string; name: string }[]; customers: { developer_id: string; name: string }[]; settings: { product: string; content_count: number; report_days: number }[]; plans?: { plan_id: string; name: string }[] };
 type Metrics = { scope: "lifetime" | "daily" | "none"; as_of: string; permalink: string; views: number; reach: number; reactions: number; comments: number; shares: number; link_clicks: number; total_clicks: number };
 type Hist = { from_stage: string; to_stage: string; actor_name: string; at: string; note: string };
 
@@ -343,7 +343,7 @@ function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim,
 
 function CardDialog({ board, card, initialDate = "", canDelete, onClose, onDone }: { board: Board; card: Card | null; initialDate?: string; canDelete: boolean; onClose: () => void; onDone: (t: string) => void }) {
   const [f, setF] = useState({ title: card?.title ?? "", content_type: card?.content_type ?? "", sales_tag: card ? card.sales_tag === "TRUE" : false, crc_tag: card ? card.crc_tag === "TRUE" : false, sales_goal: card?.sales_goal ?? "", developer_id: card?.developer_id ?? "", product: card?.product ?? "",
-    follow_days: card?.follow_days ?? "", planned_date: card?.planned_date ?? initialDate, details: card?.details ?? "", caption: card?.caption ?? "", drive_link: card?.drive_link ?? "", report_link: card?.report_link ?? "", post_id: card?.post_id ?? "" });
+    follow_days: card?.follow_days ?? "", planned_date: card?.planned_date ?? initialDate, details: card?.details ?? "", caption: card?.caption ?? "", drive_link: card?.drive_link ?? "", report_link: card?.report_link ?? "", post_id: card?.post_id ?? "", plan_id: card?.plan_id ?? "" });
   const [members, setMembers] = useState<{ email: string; duty: string; is_main: boolean }[]>((card?.members ?? []).map((m) => ({ email: m.email, duty: m.duty, is_main: m.is_main })));
   const [err, setErr] = useState<Record<string, string>>({}); const [top, setTop] = useState(""); const [saving, setSaving] = useState(false);
   const [hist, setHist] = useState<Hist[] | null>(null);
@@ -412,6 +412,7 @@ function CardDialog({ board, card, initialDate = "", canDelete, onClose, onDone 
           {stageOpts.map((x) => <option key={x} value={x}>{x}{card && x === card.stage ? " (ปัจจุบัน)" : ""}</option>)}</select>)}
         <div className="grid gap-3 sm:grid-cols-2">
           {field("content_type", "ประเภท Content", <select value={f.content_type} onChange={(e) => set("content_type", e.target.value)} className={cls("content_type")}><option value="">—</option>{CONTENT_TYPES.map((x) => <option key={x}>{x}</option>)}</select>)}
+          {field("plan_id", "แผนงาน", <select value={f.plan_id} onChange={(e) => set("plan_id", e.target.value)} className={cls("plan_id")}><option value="">— ไม่อยู่ในแผนงาน —</option>{(board.plans ?? []).map((p) => <option key={p.plan_id} value={p.plan_id}>{p.name}</option>)}{f.plan_id && !(board.plans ?? []).some((p) => p.plan_id === f.plan_id) && <option value={f.plan_id}>(แผนงานที่ยกเลิก/ลบแล้ว)</option>}</select>)}
           {field("planned_date", "วันลง (กำหนดเผยแพร่)", <input type="date" value={f.planned_date} onChange={(e) => set("planned_date", e.target.value)} className={cls("planned_date")} />)}
           {field("developer_id", "ลูกค้า", <select value={f.developer_id} onChange={(e) => set("developer_id", e.target.value)} className={cls("developer_id")}><option value="">—</option>{board.customers.map((c) => <option key={c.developer_id} value={c.developer_id}>{c.name}</option>)}</select>)}
           {field("product", "Product", newP === null

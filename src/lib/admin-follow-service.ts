@@ -4,6 +4,8 @@
  * - กด "ทวงแล้ว / ตามลูกค้าแล้ว / ตามทีมแล้ว" = บันทึก ADMIN_FOLLOW_LOG (ใช้คิดคะแนน Admin office) · ตามทีม = ป้าย "Admin ตามแล้ว" ในงานที่ต้องทำของเจ้าของงาน
  * - เห็น/กดได้: Super Admin · Admin · ผู้ที่มีตำแหน่ง Admin office
  */
+import { PLAN_TASKS_TAB, PLANS_TAB } from "./plans-schema";
+import { planTaskRows } from "./plans";
 import { writeAudit } from "./audit";
 import { MEETING_TASKS_TAB, MEETINGS_TAB } from "./meetings-schema";
 import { meetingTaskRows } from "./meetings";
@@ -34,8 +36,8 @@ async function canAct(email: string, role: string): Promise<boolean> {
 }
 
 async function current() {
-  const t = await opt(["ACC_DOCS", "ACC_PAYMENTS", "CONTENT_CARDS", "CONTENT_WAITS", "CONTENT_HISTORY", "CONTENT_MEMBERS", "LEADS", "DEVELOPERS", "FOLLOWUP_LOG", "ADMIN_FOLLOW_LOG", "PERF_HOLIDAYS", "APP_USERS", MEETINGS_TAB, MEETING_TASKS_TAB, OO_AGREEMENTS_TAB]);
-  const items = followList({ meetingTasks: meetingTaskRows(t[MEETINGS_TAB], t[MEETING_TASKS_TAB], t.APP_USERS), agreements: sharedAgreementRows(t[OO_AGREEMENTS_TAB], t.APP_USERS),
+  const t = await opt(["ACC_DOCS", "ACC_PAYMENTS", "CONTENT_CARDS", "CONTENT_WAITS", "CONTENT_HISTORY", "CONTENT_MEMBERS", "LEADS", "DEVELOPERS", "FOLLOWUP_LOG", "ADMIN_FOLLOW_LOG", "PERF_HOLIDAYS", "APP_USERS", MEETINGS_TAB, MEETING_TASKS_TAB, OO_AGREEMENTS_TAB, PLANS_TAB, PLAN_TASKS_TAB]);
+  const items = followList({ meetingTasks: [...meetingTaskRows(t[MEETINGS_TAB], t[MEETING_TASKS_TAB], t.APP_USERS), ...planTaskRows(t[PLANS_TAB], t[PLAN_TASKS_TAB], t.APP_USERS)], agreements: sharedAgreementRows(t[OO_AGREEMENTS_TAB], t.APP_USERS),
     today: todayBkk(), holidays: new Set(t.PERF_HOLIDAYS.map((h) => h.holiday_date).filter(Boolean)),
     docs: t.ACC_DOCS, payments: t.ACC_PAYMENTS, cards: t.CONTENT_CARDS, waits: t.CONTENT_WAITS, history: t.CONTENT_HISTORY, members: t.CONTENT_MEMBERS,
     leads: t.LEADS.filter((l) => l.lead_id), devs: t.DEVELOPERS.filter((d) => d.developer_id), followups: t.FOLLOWUP_LOG, logs: t.ADMIN_FOLLOW_LOG,

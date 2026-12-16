@@ -14,6 +14,7 @@ import { RACI_DEFS } from "./raci-schema";
 import { CAL_DEFS } from "./calendar-schema";
 import { PITCH_DEFS } from "./pitch-schema";
 import { COMMENT_DEFS } from "./content-comments-schema";
+import { PLAN_DEFS } from "./plans-schema";
 import { CRC_SYNC_DEFS } from "./crc-sync-schema";
 
 export const PROD_STAGES = ["IDEA", "CONTENT PLANS", "ART WORK / VIDEO", "เสร็จ ART / VIDEO", "REVIEW", "SCHEDULED", "PUBLISHED"] as const;
@@ -28,7 +29,8 @@ export const DUTIES = ["Writer", "Graphic Designer", "Video Creator", "Admin / A
 
 export const CARD_COLUMNS = ["card_id", "card_code", "title", "stage", "stage_at", "content_type", "sales_tag", "sales_goal", "developer_id", "customer_name", "product", "follow_days",
   "job_id", "job_code", "doc_id", "planned_date", "published_at", "report_due_date", "report_sent_at", "report_link", "drive_link", "post_id", "caption",
-  "created_by", "created_at", "updated_by", "updated_at", "crc_tag", "archived_at", "archived_by", "restored_at", "details"];
+  "created_by", "created_at", "updated_by", "updated_at", "crc_tag", "archived_at", "archived_by", "restored_at", "details",
+  "plan_id"]; // ต่อท้าย 17/12/2026: แผนงานที่การ์ดนี้อยู่ (ว่าง = ไม่อยู่ในแผนงาน)
 /** คลังงาน (30/11/2026): การ์ดที่อยู่ช่องสุดท้ายนานเกินนี้ย้ายเข้าคลังอัตโนมัติ (ไม่ลบ · นำกลับได้) */
 export const ARCHIVE_DAYS = 90;
 /** ช่องสุดท้ายที่เข้าคลังได้: งานทั่วไป / CRC = PUBLISHED · งานขาย = ส่งให้ลูกค้าแล้ว */
@@ -70,7 +72,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export type MemberInput = { email: string; duty: string; is_main: boolean };
 export type CardInput = {
   title: string; content_type: string; sales_tag: boolean; crc_tag: boolean; sales_goal: string; developer_id: string; product: string; follow_days: string;
-  planned_date: string; details: string; caption: string; drive_link: string; report_link: string; post_id: string; members: MemberInput[];
+  planned_date: string; details: string; caption: string; drive_link: string; report_link: string; post_id: string; members: MemberInput[]; plan_id: string;
 };
 export type Validated = { ok: true; value: CardInput } | { ok: false; errors: Record<string, string> };
 
@@ -115,8 +117,10 @@ export function validateCard(raw: Record<string, unknown>): Validated {
     }
     if (!e.members && members.filter((m) => m.is_main).length > 1) e.members = "มีผู้รับผิดชอบหลักได้คนเดียว";
   }
+  const plan_id = s("plan_id");
+  if (plan_id && !/^[0-9a-f-]{36}$/i.test(plan_id)) e.plan_id = "แผนงานไม่ถูกต้อง";
   if (Object.keys(e).length) return { ok: false, errors: e };
-  return { ok: true, value: { title, content_type, sales_tag, crc_tag, sales_goal, developer_id: s("developer_id"), product: s("product"), follow_days: fd, planned_date, details, caption, drive_link: s("drive_link"), report_link: s("report_link"), post_id, members } };
+  return { ok: true, value: { plan_id, title, content_type, sales_tag, crc_tag, sales_goal, developer_id: s("developer_id"), product: s("product"), follow_days: fd, planned_date, details, caption, drive_link: s("drive_link"), report_link: s("report_link"), post_id, members } };
 }
 
 export type MoveFail = { ok: false; status: number; code: string; message: string };
@@ -177,5 +181,5 @@ export const nextCardCode = (codes: string[]) => `CT-${String(codes.reduce((m, c
 export const NATIVE_DEFS = [
   { name: "CONTENT_CARDS", headers: CARD_COLUMNS }, { name: "CONTENT_MEMBERS", headers: MEMBER_COLUMNS },
   { name: "CONTENT_HISTORY", headers: HISTORY_COLUMNS }, { name: "PRODUCT_SETTINGS", headers: SETTING_COLUMNS }, { name: "CONTENT_WAITS", headers: WAIT_COLUMNS },
-  ...PERF_DEFS, ...NOTIF_DEFS, ...NOTES_DEFS, ...COMMENT_DEFS, ...CRC_SYNC_DEFS, ...COST_DEFS, ...COMM_DEFS, ...MEETING_DEFS, ...OO_DEFS, ...JD_DEFS, ...RACI_DEFS, ...CAL_DEFS, ...PITCH_DEFS,
+  ...PERF_DEFS, ...NOTIF_DEFS, ...NOTES_DEFS, ...COMMENT_DEFS, ...CRC_SYNC_DEFS, ...COST_DEFS, ...COMM_DEFS, ...MEETING_DEFS, ...OO_DEFS, ...JD_DEFS, ...RACI_DEFS, ...CAL_DEFS, ...PITCH_DEFS, ...PLAN_DEFS,
 ];

@@ -37,7 +37,7 @@ export const canEditMarketing = (role: Role) => role === "super_admin" || role =
  * หน้าที่ใช้ร่วมกัน (รายงาน Lead, ตั้งค่า) อยู่ที่ path เดิม และแสดงในเมนูของทุกระบบ
  * บัญชี / Production: เปิดใช้ 5/11/2026
  */
-export type SystemId = "dashboard" | "work" | "account" | "production" | "calendar";
+export type SystemId = "dashboard" | "work" | "account" | "production" | "calendar" | "plans";
 export type NavItem = { href: string; label: string; roles: Role[]; group?: string; icon?: string; children?: NavItem[]; system?: SystemId | "shared"; hideIn?: SystemId[] };
 
 const ALL: Role[] = ["super_admin", "admin", "ae", "marketing", "production", "observer"];
@@ -78,6 +78,7 @@ export const NAV: NavItem[] = [
   { href: "/production/content", label: "งาน Production", roles: ALL, icon: "board", system: "production" },
   { href: "/settings/production-notes", label: "Production note", roles: ALL, icon: "book", system: "production" }, // ทุกคนดู · Admin+ แก้ · รหัสผ่านต้องใส่รหัสเปิดดู (24/11/2026) · ย้ายมาใต้ งาน Production เฉพาะระบบ Production (10/12/2026)
   { href: "/calendar", label: "ปฏิทินบริษัท", roles: ALL, icon: "calendar", system: "calendar" },
+  { href: "/plans", label: "แผนงาน", roles: ALL, icon: "board", system: "plans" }, // ระบบทีม (17/12/2026): ทุกคนดู · Super Admin / Admin สร้าง · คนรับผิดชอบอัปเดตงานตัวเอง
   { href: "/calendar/manual", label: "คู่มือทีมและปฏิทิน", roles: ALL, icon: "book", system: "calendar" }, // เฟส 6 (10/12/2026) // ระบบทีม เฟส 5A (10/12/2026): ทุก Role เปิดได้ · เห็นรายการตามสิทธิ์ (ตรวจที่ API)
   // จัดเมนูใหม่ (10/12/2026): หัวข้อที่มีเมนูย่อย = กดเพื่อเปิด/ปิด (Sidebar) · งาน Admin / ทีม / ตั้งค่า แสดงทุกระบบ
   { href: "/follow-up", label: "งาน Admin", roles: ALL, icon: "board", system: "shared", children: [
@@ -130,6 +131,7 @@ export const SYSTEMS: SystemDef[] = [
   { id: "account", label: "บัญชี", desc: "ใบเสนอราคา · ใบวางบิล · ใบแจ้งหนี้ · ใบเสร็จ · สรุปยอดรอเรียกเก็บ · Revenue", href: "/account", prefix: "/account", roles: SALES },
   { id: "production", label: "Production", desc: "บอร์ด Content ผลิตถึงเผยแพร่ · รายงานลูกค้า · สร้างการ์ดอัตโนมัติเมื่อเปิด Job", href: "/production/content", prefix: "/production", roles: ALL },
   { id: "calendar", label: "ปฏิทิน", desc: "นัดหมาย · งาน Production · งานจากประชุม · นัดลูกค้า · 1:1 · โน้ตส่วนตัว รวมในที่เดียว", href: "/calendar", prefix: "/calendar", roles: ALL },
+  { id: "plans", label: "แผนงาน", desc: "แผนงานของทีม · ไทม์ไลน์เฟส · งานย่อยแท็กคน · เป้าและความคืบหน้า · ผูกการ์ด Production", href: "/plans", prefix: "/plans", roles: ALL },
 ];
 /** หน้าแรกของระบบสำหรับ Role = หน้าแรกที่เข้าได้ (เช่น บัญชีของ Role ที่ไม่เห็นการเงิน → รายชื่อลูกค้า) (11/11/2026) */
 export const systemHref = (role: Role, x: SystemDef) => {

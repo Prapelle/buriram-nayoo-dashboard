@@ -22,6 +22,7 @@ const EXPECT: Record<string, string[] | "public" | Record<string, string[]>> = {
   "src/app/api/import/plan/route.ts": ["admin"], "src/app/api/import/commit/route.ts": ["admin"], "src/app/api/import/history/route.ts": { GET: VIEW, POST: ["super_admin"] }, // POST = ลบข้อมูลรายงานที่นำเข้า (5/11/2026)
   "src/app/api/line-oa/route.ts": { GET: VIEW, POST: ["admin"] },
   "src/app/api/company-targets/route.ts": ["admin"], // เป้ารายได้บริษัททั้งปี + ยอดรับจริง (17/12/2026): Super Admin + Admin
+  "src/app/api/plans/route.ts": { GET: VIEW, POST: VIEW }, // แผนงาน (17/12/2026): สิทธิ์สร้าง/แก้/ลบ (Super Admin / Admin) สถานะงาน (คนรับผิดชอบ) คอมเมนต์ (ไม่ใช่ Observer) ตรวจใน service
   "src/app/api/line-link/route.ts": { GET: VIEW, POST: VIEW }, // เชื่อม LINE ของตัวเองกับ OA Facty (17/12/2026)
   "src/app/api/line-recipients/route.ts": ["super_admin"], // ผู้รับสรุปทีม (LINE): Super Admin เท่านั้น
   "src/app/api/leads/route.ts": { GET: VIEW, POST: ["admin", "ae"], PATCH: ["admin", "ae"], DELETE: ["ae"] }, // Admin เพิ่ม/แก้ได้ ลบไม่ได้
@@ -116,7 +117,7 @@ assert.ok(!navOfSystem(navFor("super_admin"), "dashboard").some((n) => n.href.en
 { const cfg = (await import("node:fs")).readFileSync("next.config.ts", "utf8"); const legacy = /const DASH = \[([^\]]*)\]/.exec(cfg)![1]; assert.ok(!legacy.includes('"staff-performance"'), "ชื่อหน้าชนกับ redirect เดิม"); }
 for (const n of NAV.flatMap((x) => ("children" in x && x.children ? x.children : [x]) as { href: string }[])) assert.ok(can("super_admin", n.href), `Super Admin ต้องเข้า ${n.href} ได้`);
 assert.equal(normRole("sales"), "ae"); assert.equal(normRole("Admin"), "admin"); assert.equal(normRole("x"), null); assert.equal(normRole("Observer"), "observer"); assert.equal(normRole("Production"), "production"); assert.equal(homeFor("marketing"), "/"); assert.equal(homeFor("ae"), "/");
-for (const r of ROLES_) assert.deepEqual(systemsFor(r).map((x) => x.id), ["dashboard", "work", "account", "production", "calendar"], `${r}: ต้องเห็นทุกระบบ`); // + ปฏิทินบริษัท (เฟส 5A)
+for (const r of ROLES_) assert.deepEqual(systemsFor(r).map((x) => x.id), ["dashboard", "work", "account", "production", "calendar", "plans"], `${r}: ต้องเห็นทุกระบบ`); // + ปฏิทินบริษัท (เฟส 5A) · แผนงาน (17/12/2026)
 // หน้าแรกของระบบบัญชี: Role ที่ไม่เห็นการเงินไปหน้ารายชื่อลูกค้า
 for (const r of ["marketing", "production", "observer"] as const) assert.equal(systemsFor(r).find((x) => x.id === "account")!.href, "/account/customers");
 for (const r of ["super_admin", "admin", "ae"] as const) assert.equal(systemsFor(r).find((x) => x.id === "account")!.href, "/account");
@@ -211,7 +212,7 @@ assert.equal(csvSafe(5), 5); ok("ข้อความที่ขึ้นต�
   assert.deepEqual(kids("super_admin", "ทีม"), ["/people", "/raci", "/staff-performance", "/misc-work", "/commission", "/settings/performance", "/settings/jd", "/pitching", "/pitching/decision"]);
   for (const r of ["admin", "marketing", "ae", "observer", "production"] as const) assert.deepEqual(kids(r, "ทีม"), ["/people", "/raci", "/staff-performance", "/misc-work", "/commission"], r);
   // งาน Admin / ทีม อยู่ทุกระบบ · Production note เฉพาะระบบ Production ต่อจาก งาน Production
-  for (const sys of ["dashboard", "work", "account", "production", "calendar"] as const) {
+  for (const sys of ["dashboard", "work", "account", "production", "calendar", "plans"] as const) {
     const m = navOfSystem(navFor("super_admin"), sys);
     assert.ok(m.some((n) => n.label === "งาน Admin") && m.some((n) => n.label === "ทีม"), sys);
     assert.equal(m.flatMap((n) => n.children ?? [n]).some((n) => n.href === "/settings/production-notes"), sys === "production", `Production note ใน ${sys}`);
