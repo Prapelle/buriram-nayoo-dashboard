@@ -43,7 +43,7 @@ export const SECTIONS: Sec[] = [
       { name: "ผลรวม Reach ระดับโฆษณา (Meta)", source: "Facebook Ads — คอลัมน์ Reach", formula: "ผลรวม Reach ของแต่ละโฆษณา (คนเดียวกันอาจนับซ้ำข้ามโฆษณา)", use: "ประมาณการเข้าถึงของโฆษณา" },
       { name: "Meta Ads Results แยกตาม Action", source: "Facebook Ads — Results + Result indicator", formula: "รวมผลลัพธ์แยกตามประเภท Action (ไม่รวมต่างประเภทกัน)", use: "ดูว่างบไปได้ผลลัพธ์แบบไหน" },
       { name: "Facebook Page (Organic)", source: "สถิติโพสต์ + Viewers / Link clicks ระดับเพจ", formula: "Viewers (แทน Reach), Reactions/Comments/Shares, Seconds viewed, Views, Link Clicks — ผลรวมรายวันในช่วง", use: "ผลของคอนเทนต์ที่ไม่ใช่โฆษณา" },
-      { name: "Website Users", source: "GA4 Reports snapshot (Active users) หรือกรอกเองที่หน้า Website", formula: "ใช้ได้เมื่อช่วงที่เลือกตรงกับช่วงของรายงาน GA4 พอดี (รวมข้ามหลายรายงานไม่ได้)", use: "จำนวนผู้ใช้เว็บไซต์" },
+      { name: "Website Users", source: "GA4 Reports snapshot / ดึงอัตโนมัติจาก GA4 (Active users) หรือกรอกเองที่หน้า Website", formula: "ใช้ได้เมื่อช่วงที่เลือกตรงกับช่วงของรายงาน GA4 พอดี (รวมข้ามหลายรายงานไม่ได้)", use: "จำนวนผู้ใช้เว็บไซต์" },
       { name: "Website Page Views / Sessions", source: "GA4 Reports snapshot หรือ Pages and screens", formula: "ผลรวมของรายงานที่อยู่ในช่วง", use: "ปริมาณการเข้าชมเว็บ" },
       { name: "Page Views per User", source: "GA4", formula: "Page Views ÷ Users ช่วงเดียวกัน", use: "ความลึกของการเข้าชม" },
       { name: "Duration", source: "GA4 — เวลามีส่วนร่วมเฉลี่ยต่อผู้ใช้", formula: "ค่าจาก snapshot หรือ เวลามีส่วนร่วมรวม ÷ Users", use: "ผู้ใช้อยู่บนเว็บนานแค่ไหน" },

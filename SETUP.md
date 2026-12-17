@@ -194,6 +194,22 @@ Facebook Ads ระดับแอด → `META_ADS` · โพสต์เพจ
 
 หมายเหตุ: token ห้ามใส่ในโค้ด · token เสีย/ถูกถอนสิทธิ์ → หน้าตั้งค่าระบบแจ้ง "หมดอายุหรือไม่ถูกต้อง" ให้สร้างใหม่ (ข้อ 5) · Meta เลิกตัวชี้วัด Reach แบบเก่า (post_impressions_unique) ปี 2026 จึงใช้ "Unique viewers" (post_total_media_view_unique) แทน — ตัวเลขอาจต่างจากไฟล์ส่งออกเก่าเล็กน้อย
 
+## ดึงข้อมูล Website อัตโนมัติ — GA4 / Search Console (17/12/2026)
+เดือนละครั้ง: Cron 05:00 น. ทุกวัน (ตัวเดียวกับ Facebook → `worker.ts` เรียก `/api/cron/web-sync` ต่อท้าย) ทำงานจริงเฉพาะวันที่ 3–7 ของเดือน ถ้าเดือนที่แล้วยังดึงไม่สำเร็จครบ (Search Console ข้อมูลช้า ~2 วัน)
+ดึง GA4 (ยอดรวม Active users / Page title / First user source / Session source / City / รายหน้า) และ Search Console (รายวัน / Pages / Queries / Countries / Devices / Search appearance) แล้วบันทึกเหมือนนำเข้าไฟล์ (`WEBSITE_ANALYTICS` / `WEBSITE_DIMENSIONS` กันซ้ำด้วย row_key เดิม)
+ใช้ Service Account เดิมของระบบ (`GOOGLE_SERVICE_ACCOUNT_EMAIL` / `GOOGLE_PRIVATE_KEY`) สิทธิ์อ่านอย่างเดียว · โค้ด `src/lib/website/google-sync.ts`
+
+ตั้งค่าครั้งเดียว:
+1. Google Cloud (โปรเจกต์ของ Service Account) → APIs & Services → Library → เปิด **Google Analytics Data API** และ **Google Search Console API**
+2. GA4 → Admin → Property access management → **+** → ใส่อีเมล Service Account → บทบาท **Viewer**
+3. Search Console → Settings → Users and permissions → **Add user** → อีเมล Service Account → **Restricted**
+4. Cloudflare → Workers → buriram-nayoo-dashboard → Settings → Variables and Secrets (Text):
+   | ชื่อ | ค่า |
+   |---|---|
+   | `GA4_PROPERTY_ID` | ตัวเลข Property ID (GA4 → Admin → Property details) |
+   | `GSC_SITE_URL` | `sc-domain:nayoo.co` (Domain property) หรือ `https://nayoo.co/` (URL-prefix · ต้องตรงทุกตัวอักษร) |
+5. ตั้งค่า → ตั้งค่าระบบ → "ดึงข้อมูล Website อัตโนมัติ" → **ทดสอบการเชื่อมต่อ** แล้ว **ดึงข้อมูลตอนนี้** (เลือกเดือน)
+
 ## Google Calendar + ลิงก์ Meet จากอีเมลบริษัท (ระบบทีม เฟส 5B, 10/12/2026)
 
 ปฏิทินบริษัทส่งเชิญนัดเข้า Google Calendar และสร้างลิงก์ Meet ได้ **จากบัญชีกลางของบริษัทบน Google Workspace** (ไม่ใช้บัญชีส่วนตัวของใคร) · **ไม่ใส่ Secret = ฟีเจอร์นี้ปิดเงียบ ๆ** (ช่องติ๊กไม่ขึ้น ปฏิทินอื่นใช้ได้ครบ)

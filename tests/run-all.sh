@@ -28,6 +28,7 @@ echo "== content-comments (ความคิดเห็นในการ์�
 echo "== crc-sync (แท็ก CRC + ส่งโพสต์ไป CRC)"; npx tsx tests/crc-sync.test.mts
 echo "== content-archive (คลังงาน Content)"; npx tsx tests/content-archive.test.mts
 echo "== meta-sync (ดึงข้อมูล Meta อัตโนมัติ)"; npx tsx tests/meta-sync.test.mts
+echo "== web-sync (ดึงข้อมูล Website GA4 / Search Console อัตโนมัติ)"; npx tsx tests/web-sync.test.mts
 echo "== d1-cache (ความเร็ว D1)"; npx tsx tests/d1-cache.test.mts
 echo "== callstatus-kpi"; npx tsx tests/callstatus-kpi.test.ts
 echo "== potential (Potential Lead · ชื่อตำแหน่ง AE · Listing ฝั่งขาย)"; npx tsx tests/potential.test.ts
