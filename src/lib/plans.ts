@@ -2,26 +2,45 @@
  * แผนงาน (ระบบทีม, 17/12/2026) — ค่าคงที่และฟังก์ชันล้วน (ใช้ได้ทั้ง server และหน้าเว็บ)
  * - แผนงาน = ชื่อ · ช่วงวันที่ · เฟส (ไทม์ไลน์) · สมาชิก · เป้า · งานย่อย
  * - งานย่อยใช้กติกาเดียวกับงานจากประชุม: คนรับผิดชอบ · วันกำหนด · สถานะ (รอทำ / กำลังทำ / เสร็จ) · ขึ้นปฏิทินบริษัท · เลยกำหนด = งานต้องตาม
- * - เป้าเลือกได้ 4 แบบ: % งานย่อยที่เสร็จ · จำนวนการ์ด Production ที่เผยแพร่ · ตัวเลขที่ใส่เอง · ผูกอีเวนต์ในเอกสารบัญชี (จำนวนโครงการ + ยอดขาย)
+ * - เป้าตั้งได้หลายข้อ (17/12/2026) แต่ละข้อเลือกชนิดเอง: % งานย่อยที่เสร็จ · การ์ด Production ที่เผยแพร่ · ตัวเลขที่ใส่เอง · อีเวนต์ (จำนวนโครงการ / ยอดขาย) — ความคืบหน้ารวม = ค่าเฉลี่ยของทุกข้อ
+ *   แผนเก่าที่เก็บแบบเลือกชนิดเดียว (goal_type) ถูกแปลงเป็นรายการเป้าตอนอ่าน (normalizeGoals)
  * - สิทธิ์: Super Admin / Admin สร้าง-แก้-ลบ · คนรับผิดชอบเปลี่ยนสถานะงานของตัวเอง · ทุก Role ดูได้ · คอมเมนต์ได้ทุก Role ยกเว้น Observer
  */
 export type Row = Record<string, string>;
 export const PLAN_STATUS = ["ยังไม่เริ่ม", "กำลังทำ", "เสร็จ", "ยกเลิก"] as const;
 export const TASK_STATUS = ["รอทำ", "กำลังทำ", "เสร็จ"] as const;
 export const TASK_DONE = "เสร็จ";
-export const GOAL_TYPES = ["tasks", "cards", "manual", "event"] as const;
+/** ชนิดเป้าแบบเดิม (คอลัมน์ goal_type ของแผนเก่า) · แผนที่บันทึกหลัง 17/12/2026 = "multi" */
+export const GOAL_TYPES = ["tasks", "cards", "manual", "event", "multi"] as const;
 export type GoalType = (typeof GOAL_TYPES)[number];
-export const GOAL_TYPE_LABEL: Record<GoalType, string> = { tasks: "% งานย่อยที่เสร็จ", cards: "จำนวนการ์ด Production ที่เผยแพร่", manual: "ตัวเลขที่ใส่เอง", event: "ผูกอีเวนต์ในเอกสารบัญชี" };
-export const MAX_TASKS = 100, MAX_PHASES = 10, MAX_GOALS = 5, MAX_COMMENT = 1000;
+/** ชนิดของเป้าแต่ละข้อ */
+export const GOAL_KINDS = ["tasks", "cards", "manual", "event_projects", "event_sales"] as const;
+export type GoalKind = (typeof GOAL_KINDS)[number];
+export const GOAL_KIND_LABEL: Record<GoalKind, string> = { tasks: "% งานย่อยที่เสร็จ", cards: "การ์ด Production ที่เผยแพร่", manual: "ตัวเลขที่ใส่เอง", event_projects: "อีเวนต์: จำนวนโครงการ/ลูกค้า", event_sales: "อีเวนต์: ยอดขาย (ก่อน VAT)" };
+export const MAX_TASKS = 100, MAX_PHASES = 10, MAX_GOALS = 8, MAX_COMMENT = 1000;
 export const planHref = (id: string) => `/plans?id=${encodeURIComponent(id)}`;
 export const lc = (v: unknown) => String(v ?? "").trim().toLowerCase();
 export const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + "T00:00:00Z")) && new Date(d + "T00:00:00Z").toISOString().slice(0, 10) === d;
 
 export type Phase = { name: string; start: string; end: string };
-/** manual: label/target/current/unit · cards: target · event: projects_target / sales_target ใน target ของ key */
-export type Goal = { key: string; label: string; target: number | null; current: number | null; unit: string };
+/** เป้าหนึ่งข้อ: tasks ไม่มีตัวเลขเป้า · cards / event_* ใช้ target · manual ใช้ target + current ที่ใส่เอง · event_* ต้องมีชื่ออีเวนต์ */
+export type Goal = { key: string; type: GoalKind; label: string; target: number | null; current: number | null; unit: string; event: string };
+export const defaultGoalLabel = (type: GoalKind, event = "") =>
+  type === "tasks" ? "งานย่อยที่เสร็จ" : type === "cards" ? "การ์ดที่เผยแพร่ (PUBLISHED)" : type === "event_projects" ? `โครงการ/ลูกค้าที่เข้าร่วม ${event}`.trim() : type === "event_sales" ? `ยอดขาย ${event} (รับเงินแล้ว ก่อน VAT)`.replace("  ", " ") : "";
+const goalUnit = (type: GoalKind, unit: string) => (type === "tasks" ? "งาน" : type === "cards" ? "ใบ" : type === "event_projects" ? "ราย" : type === "event_sales" ? "บาท" : unit);
+/** แปลงเป้าของแผนเก่า (เลือกชนิดเดียว) เป็นรายการเป้าแบบใหม่ — แผนใหม่ (multi) คืนตามที่เก็บ */
+export function normalizeGoals(goal_type: string, raw: unknown, event_name = ""): Goal[] {
+  const list = Array.isArray(raw) ? (raw as Record<string, unknown>[]) : [];
+  const n = (v: unknown) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  const mk = (i: number, type: GoalKind, o: Record<string, unknown>, event = ""): Goal => ({ key: String(o.key || `g${i + 1}`), type, label: String(o.label || defaultGoalLabel(type, event)), target: n(o.target), current: type === "manual" ? n(o.current) : null, unit: goalUnit(type, String(o.unit ?? "")), event });
+  if (goal_type === "multi") return list.filter((o) => (GOAL_KINDS as readonly string[]).includes(String(o.type))).map((o, i) => mk(i, o.type as GoalKind, o, String(o.event ?? "")));
+  if (goal_type === "cards") return [mk(0, "cards", { ...(list[0] ?? {}), key: "cards", label: "" })];
+  if (goal_type === "manual") return list.map((o, i) => mk(i, "manual", o));
+  if (goal_type === "event") return list.map((o, i) => (o.key === "sales" ? mk(i, "event_sales", { ...o, label: "" }, event_name) : mk(i, "event_projects", { ...o, label: "" }, event_name)));
+  return [mk(0, "tasks", { key: "tasks" })];
+}
 export type TaskInput = { task_id: string; title: string; assignee: string; due_date: string; status: string; note: string };
-export type PlanInput = { name: string; start_date: string; end_date: string; status: string; owner: string; members: string[]; phases: Phase[]; goal_type: GoalType; goals: Goal[]; event_name: string; detail: string; tasks: TaskInput[] };
+export type PlanInput = { name: string; start_date: string; end_date: string; status: string; owner: string; members: string[]; phases: Phase[]; goal_type: "multi"; goals: Goal[]; event_name: string; detail: string; tasks: TaskInput[] };
 
 const num = (v: unknown): number | null => { const s = String(v ?? "").replace(/[,\s฿]/g, ""); if (!s) return null; const x = Number(s); return Number.isFinite(x) ? x : NaN; };
 const str = (v: unknown, n: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n + 1);
@@ -50,34 +69,34 @@ export function validatePlan(raw: Record<string, unknown>, emails: string[]): { 
     phases.push(p);
   });
   phases.sort((a, b) => a.start.localeCompare(b.start));
-  const goal_type = String(raw.goal_type ?? "tasks") as GoalType;
-  if (!GOAL_TYPES.includes(goal_type)) e.goal_type = "ชนิดเป้าไม่ถูกต้อง";
+  // เป้าหลายข้อ (17/12/2026): แต่ละข้อมีชนิดของตัวเอง · งานย่อย/การ์ด ใส่ได้อย่างละ 1 ข้อ · อีเวนต์ซ้ำชนิดเดียวกันไม่ได้
   const goals: Goal[] = [];
   const gs = Array.isArray(raw.goals) ? raw.goals : [];
   const goalNum = (v: unknown, k: string, int = false) => { const x = num(v); if (x === null) return null; if (Number.isNaN(x) || x < 0 || x > 1e10 || (int && !Number.isInteger(x))) { e[k] = "ต้องเป็นตัวเลข 0 ขึ้นไป"; return null; } return x; };
-  if (goal_type === "manual") {
-    if (!gs.length) e.goals = "ใส่เป้าอย่างน้อย 1 ข้อ";
-    if (gs.length > MAX_GOALS) e.goals = `เป้าได้ไม่เกิน ${MAX_GOALS} ข้อ`;
-    gs.slice(0, MAX_GOALS).forEach((x, i) => {
-      const o = (x ?? {}) as Record<string, unknown>, label = str(o.label, 80);
-      if (!label || label.length > 80) e[`goals.${i}`] = "ใส่ชื่อเป้า (ไม่เกิน 80)";
-      const target = goalNum(o.target, `goals.${i}`);
-      if (!target) e[`goals.${i}`] = "ใส่เป้าที่มากกว่า 0";
-      goals.push({ key: `m${i + 1}`, label, target, current: goalNum(o.current, `goals.${i}`), unit: str(o.unit, 20).slice(0, 20) });
-    });
-  } else if (goal_type === "cards") {
-    const o = (gs[0] ?? {}) as Record<string, unknown>, target = goalNum(o.target, "goals.0", true);
-    if (!target) e["goals.0"] = "ใส่จำนวนการ์ดเป้าหมาย";
-    goals.push({ key: "cards", label: "การ์ดที่เผยแพร่ (PUBLISHED)", target, current: null, unit: "ใบ" });
-  } else if (goal_type === "event") {
-    const by = new Map(gs.map((x) => [String(((x ?? {}) as Record<string, unknown>).key ?? ""), (x ?? {}) as Record<string, unknown>]));
-    const projects = goalNum(by.get("projects")?.target, "goals.projects", true), sales = goalNum(by.get("sales")?.target, "goals.sales");
-    if (!projects && !sales) e.goals = "ใส่เป้าจำนวนโครงการ หรือยอดขาย อย่างน้อย 1 ช่อง";
-    if (projects) goals.push({ key: "projects", label: "โครงการ/ลูกค้าที่เข้าร่วม", target: projects, current: null, unit: "ราย" });
-    if (sales) goals.push({ key: "sales", label: "ยอดขาย (รับเงินแล้ว ก่อน VAT)", target: sales, current: null, unit: "บาท" });
-  }
-  const event_name = goal_type === "event" ? str(raw.event_name, 80) : "";
-  if (goal_type === "event" && !event_name) e.event_name = "เลือกอีเวนต์";
+  if (!gs.length) e.goals = "ใส่เป้าอย่างน้อย 1 ข้อ";
+  if (gs.length > MAX_GOALS) e.goals = `เป้าได้ไม่เกิน ${MAX_GOALS} ข้อ`;
+  const seen = new Set<string>();
+  gs.slice(0, MAX_GOALS).forEach((x, i) => {
+    const o = (x ?? {}) as Record<string, unknown>, k = `goals.${i}`;
+    const type = String(o.type ?? "") as GoalKind;
+    if (!(GOAL_KINDS as readonly string[]).includes(type)) { e[k] = "เลือกชนิดเป้า"; return; }
+    const event = type.startsWith("event_") ? str(o.event, 80) : "";
+    if (type.startsWith("event_") && !event) e[k] = "เลือกอีเวนต์";
+    const dup = `${type}|${event}`;
+    if (type !== "manual") {
+      if (seen.has(dup)) e[k] = type === "tasks" || type === "cards" ? "เป้าชนิดนี้ใส่ได้ข้อเดียว" : "อีเวนต์นี้มีเป้าชนิดนี้แล้ว";
+      seen.add(dup);
+    }
+    let label = str(o.label, 80);
+    if (label.length > 80) e[k] = "ชื่อเป้ายาวเกิน 80 ตัวอักษร";
+    if (type === "manual" && !label) e[k] = "ใส่ชื่อเป้า";
+    if (!label) label = defaultGoalLabel(type, event);
+    const target = type === "tasks" ? null : goalNum(o.target, k, type === "cards" || type === "event_projects");
+    if (type !== "tasks" && !target && !e[k]) e[k] = "ใส่เป้าที่มากกว่า 0";
+    const current = type === "manual" ? goalNum(o.current, k) : null;
+    goals.push({ key: `g${i + 1}`, type, label, target, current, unit: goalUnit(type, str(o.unit, 20).slice(0, 20)), event });
+  });
+  const event_name = goals.find((g) => g.event)?.event ?? "";
   const detail = String(raw.detail ?? "").trim();
   if (detail.length > 2000) e.detail = "รายละเอียดยาวเกิน 2000 ตัวอักษร";
   const tasks: TaskInput[] = [];
@@ -96,22 +115,20 @@ export function validatePlan(raw: Record<string, unknown>, emails: string[]): { 
   if (Object.keys(e).length) return { ok: false, errors: e };
   // เจ้าของ + คนรับผิดชอบงานทุกคน = สมาชิกอัตโนมัติ
   const allMembers = [...new Set([owner, ...members, ...tasks.map((t) => t.assignee)])];
-  return { ok: true, p: { name, start_date, end_date, status, owner, members: allMembers, phases, goal_type, goals, event_name, detail, tasks } };
+  return { ok: true, p: { name, start_date, end_date, status, owner, members: allMembers, phases, goal_type: "multi", goals, event_name, detail, tasks } };
 }
 
 export const parseJson = <T>(s: string | undefined, fallback: T): T => { try { const v = JSON.parse(s || ""); return (v ?? fallback) as T; } catch { return fallback; } };
 
-/** ตัวเลขจริงของเป้า (คำนวณที่ service) */
-export type Measures = { tasksTotal: number; tasksDone: number; cardsPublished: number; cardsTotal: number; eventProjects: number; eventSales: number };
+/** ตัวเลขจริงของเป้า (คำนวณที่ service) · events = ยอดของแต่ละอีเวนต์ที่เป้าอ้างถึง */
+export type Measures = { tasksTotal: number; tasksDone: number; cardsPublished: number; cardsTotal: number; events: Record<string, { projects: number; sales: number }> };
 export type GoalView = Goal & { pct: number | null };
-export function planProgress(goal_type: GoalType, goals: Goal[], m: Measures): { goals: GoalView[]; pct: number } {
+export function planProgress(goals: Goal[], m: Measures): { goals: GoalView[]; pct: number } {
   const pct = (cur: number, target: number | null) => (target && target > 0 ? Math.min(100, Math.round((cur / target) * 100)) : null);
-  if (goal_type === "tasks") {
-    const p = m.tasksTotal ? Math.round((m.tasksDone / m.tasksTotal) * 100) : 0;
-    return { goals: [{ key: "tasks", label: "งานย่อยที่เสร็จ", target: m.tasksTotal, current: m.tasksDone, unit: "งาน", pct: p }], pct: p };
-  }
   const out: GoalView[] = goals.map((g) => {
-    const cur = goal_type === "cards" ? m.cardsPublished : goal_type === "event" ? (g.key === "projects" ? m.eventProjects : m.eventSales) : g.current ?? 0;
+    if (g.type === "tasks") return { ...g, target: m.tasksTotal, current: m.tasksDone, pct: m.tasksTotal ? Math.round((m.tasksDone / m.tasksTotal) * 100) : 0 };
+    const ev = m.events[g.event] ?? { projects: 0, sales: 0 };
+    const cur = g.type === "cards" ? m.cardsPublished : g.type === "event_projects" ? ev.projects : g.type === "event_sales" ? ev.sales : g.current ?? 0;
     return { ...g, current: cur, pct: pct(cur, g.target) };
   });
   const ps = out.map((g) => g.pct).filter((x): x is number => x !== null);

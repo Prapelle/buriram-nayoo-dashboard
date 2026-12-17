@@ -2,15 +2,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Notice, type Msg } from "@/components/Toast";
 import { btn } from "@/components/PageHeader";
-import { GOAL_TYPE_LABEL, GOAL_TYPES, type GoalType } from "@/lib/plans";
+import { GOAL_KIND_LABEL, GOAL_KINDS, MAX_GOALS, type GoalKind } from "@/lib/plans";
 
 /** แผนงาน (ระบบทีม, 17/12/2026): รายการแผน · รายละเอียด (เป้า ไทม์ไลน์ งานย่อย การ์ด Production) · ฟอร์มสร้าง/แก้ (Super Admin / Admin) */
 type User = { email: string; name: string };
 type Phase = { name: string; start: string; end: string };
-type GoalV = { key: string; label: string; target: number | null; current: number | null; unit: string; pct: number | null };
+type GoalV = { key: string; type: GoalKind; label: string; target: number | null; current: number | null; unit: string; event: string; pct: number | null };
 type Task = { task_id: string; task_no: string; title: string; assignee: string; due_date: string; status: string; done_day: string; note: string; comments: number };
 type CardV = { card_id: string; card_code: string; title: string; stage: string; published_at: string; who: string };
-type Plan = { plan_id: string; name: string; start_date: string; end_date: string; status: string; owner: string; members: string[]; phases: Phase[]; goal_type: GoalType; goals: GoalV[]; event_name: string; detail: string; pct: number; tasks: Task[]; cards: CardV[]; updated_at: string };
+type Plan = { plan_id: string; name: string; start_date: string; end_date: string; status: string; owner: string; members: string[]; phases: Phase[]; goals: GoalV[]; event_name: string; detail: string; pct: number; tasks: Task[]; cards: CardV[]; updated_at: string };
 type Data = { plans: Plan[]; users: User[]; statuses: string[]; taskStatuses: string[]; events: string[]; canManage: boolean; canComment: boolean; me: string; today: string };
 type Comment = { comment_id: string; author: string; author_name: string; body: string; created_at: string };
 
@@ -63,7 +63,7 @@ export function PlansBoard({ initialId }: { initialId: string }) {
             <button key={p.plan_id} type="button" onClick={() => setSel(p.plan_id)} className={`flex flex-col gap-1.5 rounded-xl bg-white p-3 text-left ${sel === p.plan_id ? "border-2 border-brand-600" : "border border-slate-200 hover:border-slate-300"}`}>
               <span className="flex items-start justify-between gap-2"><span className="font-semibold text-slate-900">{p.name}</span><span className={chip(p.status)}>{p.status}</span></span>
               <span className="text-xs text-slate-500">{thd(p.start_date)} → {thd(p.end_date)} · {p.members.length} คน</span>
-              <span className="flex justify-between text-xs text-slate-600"><span>{GOAL_TYPE_LABEL[p.goal_type]}</span><b>{p.pct}%</b></span>
+              <span className="flex justify-between text-xs text-slate-600"><span>เป้า {p.goals.length} ข้อ</span><b>{p.pct}%</b></span>
               <span className="block h-1.5 rounded-full bg-slate-100"><span className="block h-1.5 rounded-full bg-brand-600" style={{ width: `${p.pct}%` }} /></span>
             </button>))}
         </section>
@@ -102,9 +102,9 @@ function Detail({ p, d, name, onEdit, onChanged, onMsg }: { p: Plan; d: Data; na
       <div className="flex flex-wrap items-center gap-1.5"><span className="mr-1 text-xs text-slate-500">สมาชิก</span>{p.members.map((m) => <span key={m} className="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800">@{name(m)}</span>)}</div>
       <div className="flex flex-wrap gap-3">
         <div className="flex flex-[1_1_240px] flex-col gap-2 rounded-lg bg-slate-50 p-3">
-          <span className="text-xs text-slate-500">เป้า · {GOAL_TYPE_LABEL[p.goal_type]}{p.event_name && ` “${p.event_name}”`}</span>
+          <span className="text-xs text-slate-500">เป้า {p.goals.length} ข้อ</span>
           {p.goals.map((g) => (
-            <div key={g.key} className="space-y-1"><div className="flex justify-between gap-2 text-sm"><span>{g.label}</span><b className="tabular-nums">{g.target === null && g.current === null ? `${g.pct ?? 0}%` : `${fmt(g.current)} / ${fmt(g.target)} ${g.unit}`}</b></div>
+            <div key={g.key} className="space-y-1"><div className="flex justify-between gap-2 text-sm"><span>{g.label}<span className="block text-[11px] text-slate-500">{GOAL_KIND_LABEL[g.type]}</span></span><b className="tabular-nums">{g.target === null && g.current === null ? `${g.pct ?? 0}%` : `${fmt(g.current)} / ${fmt(g.target)} ${g.unit}`}</b></div>
               <div className="h-1.5 rounded-full bg-slate-200"><div className="h-1.5 rounded-full bg-brand-600" style={{ width: `${g.pct ?? 0}%` }} /></div></div>))}
           <span className="text-xs text-slate-500">ความคืบหน้ารวม <b className="text-slate-800">{p.pct}%</b></span>
         </div>
@@ -174,22 +174,20 @@ function Comments({ taskId, canComment, onPosted }: { taskId: string; canComment
   );
 }
 
-type GoalForm = { label: string; target: string; current: string; unit: string };
+type GoalForm = { type: GoalKind; label: string; target: string; current: string; unit: string; event: string };
+const AUTO_LABEL = (g: GoalV) => g.type !== "manual" && (g.label.startsWith("งานย่อยที่เสร็จ") || g.label.startsWith("การ์ดที่เผยแพร่") || g.label.startsWith("โครงการ/ลูกค้าที่เข้าร่วม") || g.label.startsWith("ยอดขาย "));
 type TaskForm = { task_id: string; title: string; assignee: string; due_date: string; status: string; note: string };
 function Editor({ d, plan, onClose, onSaved, onDeleted }: { d: Data; plan: Plan | null; onClose: () => void; onSaved: (id: string, text: string) => Promise<void>; onDeleted: () => Promise<void> }) {
-  const [f, setF] = useState({ name: plan?.name ?? "", start_date: plan?.start_date ?? d.today, end_date: plan?.end_date ?? d.today, status: plan?.status ?? d.statuses[0], owner: plan?.owner ?? d.me, detail: plan?.detail ?? "", event_name: plan?.event_name ?? "", goal_type: (plan?.goal_type ?? "tasks") as GoalType });
+  const [f, setF] = useState({ name: plan?.name ?? "", start_date: plan?.start_date ?? d.today, end_date: plan?.end_date ?? d.today, status: plan?.status ?? d.statuses[0], owner: plan?.owner ?? d.me, detail: plan?.detail ?? "" });
   const [members, setMembers] = useState<string[]>(plan?.members ?? [d.me]);
   const [phases, setPhases] = useState<Phase[]>(plan?.phases ?? []);
-  const g0 = (k: string) => plan?.goals.find((g) => g.key === k);
-  const [manual, setManual] = useState<GoalForm[]>(plan?.goal_type === "manual" ? plan.goals.map((g) => ({ label: g.label, target: g.target?.toString() ?? "", current: g.current?.toString() ?? "", unit: g.unit })) : [{ label: "", target: "", current: "", unit: "" }]);
-  const [cardsT, setCardsT] = useState(plan?.goal_type === "cards" ? g0("cards")?.target?.toString() ?? "" : "");
-  const [evP, setEvP] = useState(plan?.goal_type === "event" ? g0("projects")?.target?.toString() ?? "" : "");
-  const [evS, setEvS] = useState(plan?.goal_type === "event" ? g0("sales")?.target?.toString() ?? "" : "");
+  // เป้าหลายข้อ (17/12/2026): ชื่อเป้าที่ระบบตั้งให้เอง แสดงเป็นช่องว่าง (เว้นว่าง = ใช้ชื่ออัตโนมัติ)
+  const [goalsF, setGoalsF] = useState<GoalForm[]>(plan?.goals.length ? plan.goals.map((g) => ({ type: g.type, label: AUTO_LABEL(g) ? "" : g.label, target: g.type === "tasks" || g.target === null ? "" : String(g.target), current: g.type === "manual" && g.current !== null ? String(g.current) : "", unit: g.type === "manual" ? g.unit : "", event: g.event })) : [{ type: "tasks", label: "", target: "", current: "", unit: "", event: "" }]);
   const [tasks, setTasks] = useState<TaskForm[]>((plan?.tasks ?? []).map((t) => ({ task_id: t.task_id, title: t.title, assignee: t.assignee, due_date: t.due_date, status: t.status, note: t.note })));
   const [err, setErr] = useState<Record<string, string>>({}); const [top, setTop] = useState(""); const [busy, setBusy] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
   const E = (k: string) => (err[k] ? <span className="text-xs text-red-600">{err[k]}</span> : null);
-  const goals = f.goal_type === "manual" ? manual : f.goal_type === "cards" ? [{ key: "cards", target: cardsT }] : f.goal_type === "event" ? [{ key: "projects", target: evP }, { key: "sales", target: evS }] : [];
+  const goals = goalsF;
   const save = async () => {
     setBusy(true); setErr({}); setTop("");
     try {
@@ -203,7 +201,7 @@ function Editor({ d, plan, onClose, onSaved, onDeleted }: { d: Data; plan: Plan 
   };
   const updT = (i: number, k: keyof TaskForm, v: string) => setTasks((ts) => ts.map((t, j) => (j === i ? { ...t, [k]: v } : t)));
   const updP = (i: number, k: keyof Phase, v: string) => setPhases((ps) => ps.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
-  const updG = (i: number, k: keyof GoalForm, v: string) => setManual((gs) => gs.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const updG = (i: number, k: keyof GoalForm, v: string) => setGoalsF((gs) => gs.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-3 md:p-8" role="dialog" aria-modal="true" aria-label={plan ? `แก้แผนงาน ${plan.name}` : "สร้างแผนงาน"}>
       <div className="w-full max-w-3xl space-y-4 rounded-xl bg-white p-5 shadow-xl">
@@ -232,26 +230,25 @@ function Editor({ d, plan, onClose, onSaved, onDeleted }: { d: Data; plan: Plan 
           <button type="button" onClick={() => setPhases((ps) => [...ps, { name: "", start: f.start_date, end: f.end_date }])} className="text-sm text-brand-700 underline">+ เพิ่มเฟส</button>{E("phases")}
         </fieldset>
         <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3"><legend className="px-1 text-xs font-semibold text-slate-600">เป้าของแผนงาน</legend>
-          <select aria-label="ชนิดเป้า" value={f.goal_type} onChange={(e) => set("goal_type", e.target.value as GoalType)} className={inp}>{GOAL_TYPES.map((g) => <option key={g} value={g}>{GOAL_TYPE_LABEL[g]}</option>)}</select>
-          {f.goal_type === "tasks" && <p className="text-xs text-slate-500">ความคืบหน้า = งานย่อยที่เสร็จ ÷ งานย่อยทั้งหมด</p>}
-          {f.goal_type === "cards" && <label className="block text-sm"><span className="mb-1 block text-xs text-slate-600">จำนวนการ์ดที่ต้องถึง PUBLISHED</span><input inputMode="numeric" value={cardsT} onChange={(e) => setCardsT(e.target.value)} className={inp} />{E("goals.0")}</label>}
-          {f.goal_type === "event" && <div className="grid gap-2 sm:grid-cols-3">
-            <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">อีเวนต์ (ป้ายในเอกสารบัญชี) *</span><select value={f.event_name} onChange={(e) => set("event_name", e.target.value)} className={inp}><option value="">—</option>{d.events.map((x) => <option key={x}>{x}</option>)}</select>{E("event_name")}</label>
-            <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">เป้าจำนวนโครงการ/ลูกค้า</span><input inputMode="numeric" value={evP} onChange={(e) => setEvP(e.target.value)} className={inp} />{E("goals.projects")}</label>
-            <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">เป้ายอดขาย (บาท ก่อน VAT)</span><input inputMode="numeric" value={evS} onChange={(e) => setEvS(e.target.value)} className={inp} />{E("goals.sales")}</label>
-          </div>}
-          {f.goal_type === "manual" && <>
-            {manual.map((g, i) => (
-              <div key={i} className="grid grid-cols-[minmax(0,1fr)_110px_110px_80px_auto] items-center gap-2">
-                <input aria-label={`ชื่อเป้า ${i + 1}`} value={g.label} onChange={(e) => updG(i, "label", e.target.value)} placeholder="ชื่อเป้า" className={inp} />
-                <input aria-label={`เป้า ${i + 1}`} inputMode="numeric" value={g.target} onChange={(e) => updG(i, "target", e.target.value)} placeholder="เป้า" className={inp} />
-                <input aria-label={`ทำได้ ${i + 1}`} inputMode="numeric" value={g.current} onChange={(e) => updG(i, "current", e.target.value)} placeholder="ทำได้" className={inp} />
-                <input aria-label={`หน่วย ${i + 1}`} value={g.unit} onChange={(e) => updG(i, "unit", e.target.value)} placeholder="หน่วย" className={inp} />
-                <button type="button" onClick={() => setManual((gs) => gs.filter((_, j) => j !== i))} aria-label={`ลบเป้า ${i + 1}`} className="px-2 text-slate-500">✕</button>
-                {E(`goals.${i}`) && <div className="col-span-5">{E(`goals.${i}`)}</div>}
-              </div>))}
-            {manual.length < 5 && <button type="button" onClick={() => setManual((gs) => [...gs, { label: "", target: "", current: "", unit: "" }])} className="text-sm text-brand-700 underline">+ เพิ่มเป้า</button>}
-          </>}
+          <p className="text-xs text-slate-500">ใส่ได้หลายข้อ (สูงสุด {MAX_GOALS}) · ความคืบหน้ารวม = ค่าเฉลี่ยของทุกข้อ (แต่ละข้อไม่เกิน 100%)</p>
+          {goalsF.map((g, i) => (
+            <div key={i} className="space-y-2 rounded-md bg-slate-50 p-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-600">{i + 1}.</span>
+                <select aria-label={`ชนิดเป้า ${i + 1}`} value={g.type} onChange={(e) => updG(i, "type", e.target.value)} className={inp}>{GOAL_KINDS.map((k) => <option key={k} value={k}>{GOAL_KIND_LABEL[k]}</option>)}</select>
+                {goalsF.length > 1 && <button type="button" onClick={() => setGoalsF((gs) => gs.filter((_, j) => j !== i))} aria-label={`ลบเป้า ${i + 1}`} className="px-2 text-slate-500">✕</button>}
+              </div>
+              {g.type === "tasks" && <p className="text-xs text-slate-500">ความคืบหน้า = งานย่อยที่เสร็จ ÷ งานย่อยทั้งหมด</p>}
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
+                {g.type.startsWith("event_") && <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">อีเวนต์ (ป้ายในเอกสารบัญชี) *</span><select aria-label={`อีเวนต์ ${i + 1}`} value={g.event} onChange={(e) => updG(i, "event", e.target.value)} className={inp}><option value="">—</option>{d.events.map((x) => <option key={x}>{x}</option>)}</select></label>}
+                <label className={`text-sm ${g.type.startsWith("event_") ? "" : "sm:col-span-1"}`}><span className="mb-1 block text-xs text-slate-600">{g.type === "manual" ? "ชื่อเป้า *" : "ชื่อเป้า (เว้นว่าง = ตั้งให้เอง)"}</span><input aria-label={`ชื่อเป้า ${i + 1}`} value={g.label} onChange={(e) => updG(i, "label", e.target.value)} className={inp} /></label>
+                {g.type !== "tasks" && <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">{g.type === "cards" ? "จำนวนการ์ดที่ต้องถึง PUBLISHED" : g.type === "event_projects" ? "เป้าจำนวนโครงการ/ลูกค้า" : g.type === "event_sales" ? "เป้ายอดขาย (บาท ก่อน VAT)" : "เป้า"}</span><input aria-label={`เป้า ${i + 1}`} inputMode="numeric" value={g.target} onChange={(e) => updG(i, "target", e.target.value)} className={inp} /></label>}
+                {g.type === "manual" && <><label className="text-sm"><span className="mb-1 block text-xs text-slate-600">ทำได้</span><input aria-label={`ทำได้ ${i + 1}`} inputMode="numeric" value={g.current} onChange={(e) => updG(i, "current", e.target.value)} className={inp} /></label>
+                  <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">หน่วย</span><input aria-label={`หน่วย ${i + 1}`} value={g.unit} onChange={(e) => updG(i, "unit", e.target.value)} className={inp} /></label></>}
+              </div>
+              {E(`goals.${i}`)}
+            </div>))}
+          {goalsF.length < MAX_GOALS && <button type="button" onClick={() => setGoalsF((gs) => [...gs, { type: "manual", label: "", target: "", current: "", unit: "", event: "" }])} className="text-sm text-brand-700 underline">+ เพิ่มเป้า</button>}
           {E("goals")}
         </fieldset>
         <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3"><legend className="px-1 text-xs font-semibold text-slate-600">งานย่อย (แท็กคน · ขึ้นปฏิทินบริษัท · เลยกำหนด = งานต้องตาม)</legend>

@@ -9,7 +9,7 @@ import type { NotifInput } from "./notify";
 import { normRole, seesFinance } from "./roles";
 import { atomicWrite, readTabs, readWhere, toRow, appendRows } from "./sheets";
 import { PLAN_COLUMNS, PLAN_COMMENT_COLUMNS, PLAN_COMMENTS_TAB, PLAN_TASK_COLUMNS, PLAN_TASKS_TAB, PLANS_TAB } from "./plans-schema";
-import { GOAL_TYPES, MAX_COMMENT, PLAN_STATUS, TASK_DONE, TASK_STATUS, eventMeasures, lc, parseJson, planHref, planProgress, validatePlan, type Goal, type GoalType, type Phase, type Row } from "./plans";
+import { MAX_COMMENT, PLAN_STATUS, TASK_DONE, TASK_STATUS, eventMeasures, lc, normalizeGoals, parseJson, planHref, planProgress, validatePlan, type Phase, type Row } from "./plans";
 
 export class PlanError extends Error {
   constructor(public status: number, message: string, public code: string, public fields?: Record<string, string>) { super(message); }
@@ -38,20 +38,21 @@ async function eventNames(): Promise<string[]> {
   try { return (await import("./account-service").then((m) => m.listEvents())).events.map((e) => e.name); } catch { return []; }
 }
 
+const goalsOf = (p: Row) => normalizeGoals(p.goal_type, parseJson<unknown>(p.goals, []), p.event_name);
 function shapePlan(p: Row, t: Record<string, Tab>, finance: boolean, cardsBy: Map<string, Row[]>, cmtCount: Map<string, number>, acc: { docs: Row[]; payments: Row[] } | null) {
   const tasks = t[PLAN_TASKS_TAB].rows.filter((x) => x.plan_id === p.plan_id).sort((a, b) => Number(a.task_no) - Number(b.task_no))
     .map((x): Record<string, string | number> => ({ ...(Object.fromEntries(PLAN_TASK_COLUMNS.map((c) => [c, x[c] ?? ""])) as Row), comments: cmtCount.get(x.task_id) ?? 0 }));
   const cards = cardsBy.get(p.plan_id) ?? [];
-  const goal_type = (GOAL_TYPES as readonly string[]).includes(p.goal_type) ? (p.goal_type as GoalType) : "tasks";
-  const goals = parseJson<Goal[]>(p.goals, []);
-  const ev = goal_type === "event" && acc ? eventMeasures(p.event_name, acc.docs, acc.payments) : { projects: 0, sales: 0 };
-  const prog = planProgress(goal_type, goals, { tasksTotal: tasks.length, tasksDone: tasks.filter((x) => x.status === TASK_DONE).length,
-    cardsPublished: cards.filter((c) => c.published_at).length, cardsTotal: cards.length, eventProjects: ev.projects, eventSales: ev.sales });
+  const goals = goalsOf(p);
+  const events: Record<string, { projects: number; sales: number }> = {};
+  for (const name of new Set(goals.filter((g) => g.event).map((g) => g.event))) events[name] = acc ? eventMeasures(name, acc.docs, acc.payments) : { projects: 0, sales: 0 };
+  const prog = planProgress(goals, { tasksTotal: tasks.length, tasksDone: tasks.filter((x) => x.status === TASK_DONE).length,
+    cardsPublished: cards.filter((c) => c.published_at).length, cardsTotal: cards.length, events });
   // ยอดขายเป็นตัวเลขการเงิน: Role ที่ไม่เห็นการเงินเห็นแค่ %
-  const goalsOut = prog.goals.map((g) => (!finance && g.key === "sales" ? { ...g, current: null, target: null } : g));
+  const goalsOut = prog.goals.map((g) => (!finance && g.type === "event_sales" ? { ...g, current: null, target: null } : g));
   return {
     ...Object.fromEntries(PLAN_COLUMNS.map((c) => [c, p[c] ?? ""])),
-    members: parseJson<string[]>(p.members, []), phases: parseJson<Phase[]>(p.phases, []), goal_type, goals: goalsOut, pct: prog.pct,
+    members: parseJson<string[]>(p.members, []), phases: parseJson<Phase[]>(p.phases, []), goal_type: "multi", goals: goalsOut, pct: prog.pct,
     tasks, cards: cards.map((c) => ({ card_id: c.card_id, card_code: c.card_code, title: c.title, stage: c.stage, published_at: c.published_at, who: c.who ?? "" })),
   };
 }
@@ -60,7 +61,7 @@ export async function listPlans(viewer: Viewer) {
   const t = await load(["CONTENT_CARDS", "CONTENT_MEMBERS"]);
   const finance = seesFinance(normRole(viewer.role) ?? "observer");
   const plans = t[PLANS_TAB].rows.filter((p) => p.plan_id);
-  const needAcc = plans.some((p) => p.goal_type === "event");
+  const needAcc = plans.some((p) => goalsOf(p).some((g) => g.event));
   const acc = needAcc ? await opt(["ACC_DOCS", "ACC_PAYMENTS"]).then((a) => ({ docs: a.ACC_DOCS.rows, payments: a.ACC_PAYMENTS.rows })) : null;
   const users = usersOf(t), nameOf = (e: string) => users.find((u) => u.email === lc(e))?.name ?? e.split("@")[0];
   const whoBy = new Map<string, string[]>(); for (const m of t.CONTENT_MEMBERS.rows) if (m.card_id) (whoBy.get(m.card_id) ?? whoBy.set(m.card_id, []).get(m.card_id)!).push(nameOf(m.email));
@@ -80,7 +81,11 @@ export async function savePlan(input: Record<string, unknown>, viewer: Viewer) {
   const t = await load(), users = usersOf(t);
   const v = validatePlan(input, users.map((u) => u.email));
   if (!v.ok) throw new PlanError(422, "ข้อมูลไม่ครบหรือไม่ถูกต้อง กรุณาตรวจช่องที่ระบุ", "VALIDATION", v.errors);
-  if (v.p.goal_type === "event" && !(await eventNames()).includes(v.p.event_name)) throw new PlanError(422, "ไม่พบอีเวนต์นี้ในรายการอีเวนต์ของบัญชี", "VALIDATION", { event_name: "ไม่พบอีเวนต์นี้" });
+  if (v.p.goals.some((g) => g.event)) {
+    const known = await eventNames(), bad: Record<string, string> = {};
+    v.p.goals.forEach((g, i) => { if (g.event && !known.includes(g.event)) bad[`goals.${i}`] = "ไม่พบอีเวนต์นี้"; });
+    if (Object.keys(bad).length) throw new PlanError(422, "ไม่พบอีเวนต์นี้ในรายการอีเวนต์ของบัญชี", "VALIDATION", bad);
+  }
   const id = String(input.plan_id ?? ""), now = new Date().toISOString(), actor = lc(viewer.email), today = todayBkk();
   const prev = id ? t[PLANS_TAB].rows.find((p) => p.plan_id === id) : undefined;
   if (id && !prev) throw new PlanError(404, "ไม่พบแผนงานนี้ (อาจถูกลบ) กรุณาโหลดใหม่", "NOT_FOUND");
