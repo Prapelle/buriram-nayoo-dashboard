@@ -121,10 +121,17 @@ export const POST_METRICS = ["post_media_view", "post_total_media_view_unique", 
 const POST_TYPE: Record<string, string> = { added_photos: "Photo", added_video: "Video", shared_story: "Link", mobile_status_update: "Text", created_event: "Event", published_story: "Text" };
 export async function fetchPostsCsv(month: string, cfg = metaConfig(), upTo?: string) {
   const r = monthRange(month, upTo), pg = await pageToken(cfg);
-  const posts = await allPages(await graph(`${cfg.page}/posts`, {
-    since: String(r.sinceUnix), until: String(r.untilUnix), limit: "100",
-    fields: "id,created_time,message,permalink_url,status_type,shares,comments.summary(true).limit(0),reactions.summary(true).limit(0)",
-  }, pg.token, cfg.ver));
+  // คอมเมนต์ต้องใช้สิทธิ์ pages_read_user_content (บางครั้งรีแอ็กชันด้วย) — ถ้า token ไม่มี ลดฟิลด์ทีละขั้น แล้วแจ้งในผล (17/12/2026)
+  const BASE = "id,created_time,message,permalink_url,status_type,shares";
+  const tries: [string, string[]][] = [[`${BASE},comments.summary(true).limit(0),reactions.summary(true).limit(0)`, []], [`${BASE},reactions.summary(true).limit(0)`, ["comments"]], [BASE, ["comments", "reactions"]]];
+  let posts: Json[] = [], lacking: string[] = [];
+  for (let i = 0; i < tries.length; i++) {
+    try { posts = await allPages(await graph(`${cfg.page}/posts`, { since: String(r.sinceUnix), until: String(r.untilUnix), limit: "100", fields: tries[i][0] }, pg.token, cfg.ver)); lacking = tries[i][1]; break; }
+    catch (e) {
+      if (!(e instanceof MetaError && e.code === "PERMISSION")) throw e;
+      if (i === tries.length - 1) throw new MetaError(`${e.message} — ถ้ายังไม่ได้ ให้สร้าง token ใหม่โดยติ๊กสิทธิ์ pages_read_user_content เพิ่ม และมอบหมายเพจให้ System User`, "PERMISSION");
+    }
+  }
   // ตัวชี้วัดของแต่ละโพสต์ (ทีละ 25 โพสต์) · ถ้ามีตัวชี้วัดที่ Meta ไม่รู้จัก → ลองทีละตัว แล้วใช้เฉพาะที่ได้
   let metrics = [...POST_METRICS]; const skipped: string[] = [];
   const ins = new Map<string, Record<string, unknown>>();
@@ -151,12 +158,13 @@ export async function fetchPostsCsv(month: string, cfg = metaConfig(), upTo?: st
     const id = String(p.id), [pageId, postId] = id.includes("_") ? id.split("_") : [cfg.page, id], v = ins.get(id) ?? {};
     const clicks = (v.post_clicks_by_type ?? null) as Record<string, number> | null;
     const total = clicks ? Object.values(clicks).reduce((s, x) => s + Number(x || 0), 0) : "", link = clicks ? Number(clicks["link clicks"] ?? 0) : "";
+    const noR = lacking.includes("reactions"), noC = lacking.includes("comments");
     const reacts = Number(((p.reactions as Json)?.summary as Json)?.total_count ?? 0), comments = Number(((p.comments as Json)?.summary as Json)?.total_count ?? 0), shares = Number((p.shares as Json)?.count ?? 0);
     const msg = String(p.message ?? "");
     return [postId, pageId, pg.name, msg.split("\n")[0].slice(0, 200), msg.slice(0, 500), mdyTime(String(p.created_time)), p.permalink_url, POST_TYPE[String(p.status_type)] ?? String(p.status_type ?? ""), "Lifetime",
-      n(v.post_media_view), n(v.post_total_media_view_unique), reacts + comments + shares, reacts, comments, shares, total, link, total === "" ? "" : Number(total) - Number(link)] as (string | number)[];
+      n(v.post_media_view), n(v.post_total_media_view_unique), noR || noC ? "" : reacts + comments + shares, noR ? "" : reacts, noC ? "" : comments, shares, total, link, total === "" ? "" : Number(total) - Number(link)] as (string | number)[];
   });
-  return { csv: toCsv(POST_HEADERS, rows), rows: rows.length, skippedMetrics: [...new Set(skipped)] };
+  return { csv: toCsv(POST_HEADERS, rows), rows: rows.length, skippedMetrics: [...new Set(skipped)], lacking };
 }
 /** ผู้ชมเพจรายวัน (Unique viewers) */
 export async function fetchViewersCsv(month: string, cfg = metaConfig(), upTo?: string) {
@@ -199,7 +207,7 @@ export async function runMetaSync(month: string, actor: string, upTo = yesterday
   });
   else parts.push({ part: "Facebook Ads", status: "skip", message: "ยังไม่ได้ตั้ง META_AD_ACCOUNT_ID" });
   if (cfg.page) {
-    await guard("โพสต์ Facebook Page", async () => { const f = await fetchPostsCsv(month, cfg, upTo); const r = await commit("โพสต์ Facebook Page", "fb_page", f, month); if (f.skippedMetrics.length) r.message = `${r.message ? r.message + " · " : ""}Meta ไม่มีตัวชี้วัด: ${f.skippedMetrics.join(", ")}`; return r; });
+    await guard("โพสต์ Facebook Page", async () => { const f = await fetchPostsCsv(month, cfg, upTo); const r = await commit("โพสต์ Facebook Page", "fb_page", f, month); if (f.skippedMetrics.length) r.message = `${r.message ? r.message + " · " : ""}Meta ไม่มีตัวชี้วัด: ${f.skippedMetrics.join(", ")}`; if (f.lacking.length) r.message = `${r.message ? r.message + " · " : ""}ไม่ได้ยอด${f.lacking.map((x) => x === "comments" ? "คอมเมนต์" : "รีแอ็กชัน").join("/")} (token ยังไม่มีสิทธิ์ pages_read_user_content)`; return r; });
     await guard("ผู้ชมเพจรายวัน", async () => commit("ผู้ชมเพจรายวัน", "fb_page_viewers", await fetchViewersCsv(month, cfg, upTo), month, { reportStart: rg.start, reportEnd: rg.end }));
   } else parts.push({ part: "Facebook Page", status: "skip", message: "ยังไม่ได้ตั้ง META_PAGE_ID" });
   const result = { month, at: new Date().toISOString(), by: actor, parts };

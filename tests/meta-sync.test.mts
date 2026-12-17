@@ -15,7 +15,7 @@ const t = async (name: string, fn: () => Promise<void> | void) => { await fn(); 
 const rowsOf = (tab: string) => { const v = tabs.get(tab)!.rows as string[][]; return v.slice(1).map((r) => Object.fromEntries(v[0].map((h, i) => [h, String(r[i] ?? "")]))); };
 
 // Graph API จำลอง
-const calls: string[] = []; let badMetric = false, tokenExpired = false;
+const calls: string[] = []; let badMetric = false, tokenExpired = false, noUserContent = false;
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 M.setMetaFetchForTest(async (url) => {
   const u = new URL(url); calls.push(u.pathname + "?" + [...u.searchParams.keys()].filter((k) => k !== "access_token").join(","));
@@ -33,6 +33,7 @@ M.setMetaFetchForTest(async (url) => {
   if (p === "999") return J({ name: "บุรีรัมย์น่าอยู่", access_token: "PAGE_TOKEN" });
   if (p === "999/posts") {
     assert.equal(u.searchParams.get("access_token"), "PAGE_TOKEN", "อ่านโพสต์ด้วย page token");
+    if (noUserContent && /comments/.test(u.searchParams.get("fields") ?? "")) return J({ error: { code: 10, message: "(#10) This endpoint requires the 'pages_read_user_content' permission" } }, 403);
     return J({ data: [
       { id: "999_501", created_time: "2026-11-05T03:00:00+0000", message: "บ้านใหม่ใจกลางเมือง\nรายละเอียด, ราคา \"พิเศษ\"", permalink_url: "https://www.facebook.com/999/posts/501", status_type: "added_photos", shares: { count: 4 }, comments: { summary: { total_count: 6 } }, reactions: { summary: { total_count: 120 } } },
       { id: "999_502", created_time: "2026-11-20T12:30:00+0000", message: "คลิปรีวิว", permalink_url: "https://www.facebook.com/reel/502", status_type: "added_video", comments: { summary: { total_count: 0 } }, reactions: { summary: { total_count: 15 } } },
@@ -107,6 +108,14 @@ await t("ดึงรายวัน: ชุดโฆษณาวันใหม
   assert.equal(dec().length, 2, "เหลือเฉพาะชุดล่าสุด"); assert.ok(dec().every((x) => x.report_end === "2026-12-06"));
   assert.ok(rowsOf("META_ADS").some((x) => x.report_start === "2026-11-01" && x.report_end === "2026-11-30"), "เดือนก่อนไม่ถูกแตะ");
   await assert.rejects(M.runMetaSync("2026-12", "x", "2026-11-30"), /ยังไม่มีวันที่จบแล้ว/);
+});
+await t("token ไม่มีสิทธิ์ pages_read_user_content → ยังได้โพสต์ + ยอดวิว/รีแอ็กชัน ช่องคอมเมนต์ว่าง และแจ้งในผล", async () => {
+  noUserContent = true;
+  const f = await M.fetchPostsCsv("2026-11"); assert.equal(f.rows, 2); assert.deepEqual(f.lacking, ["comments"]);
+  const tb = P.parseInput(f.csv), cells = tb.records.find((x) => x.cells[0] === "501")!.cells;
+  const row = Object.fromEntries(tb.headers.map((h, i) => [h, cells[i]]));
+  assert.equal(String(row["Views"]), "5000"); assert.equal(String(row["Reactions"]), "120"); assert.equal(row["Comments"], ""); assert.equal(row["Reactions, Comments and Shares"], "");
+  noUserContent = false;
 });
 await t("Meta ไม่รู้จักตัวชี้วัดบางตัว → ข้ามตัวนั้น ใช้ตัวที่เหลือ และแจ้งในผล", async () => {
   badMetric = true;
