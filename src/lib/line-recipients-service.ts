@@ -1,5 +1,5 @@
 import { getD1, type D1Like } from "./d1";
-import { LC_TAB, LINK_CODE_MINUTES, LR_DDL, LR_KEYS, LR_SECTIONS, LR_TAB, factyAddUrl, parseLrSections } from "./line-recipients";
+import { LC_TAB, LINK_CODE_MINUTES, LR_DDL, LR_KEYS, LR_SECTIONS, LR_TAB, factyAddUrl, factyQrUrl, parseLrSections } from "./line-recipients";
 import { parsePositions, positionLabel } from "./perf";
 
 /** ผู้รับสรุปทีมทาง LINE — ดูคำอธิบายใน line-recipients.ts */
@@ -84,7 +84,7 @@ export async function unlinkRecipient(email: string, by: string, now = new Date(
 export async function myLineStatus(email: string) {
   const d = await db();
   const r = (await rows<RecRow>(d, `SELECT email, line_user_id, line_name, sections, active, followed, linked_at FROM "${LR_TAB}" WHERE email = ?`, norm(email)))[0];
-  return { linked: !!r?.line_user_id, lineName: r?.line_name ?? "", followed: r ? !!Number(r.followed) : true, sections: parseLrSections(r?.sections), active: r ? !!Number(r.active) : false, addUrl: factyAddUrl(process.env.FACTY_LINE_ID) };
+  return { linked: !!r?.line_user_id, lineName: r?.line_name ?? "", followed: r ? !!Number(r.followed) : true, sections: parseLrSections(r?.sections), active: r ? !!Number(r.active) : false, addUrl: factyAddUrl(process.env.FACTY_LINE_ID), qrUrl: factyQrUrl(process.env.FACTY_LINE_ID) };
 }
 
 /** สร้างรหัส 6 หลัก อายุ 10 นาที (สร้างใหม่ = รหัสเก่าของคนนี้ใช้ไม่ได้) */

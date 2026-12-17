@@ -26,6 +26,12 @@ export const LR_DDL = [
   `CREATE TABLE IF NOT EXISTS "${LC_TAB}" (code TEXT PRIMARY KEY, email TEXT NOT NULL, expires_at TEXT NOT NULL, created_at TEXT NOT NULL)`,
 ];
 
+/** รูป QR แอดเพื่อน OA Facty (บริการ QR ของ LINE) — ไม่ได้ตั้ง FACTY_LINE_ID = null */
+export const factyQrUrl = (basicId: string | undefined | null): string | null => {
+  const id = String(basicId ?? "").trim().replace(/^@/, "");
+  if (!/^[0-9a-z._-]{3,40}$/i.test(id)) return null;
+  return `https://qr-official.line.me/sid/L/${encodeURIComponent(id)}.png`;
+};
 /** ลิงก์แอดเพื่อน OA Facty จาก Basic ID (เช่น @123abcd) — ไม่ได้ตั้ง = null */
 export const factyAddUrl = (basicId: string | undefined | null): string | null => {
   const id = String(basicId ?? "").trim();

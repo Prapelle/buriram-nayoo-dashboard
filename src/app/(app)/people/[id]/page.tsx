@@ -6,6 +6,7 @@ import { canViewPerson, isSuperAdmin, normEmail } from "@/lib/people-guard";
 import { getPerfSettings } from "@/lib/perf-service";
 import { positionLabel } from "@/lib/perf";
 import { PersonTabs } from "@/components/PersonTabs";
+import { LineLink } from "@/components/LineLink";
 
 /** หน้าของแต่ละคน: Super Admin หรือเจ้าตัวเท่านั้น (คนอื่น → หน้าของตัวเอง) */
 export default async function PersonPage({ params }: { params: Promise<{ id: string }> }) {
@@ -23,6 +24,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
         <h1 className="break-all text-[26px] font-bold tracking-tight">{name}</h1>
         <p className="text-sm text-slate-500">{positions.length ? positions.join(" · ") + " · " : ""}ข้อมูลในหน้านี้เห็นเฉพาะเจ้าตัวและผู้บริหาร</p>
       </div>
+      {viewer.email === target && <LineLink variant="card" />}
       <PersonTabs email={target} />
     </section>
   );

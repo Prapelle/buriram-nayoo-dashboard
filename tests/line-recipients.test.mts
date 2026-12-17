@@ -52,6 +52,7 @@ await assert.rejects(S.unlinkRecipient("minta@x.com", "boss@x.com"), /ยัง�
 // 6) ลิงก์แอดเพื่อน
 assert.equal(L.factyAddUrl("@123abcd"), "https://line.me/R/ti/p/%40123abcd");
 assert.equal(L.factyAddUrl("123abcd"), "https://line.me/R/ti/p/%40123abcd");
+assert.equal(L.factyQrUrl("@123abcd"), "https://qr-official.line.me/sid/L/123abcd.png"); assert.equal(L.factyQrUrl(""), null);
 assert.equal(L.factyAddUrl(""), null);
 assert.equal(L.factyAddUrl("<script>"), null);
 
