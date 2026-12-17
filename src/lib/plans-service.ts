@@ -58,6 +58,7 @@ function shapePlan(p: Row, t: Record<string, Tab>, finance: boolean, cardsBy: Ma
 }
 
 export async function listPlans(viewer: Viewer) {
+  const evP = eventNames(); // อ่านพร้อมกับตารางแผน (17/12/2026)
   const t = await load(["CONTENT_CARDS", "CONTENT_MEMBERS"]);
   const finance = seesFinance(normRole(viewer.role) ?? "observer");
   const plans = t[PLANS_TAB].rows.filter((p) => p.plan_id);
@@ -71,7 +72,7 @@ export async function listPlans(viewer: Viewer) {
   const order = (p: Row) => (p.status === "เสร็จ" || p.status === "ยกเลิก" ? "1" : "0") + p.start_date;
   return {
     plans: plans.sort((a, b) => order(a).localeCompare(order(b))).map((p) => shapePlan(p, t, finance, cardsBy, cmt, acc)),
-    users, statuses: [...PLAN_STATUS], taskStatuses: [...TASK_STATUS], events: await eventNames(),
+    users, statuses: [...PLAN_STATUS], taskStatuses: [...TASK_STATUS], events: await evP,
     canManage: canManagePlans(viewer), canComment: normRole(viewer.role) !== "observer", me: lc(viewer.email), today: todayBkk(),
   };
 }
