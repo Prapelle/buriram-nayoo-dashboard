@@ -22,7 +22,7 @@ M.setMetaFetchForTest(async (url) => {
   if (tokenExpired) return J({ error: { message: "Error validating access token", code: 190 } }, 400);
   const p = u.pathname.replace(/^\/v\d+\.\d+\//, "");
   if (p === "act_111/insights") {
-    if (!u.searchParams.has("after")) { assert.equal(u.searchParams.get("level"), "ad"); assert.deepEqual(JSON.parse(u.searchParams.get("time_range")!), { since: "2026-11-01", until: "2026-11-30" }); }
+    if (!u.searchParams.has("after")) { assert.equal(u.searchParams.get("level"), "ad"); const tr = JSON.parse(u.searchParams.get("time_range")!); assert.match(tr.since, /^2026-1[0-2]-01$/); assert.ok(tr.until >= tr.since, "ช่วงวันที่ถูกต้อง"); }
     if (!u.searchParams.has("after")) return J({ data: [
       { ad_id: "a1", ad_name: "บ้านเดี่ยว-ลีด", adset_name: "Buriram 25-45", campaign_name: "Lead Nov", account_name: "NAYOO Ads", spend: "1500.50", impressions: "40000", reach: "20000", clicks: "800", cpc: "1.88", quality_ranking: "AVERAGE", engagement_rate_ranking: "ABOVE_AVERAGE", conversion_rate_ranking: "AVERAGE", attribution_setting: "7d_click_1d_view", results: [{ indicator: "actions:onsite_conversion.messaging_conversation_started_7d", values: [{ value: "45" }] }], cost_per_result: [{ indicator: "x", values: [{ value: "33.34" }] }] },
     ], paging: { next: `${u.origin}${u.pathname}?after=2&access_token=x` } });
@@ -55,6 +55,10 @@ await t("ช่วงเดือนตามเวลาไทย · เดื�
   assert.equal(M.mdyTime("2026-11-05T03:00:00+0000"), "11/05/2026 10:00");
   assert.equal(M.toCsv(["a", "b"], [["x,y", 'say "hi"']]), 'a,b\n"x,y","say ""hi"""');
   assert.throws(() => M.monthRange("2026-13"), /YYYY-MM/);
+  assert.deepEqual(M.monthRange("2026-12", "2026-12-05"), { start: "2026-12-01", end: "2026-12-05", sinceUnix: Date.UTC(2026, 11, 1) / 1000 - 25200, untilUnix: Date.UTC(2026, 11, 6) / 1000 - 25200 }, "ดึงรายวัน: ต้นเดือน → เมื่อวาน");
+  assert.equal(M.monthRange("2026-11", "2026-12-05").end, "2026-11-30", "เดือนที่ผ่านไปแล้ว = ครบเดือน");
+  assert.equal(M.yesterdayBkk(new Date("2026-11-30T22:00:00Z")), "2026-11-30", "Cron 05:00 วันที่ 1 ธ.ค. → เมื่อวาน 30 พ.ย. (ดึง พ.ย. ครบเดือน)");
+  assert.equal(M.yesterdayBkk(new Date("2026-12-16T22:00:00Z")), "2026-12-16");
 });
 await t("ยังไม่ตั้งค่า → ไม่ดึง · ตั้งแล้วอ่านค่าถูก (act_ เติมให้)", async () => {
   await assert.rejects(M.runMetaSync("2026-11", "x"), /META_ACCESS_TOKEN/);
@@ -93,6 +97,16 @@ await t("ดึงซ้ำวันเดียวกัน → ข้าม (�
   const n = rowsOf("META_ADS").length;
   const r = await M.runMetaSync("2026-11", "admin@example.com");
   assert.equal(r.parts[0].status, "skip"); assert.equal(rowsOf("META_ADS").length, n);
+});
+await t("ดึงรายวัน: ชุดโฆษณาวันใหม่ (ช่วงยาวขึ้น) แทนที่ชุดเมื่อวานของเดือนเดียวกัน ยอดไม่นับซ้ำ · ไม่แตะไฟล์ที่คนนำเข้าเอง", async () => {
+  const dec = () => rowsOf("META_ADS").filter((x) => x.report_start === "2026-12-01");
+  const r1 = await M.runMetaSync("2026-12", "cron", "2026-12-05"); assert.equal(r1.parts[0].status, "ok", JSON.stringify(r1.parts[0]));
+  assert.equal(dec().length, 2); assert.ok(dec().every((x) => x.report_end === "2026-12-05"));
+  const r2 = await M.runMetaSync("2026-12", "cron", "2026-12-06"); assert.equal(r2.parts[0].status, "ok");
+  assert.match(r2.parts[0].message ?? "", /แทนที่ข้อมูลรอบก่อน/);
+  assert.equal(dec().length, 2, "เหลือเฉพาะชุดล่าสุด"); assert.ok(dec().every((x) => x.report_end === "2026-12-06"));
+  assert.ok(rowsOf("META_ADS").some((x) => x.report_start === "2026-11-01" && x.report_end === "2026-11-30"), "เดือนก่อนไม่ถูกแตะ");
+  await assert.rejects(M.runMetaSync("2026-12", "x", "2026-11-30"), /ยังไม่มีวันที่จบแล้ว/);
 });
 await t("Meta ไม่รู้จักตัวชี้วัดบางตัว → ข้ามตัวนั้น ใช้ตัวที่เหลือ และแจ้งในผล", async () => {
   badMetric = true;

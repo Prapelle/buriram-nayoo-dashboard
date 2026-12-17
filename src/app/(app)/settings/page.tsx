@@ -24,7 +24,7 @@ export default async function SettingsPage() {
       <p className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-3 text-sm text-slate-600">อีเวนต์ (เอกสารบัญชี) · วันจัดอีเวนต์บริษัท · วันหยุดบริษัท · สิ่งที่รอจากลูกค้า ย้ายไปที่ <Link href="/settings/company" className="font-medium text-brand-700 underline">งาน Admin → ข้อมูลบริษัท</Link> (Admin แก้ได้)</p>
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="mb-1 font-semibold">ดึงข้อมูล Facebook อัตโนมัติ</h2>
-        <p className="mb-4 text-sm text-slate-600">ทุกวันที่ 1 เวลา 08:00 น. ระบบดึง Facebook Ads (ระดับแอด) · โพสต์เพจที่ลงในเดือนที่แล้ว (ยอดสะสม) · ผู้ชมเพจรายวัน แล้วนำเข้าเหมือนนำเข้า CSV (ดูได้ใน ประวัติการนำเข้า และลบทั้งชุดได้)</p>
+        <p className="mb-4 text-sm text-slate-600">ทุกวัน 05:00 น. ระบบดึงข้อมูลตั้งแต่วันที่ 1 ของเดือนถึงเมื่อวาน (วันที่ 1 = เดือนที่แล้วครบเดือน): Facebook Ads (ระดับแอด · แทนที่ชุดของวันก่อน ยอดไม่นับซ้ำ) · โพสต์เพจที่ลงในเดือนนั้น (ยอดสะสม) · ผู้ชมเพจรายวัน แล้วนำเข้าเหมือนนำเข้า CSV (ดูได้ใน ประวัติการนำเข้า และลบทั้งชุดได้)</p>
         <MetaSync />
       </div>
       <div className="rounded-xl border border-slate-200 bg-white p-5">

@@ -1,6 +1,6 @@
 /**
  * ดึงข้อมูล Facebook Ads + Facebook Page จาก Meta Graph API อัตโนมัติ (2/12/2026)
- * - ทำงานทุกวันที่ 1 ของเดือน (Cron ใน worker.ts) ดึงข้อมูล "เดือนที่แล้ว" · Super Admin กดดึงเองได้ที่ ตั้งค่าระบบ
+ * - ทำงานทุกวัน 05:00 น. (Cron ใน worker.ts · 17/12/2026) ดึงเดือนของเมื่อวาน ตั้งแต่วันที่ 1 ถึงเมื่อวาน (เดิม: วันที่ 1 ดึงเดือนที่แล้ว) · Super Admin กดดึงเองได้ที่ ตั้งค่าระบบ
  * - แปลงเป็นไฟล์รูปแบบเดียวกับที่ส่งออกจาก Meta แล้วนำเข้าผ่านระบบนำเข้า CSV เดิม (กันซ้ำ / ประวัติการนำเข้า / ลบทั้งชุดได้)
  *   · Facebook Ads (ระดับแอด ทั้งเดือน) → META_ADS
  *   · โพสต์เพจที่ลงในเดือนนั้น (ยอดสะสม Lifetime ณ วันที่ดึง) → FB_PAGE_POSTS
@@ -8,8 +8,8 @@
  * - ตั้งค่า (Cloudflare → Worker → Variables and Secrets): META_ACCESS_TOKEN (Secret: System User token)
  *   · META_AD_ACCOUNT_ID (เช่น act_1234567890) · META_PAGE_ID (ตัวเลข ID เพจ) · META_GRAPH_VERSION (ไม่บังคับ ค่าเริ่ม v25.0)
  */
-import { appendRows, readTab, toRow, updateById } from "./sheets";
-import { runCommit, HttpError } from "./import/service";
+import { appendRows, readTab, readTabs, toRow, updateById } from "./sheets";
+import { deleteBatchData, runCommit, HttpError } from "./import/service";
 import { writeAudit } from "./audit";
 import { logError } from "./log";
 
@@ -61,11 +61,17 @@ async function allPages(first: Json, max = 40): Promise<Json[]> {
 }
 
 // ---------- ช่วงเวลา (เวลาไทย) ----------
-export function monthRange(month: string) {
+/** ช่วงวันของเดือน · upTo (YYYY-MM-DD) = ตัดปลายไม่เกินวันนั้น (ดึงรายวัน: ต้นเดือน → เมื่อวาน · 17/12/2026) */
+export function monthRange(month: string, upTo?: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new MetaError("เดือนต้องเป็นรูปแบบ YYYY-MM", "BAD_MONTH");
   const [y, m] = month.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return { start: `${month}-01`, end: `${month}-${String(last).padStart(2, "0")}`, sinceUnix: Date.UTC(y, m - 1, 1) / 1000 - 7 * 3600, untilUnix: Date.UTC(y, m, 1) / 1000 - 7 * 3600 };
+  const full = `${month}-${String(last).padStart(2, "0")}`;
+  const end = upTo && /^\d{4}-\d{2}-\d{2}$/.test(upTo) && upTo >= `${month}-01` && upTo < full ? upTo : full;
+  const endNext = Date.parse(end + "T00:00:00Z") + 864e5; // เที่ยงคืนวันถัดไป (เวลาไทย)
+  return { start: `${month}-01`, end, sinceUnix: Date.UTC(y, m - 1, 1) / 1000 - 7 * 3600, untilUnix: endNext / 1000 - 7 * 3600 };
 }
+/** เมื่อวาน (เวลาไทย) — รอบรายวันดึงเดือนของเมื่อวาน ตั้งแต่วันที่ 1 ถึงเมื่อวาน (วันที่ 1 = เดือนที่แล้วครบเดือน) */
+export function yesterdayBkk(now = new Date()) { return new Date(now.getTime() + 7 * 3600_000 - 864e5).toISOString().slice(0, 10); }
 export function previousMonth(now = new Date()) {
   const bkk = new Date(now.getTime() + 7 * 3600_000), y = bkk.getUTCFullYear(), m = bkk.getUTCMonth(); // m = เดือนนี้ (0-11)
   return m === 0 ? `${y - 1}-12` : `${y}-${String(m).padStart(2, "0")}`;
@@ -85,8 +91,8 @@ const firstResult = (v: unknown) => { const r = (Array.isArray(v) ? v[0] : undef
 const money = (minor: unknown) => (minor === undefined || minor === null || minor === "" ? "" : String(Number(minor) / 100));
 export const ADS_HEADERS = ["Reporting starts", "Reporting ends", "Campaign name", "Ad set name", "Ad name", "Account name", "Ad delivery", "Attribution setting", "Results", "Result indicator", "Cost per results",
   "Ad set budget", "Ad set budget type", "Amount spent (THB)", "Impressions", "Reach", "Clicks (all)", "CPC (all)", "Ends", "Bid type", "Quality ranking", "Engagement rate ranking", "Conversion rate ranking"];
-export async function fetchAdsCsv(month: string, cfg = metaConfig()) {
-  const r = monthRange(month);
+export async function fetchAdsCsv(month: string, cfg = metaConfig(), upTo?: string) {
+  const r = monthRange(month, upTo);
   const insights = await allPages(await graph(`${cfg.ads}/insights`, {
     level: "ad", time_range: JSON.stringify({ since: r.start, until: r.end }), limit: "500",
     fields: "ad_id,ad_name,adset_name,campaign_name,account_name,spend,impressions,reach,clicks,cpc,quality_ranking,engagement_rate_ranking,conversion_rate_ranking,results,cost_per_result,attribution_setting,date_start,date_stop",
@@ -113,8 +119,8 @@ export const POST_HEADERS = ["Post ID", "Page ID", "Page name", "Title", "Descri
 /** ตัวชี้วัดโพสต์ (ชื่อใหม่หลัง Meta เลิก post_impressions_* ปี 2026) — ตัวไหนใช้ไม่ได้จะข้ามไป */
 export const POST_METRICS = ["post_media_view", "post_total_media_view_unique", "post_clicks_by_type"];
 const POST_TYPE: Record<string, string> = { added_photos: "Photo", added_video: "Video", shared_story: "Link", mobile_status_update: "Text", created_event: "Event", published_story: "Text" };
-export async function fetchPostsCsv(month: string, cfg = metaConfig()) {
-  const r = monthRange(month), pg = await pageToken(cfg);
+export async function fetchPostsCsv(month: string, cfg = metaConfig(), upTo?: string) {
+  const r = monthRange(month, upTo), pg = await pageToken(cfg);
   const posts = await allPages(await graph(`${cfg.page}/posts`, {
     since: String(r.sinceUnix), until: String(r.untilUnix), limit: "100",
     fields: "id,created_time,message,permalink_url,status_type,shares,comments.summary(true).limit(0),reactions.summary(true).limit(0)",
@@ -153,8 +159,8 @@ export async function fetchPostsCsv(month: string, cfg = metaConfig()) {
   return { csv: toCsv(POST_HEADERS, rows), rows: rows.length, skippedMetrics: [...new Set(skipped)] };
 }
 /** ผู้ชมเพจรายวัน (Unique viewers) */
-export async function fetchViewersCsv(month: string, cfg = metaConfig()) {
-  const r = monthRange(month), pg = await pageToken(cfg);
+export async function fetchViewersCsv(month: string, cfg = metaConfig(), upTo?: string) {
+  const r = monthRange(month, upTo), pg = await pageToken(cfg);
   const j = await graph(`${cfg.page}/insights`, { metric: "page_total_media_view_unique", period: "day", since: String(r.sinceUnix), until: String(r.untilUnix + 86400) }, pg.token, cfg.ver);
   const vals = (((j.data as Json[]) ?? [])[0]?.values as { value: number; end_time: string }[]) ?? [];
   // end_time = สิ้นวันตามเวลาแปซิฟิก → วันของค่านั้น = end_time − 1 วัน
@@ -175,22 +181,40 @@ async function commit(part: string, specId: string, file: { csv: string; rows: n
   }
 }
 
-export async function runMetaSync(month: string, actor: string) {
+/**
+ * ดึง + นำเข้า เดือนหนึ่ง · ตัดปลายที่เมื่อวานเสมอ (วันนี้ยังไม่จบ) — เดือนที่ผ่านไปแล้วได้ครบเดือน
+ * โฆษณา: รายงานช่วง ต้นเดือน → เมื่อวาน · หลังนำเข้าสำเร็จ ลบชุดที่ระบบดึงไว้ก่อนหน้าของเดือนเดียวกัน (ช่วงสั้นกว่า) กันยอดนับซ้ำ
+ */
+export async function runMetaSync(month: string, actor: string, upTo = yesterdayBkk()) {
   const cfg = metaConfig();
   if (!cfg.ready) throw new MetaError("ยังไม่ได้ตั้งค่า META_ACCESS_TOKEN", "NOT_CONFIGURED");
-  monthRange(month);
+  const rg = monthRange(month, upTo);
+  if (rg.start > upTo) throw new MetaError(`เดือน ${month} ยังไม่มีวันที่จบแล้ว — ดึงได้ตั้งแต่พรุ่งนี้`, "BAD_MONTH");
   const parts: PartResult[] = [];
   const guard = async (part: string, fn: () => Promise<PartResult>) => { try { parts.push(await fn()); } catch (e) { logError(`meta-sync.${part}`, e); parts.push({ part, status: "error", message: e instanceof Error ? e.message : String(e) }); } };
-  if (cfg.ads) await guard("Facebook Ads", async () => { const f = await fetchAdsCsv(month, cfg); return commit("Facebook Ads", "fb_ads", f, month, { reportStart: f.start, reportEnd: f.end }); });
+  if (cfg.ads) await guard("Facebook Ads", async () => {
+    const f = await fetchAdsCsv(month, cfg, upTo); const r = await commit("Facebook Ads", "fb_ads", f, month, { reportStart: f.start, reportEnd: f.end });
+    if (r.status === "ok") { const n = await dropOlderAdsBatches(f.start, f.end); if (n) r.message = `แทนที่ข้อมูลรอบก่อนของเดือนนี้ ${n} ชุด`; }
+    return r;
+  });
   else parts.push({ part: "Facebook Ads", status: "skip", message: "ยังไม่ได้ตั้ง META_AD_ACCOUNT_ID" });
   if (cfg.page) {
-    await guard("โพสต์ Facebook Page", async () => { const f = await fetchPostsCsv(month, cfg); const r = await commit("โพสต์ Facebook Page", "fb_page", f, month); if (f.skippedMetrics.length) r.message = `${r.message ? r.message + " · " : ""}Meta ไม่มีตัวชี้วัด: ${f.skippedMetrics.join(", ")}`; return r; });
-    await guard("ผู้ชมเพจรายวัน", async () => { const r = monthRange(month); return commit("ผู้ชมเพจรายวัน", "fb_page_viewers", await fetchViewersCsv(month, cfg), month, { reportStart: r.start, reportEnd: r.end }); });
+    await guard("โพสต์ Facebook Page", async () => { const f = await fetchPostsCsv(month, cfg, upTo); const r = await commit("โพสต์ Facebook Page", "fb_page", f, month); if (f.skippedMetrics.length) r.message = `${r.message ? r.message + " · " : ""}Meta ไม่มีตัวชี้วัด: ${f.skippedMetrics.join(", ")}`; return r; });
+    await guard("ผู้ชมเพจรายวัน", async () => commit("ผู้ชมเพจรายวัน", "fb_page_viewers", await fetchViewersCsv(month, cfg, upTo), month, { reportStart: rg.start, reportEnd: rg.end }));
   } else parts.push({ part: "Facebook Page", status: "skip", message: "ยังไม่ได้ตั้ง META_PAGE_ID" });
   const result = { month, at: new Date().toISOString(), by: actor, parts };
   await saveLast(result);
   await writeAudit(actor, "meta_sync", "import", month, parts.map((p) => `${p.part}: ${p.status}${p.rows !== undefined ? ` ${p.rows} แถว` : ""}${p.message ? ` (${p.message.slice(0, 80)})` : ""}`).join(" · "));
   return result;
+}
+
+/** ลบชุดโฆษณาที่ระบบดึงไว้ก่อนหน้า (เดือนเดียวกัน เริ่มวันเดียวกัน แต่จบก่อน) — ไม่แตะไฟล์ที่คนนำเข้าเอง */
+async function dropOlderAdsBatches(start: string, end: string): Promise<number> {
+  const { IMPORT_BATCHES: B } = await readTabs(["IMPORT_BATCHES"]);
+  const old = B.rows.filter((b) => b.status === "success" && b.report_type === "fb_ads" && b.uploaded_by === META_ACTOR && b.report_start === start && b.report_end && b.report_end < end);
+  let n = 0;
+  for (const b of old) { try { await deleteBatchData(b.batch_id, META_ACTOR, true); n++; } catch (e) { if (!(e instanceof HttpError && e.code === "ALREADY_DELETED")) logError("meta-sync.dropOlder", e); } }
+  return n;
 }
 
 /** ทดสอบการเชื่อมต่อ: ชื่อบัญชีโฆษณา / ชื่อเพจ (ไม่นำเข้าอะไร) */

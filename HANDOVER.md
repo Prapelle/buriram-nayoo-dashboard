@@ -208,7 +208,7 @@
   - ยืนยันรับเงินที่ใบที่มีบรรทัดค่าคอม (รวมมัดจำ) หรือเลือก Lead ทีหลังในสายที่รับเงินแล้ว → Lead ผู้ขายย้ายเป็น "ขายแล้ว" ผ่าน `changeLeadStatus` (มีประวัติสถานะ/แจ้งเตือนเหมือนลากเอง) (`markSellersSold`)
 
 ### 4.10 ดึงข้อมูล Facebook อัตโนมัติ (2/12/2026)
-- `worker.ts` = จุดเริ่มของ Worker (OpenNext + `scheduled`) · Cron `0 1 1 * *` → POST `/api/cron/meta-sync` ภายใน Worker พร้อม `x-cron-key` = HMAC(AUTH_SECRET, "nayoo-cron") (`src/lib/cron-key.ts`)
+- `worker.ts` = จุดเริ่มของ Worker (OpenNext + `scheduled`) · Cron `0 22 * * *` (05:00 น. ไทย ทุกวัน · 17/12/2026) → POST `/api/cron/meta-sync` ภายใน Worker พร้อม `x-cron-key` = HMAC(AUTH_SECRET, "nayoo-cron") (`src/lib/cron-key.ts`)
 - `src/lib/meta-sync.ts`: Graph API → สร้าง CSV รูปแบบเดียวกับไฟล์ส่งออก Meta → `runCommit` ของระบบนำเข้าเดิม (กันซ้ำ / ประวัติ / ลบทั้งชุด) · ส่วนไหนล้มไม่กระทบส่วนอื่น · ผลล่าสุดใน APP_CONFIG `meta_sync_last` + Audit `meta_sync`
 - ตั้งค่า: `META_ACCESS_TOKEN` (Secret, System User token) · `META_AD_ACCOUNT_ID` · `META_PAGE_ID` · ขั้นตอนใน SETUP.md · หน้า ตั้งค่าระบบ มีปุ่มทดสอบ / ดึงเอง (Super Admin, `/api/admin/meta-sync`)
 
@@ -344,7 +344,7 @@ Master Prompt "ระบบทีม" เฟส 0–6 · รายละเอ�
 ### 9.5 Cron (worker.ts · wrangler.jsonc)
 | เวลา | cron | งาน |
 |---|---|---|
-| ทุกวันที่ 1 08:00 | `0 1 1 * *` | ดึง Meta (เดิม) |
+| ทุกวัน 05:00 | `0 22 * * *` | ดึง Meta ต้นเดือน → เมื่อวาน (17/12/2026) |
 | ทุกวัน 08:00 | `0 1 * * *` | `/api/cron/team-daily`: วันที่ 1 เชิญเพิ่มหัวข้อ 1:1 · วันที่ 7 เตือนผู้บริหารว่ายังไม่ได้คุยกับใคร · ข้อตกลงครบกำหนดอีก 3 วัน |
 | ทุก 15 นาที | `*/15 * * * *` | `/api/cron/calendar`: เตือน 08:00 วันนัด + ก่อนเริ่ม · โน้ตตั้งเวลา · ลองส่ง Google Calendar ซ้ำ |
 
