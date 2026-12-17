@@ -24,11 +24,19 @@ export const DEV_COLUMNS = ["developer_id", "dev_code", "company_name", "project
   "kind", // ต่อท้าย 1/11/2026: developer (ว่าง = developer) / home_builder
   "next_follow_up_time"]; // ต่อท้าย 12/12/2026: เวลาติดต่อครั้งถัดไป (ไม่บังคับ HH:MM)
 /** ประเภทลูกค้า (1/11/2026): Developer (โครงการหมู่บ้าน) กับ Home Builder ใช้ระบบเดียวกัน แยกด้วยคอลัมน์ kind · Home Builder ไม่มีช่องโครงการ */
-export type DevKind = "developer" | "home_builder";
-export const DEV_KINDS: DevKind[] = ["developer", "home_builder"];
-export const kindOf = (d: { kind?: string }): DevKind => (d.kind === "home_builder" ? "home_builder" : "developer");
-export const parseKind = (v: unknown): DevKind => (v === "home_builder" ? "home_builder" : "developer");
-export const KIND_LABEL: Record<DevKind, string> = { developer: "Developer", home_builder: "Home Builder" };
+/**
+ * ประเภทลูกค้า (แถวใน DEVELOPERS.kind) — developer (ค่าว่าง) / home_builder มีบอร์ดขายของตัวเอง
+ * ร้านค้า / บุคคล / อื่นๆ (17/12/2026) เป็นลูกค้าในระบบบัญชีอย่างเดียว ไม่ขึ้นในหน้า / บอร์ด Developer / Home Builder
+ */
+export type DevKind = "developer" | "home_builder" | "shop" | "person" | "other";
+export const DEV_KINDS: DevKind[] = ["developer", "home_builder"]; // ประเภทที่มีหน้า / บอร์ดขาย
+export const CUSTOMER_KINDS: DevKind[] = ["developer", "home_builder", "shop", "person", "other"];
+export const kindOf = (d: { kind?: string }): DevKind => ((CUSTOMER_KINDS as string[]).includes(d.kind ?? "") ? (d.kind as DevKind) : "developer");
+export const parseKind = (v: unknown): DevKind => (v === "home_builder" ? "home_builder" : "developer"); // API หน้า Developer / Home Builder
+export const parseCustomerKind = (v: unknown): DevKind => ((CUSTOMER_KINDS as unknown[]).includes(v) ? (v as DevKind) : "developer");
+export const isSalesKind = (d: { kind?: string }) => { const k = kindOf(d); return k === "developer" || k === "home_builder"; };
+export const KIND_LABEL: Record<DevKind, string> = { developer: "Developer", home_builder: "Home Builder", shop: "ร้านค้า", person: "บุคคล", other: "อื่นๆ" };
+const CODE_PREFIX: Record<DevKind, string> = { developer: "DV", home_builder: "HB", shop: "SH", person: "PS", other: "OT" };
 export const PROJECT_FIELDS = ["project_main", "project_sub1", "project_sub2"];
 export const DEV_EDITABLE = ["company_name", "project_main", "project_sub1", "project_sub2", "contact_name", "phone", "line_id", "tier", "nayoo_url", "staff", "status", "last_contacted_at", "next_follow_up_at", "remark", "notes", "last_contact_method", "next_follow_up_time"];
 export const PRODUCT_COLUMNS = ["product_id", "developer_id", "product", "start_date", "end_date", "price_thb", "notes", "created_by", "created_at", "updated_by", "updated_at",
@@ -61,7 +69,7 @@ export const normLine = (s: unknown) => String(s ?? "").trim().replace(/^@/, "")
 export const normName = (s: unknown) => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
 export function nextDevCode(codes: string[], kind: DevKind = "developer"): string {
-  const pre = kind === "home_builder" ? "HB" : "DV"; const re = new RegExp(`^${pre}-(\\d+)$`);
+  const pre = CODE_PREFIX[kind] ?? "DV"; const re = new RegExp(`^${pre}-(\\d+)$`);
   const max = codes.reduce((m, c) => { const x = re.exec(c); return x ? Math.max(m, Number(x[1])) : m; }, 0);
   return `${pre}-${String(max + 1).padStart(4, "0")}`;
 }
@@ -71,9 +79,9 @@ export function validateDev(input: Record<string, unknown>, kind: DevKind = "dev
   const errors: Record<string, string> = {};
   const rec: Dev = {};
   for (const k of DEV_EDITABLE) rec[k] = String(input[k] ?? "").trim();
-  if (kind === "home_builder") for (const k of PROJECT_FIELDS) rec[k] = ""; // Home Builder ไม่มีช่องโครงการ
+  if (kind !== "developer") for (const k of PROJECT_FIELDS) rec[k] = ""; // Home Builder / ร้านค้า / บุคคล / อื่นๆ ไม่มีช่องโครงการ
   rec.tier = rec.tier.toUpperCase();
-  if (kind === "home_builder" ? !rec.company_name : !rec.company_name && !rec.project_main) errors.company_name = kind === "home_builder" ? "กรอกชื่อบริษัท" : "กรอกชื่อบริษัทหรือชื่อโครงการหลักอย่างน้อย 1 ช่อง";
+  if (kind !== "developer" ? !rec.company_name : !rec.company_name && !rec.project_main) errors.company_name = kind !== "developer" ? "กรอกชื่อ" : "กรอกชื่อบริษัทหรือชื่อโครงการหลักอย่างน้อย 1 ช่อง";
   for (const [k, n] of Object.entries(LIMITS)) if ((rec[k] ?? "").length > n) errors[k] = `${LABEL[k]} ยาวเกิน ${n} ตัวอักษร`;
   if (rec.tier && !TIERS.includes(rec.tier)) errors.tier = "Tier ต้องเป็น A–E";
   if (rec.phone && normPhone(rec.phone).length < 9) errors.phone = "เบอร์โทรไม่ถูกต้อง";

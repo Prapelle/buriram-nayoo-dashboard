@@ -9,7 +9,7 @@ import {
   calcTotals, checklistOf, payableOf, CUSTOMER_COLUMNS, DOC_COLUMNS, DOC_LABEL, FILE_COLUMNS, FILE_TYPES, JOB_COLUMNS, JOB_STATUS, LINE_COLUMNS, MANUAL_STATUS, MAX_FILE_BYTES, missingDates, nextDocNo, nextJobCode, NEXT_TYPES, parseSeller,
   PAYMENT_COLUMNS, DOC_TYPES, PRODUCT_GROUPS, isCommissionProduct, MAX_EVENT_NAME, addDays, DEFAULT_DUE_DAYS, validateCustomer, round2, statusFromPaid, validateDoc, validatePayment, type Customer, type DocType, type Rec,
 } from "./account";
-import { kindOf, PRODUCT_CATEGORIES, todayBkk, validateProduct, DEV_COLUMNS } from "./developers";
+import { kindOf, PRODUCT_CATEGORIES, todayBkk, validateProduct, DEV_COLUMNS, parseCustomerKind } from "./developers";
 import { normRole } from "./roles";
 import { productTypesOf, saveProduct, deleteProduct as deleteDevProduct, saveDeveloper, deleteDeveloper, DevError, addProductType, recordPaidClose } from "./developers-service";
 import { casWrite, dedupeCode } from "./row-guard";
@@ -514,7 +514,7 @@ export async function saveCustomer(input: Record<string, unknown>, actor: string
     if (!row) throw new AccError(404, "ไม่พบลูกค้านี้ (อาจถูกลบไปแล้ว)", "NOT_FOUND");
     base = pick(DEV_COLUMNS, row);
   }
-  const kind = id ? kindOf(base) : (v.rec.kind as "developer" | "home_builder");
+  const kind = id ? kindOf(base) : parseCustomerKind(v.rec.kind);
   let dev;
   try {
     // แก้ไข: ส่งค่าเดิมของทุกช่องไปด้วย (หน้านี้แก้แค่ชื่อ/ผู้ติดต่อ/เบอร์) ไม่ให้ช่องอื่นของ Developer ถูกล้าง

@@ -362,6 +362,21 @@ await t("10/11/2026: ชำระเต็มโดยไม่เคยลา�
   const q2 = await mk(0); const r2 = await payNow(q2.doc_id, { amount: 4000, paid_at: today, method: "โอนเงิน", updated_at_seen: q2.updated_at }, ADMIN);
   assert.ok(r2.started, r2.startError); assert.equal(closes().length, 1);
 });
+await t("17/12/2026 ประเภทลูกค้า: ร้านค้า / บุคคล / อื่นๆ — รหัส SH / PS / OT · แก้ไขได้ · ไม่ขึ้นในหน้า Developer / Home Builder", async () => {
+  const DS = await import("../src/lib/developers-service");
+  const ids: string[] = [];
+  for (const [kind, pre] of [["shop", "SH"], ["person", "PS"], ["other", "OT"]] as const) {
+    const c = await A.saveCustomer({ kind, company_name: `ลูกค้า ${kind}`, phone: "0811111111" }, ADMIN);
+    assert.ok(c.customer.code.startsWith(`${pre}-`), c.customer.code); ids.push(c.customer.developer_id);
+    const row = (await A.listCustomers()).customers.find((x) => x.developer_id === c.customer.developer_id)!;
+    assert.equal(row.kind, kind);
+    await A.saveCustomer({ developer_id: row.developer_id, updated_at_seen: row.updated_at, company_name: `ลูกค้า ${kind} (แก้)`, contact_name: "", phone: "", address: "", tax_id: "" }, ADMIN);
+    assert.equal((await A.listCustomers()).customers.find((x) => x.developer_id === row.developer_id)!.kind, kind, "แก้ไขแล้วประเภทเดิม");
+  }
+  const dev = await DS.listDevelopers("developer"), hb = await DS.listDevelopers("home_builder");
+  assert.ok(!dev.devs.some((d) => ids.includes(d.developer_id)) && !hb.devs.some((d) => ids.includes(d.developer_id)), "ไม่ขึ้นในหน้า Developer / Home Builder");
+  assert.ok((await A.listDocs()).customers.filter((c) => ids.includes(c.developer_id)).length === 3, "เลือกเป็นลูกค้าในเอกสารได้");
+});
 await t("8/12/2026 กลุ่ม Product: เดิม = ยังไม่ระบุ · ระบุแล้วเติมบรรทัดเก่าที่ว่าง · บรรทัดเก็บกลุ่ม ณ วันที่ออก · เปลี่ยนกลุ่มทีหลังไม่กระทบ", async () => {
   const grp = async (n: string) => (await A.listProducts()).products.find((p) => p.name === n)!.group;
   assert.equal(await grp("Top ads"), "", "Product เดิมยังไม่มีกลุ่ม");

@@ -85,7 +85,7 @@ async function sync(t: Record<string, Tab>, onlyId?: string) {
 
 /** Home Builder ต้องมีคอลัมน์ kind (เตรียม Google Sheet) — ไม่งั้นบันทึกแล้วจะกลายเป็น Developer */
 function kindReady(t: Record<string, Tab>, kind: DevKind) {
-  if (kind === "home_builder" && !t.DEVELOPERS.headers.includes("kind"))
+  if (kind !== "developer" && !t.DEVELOPERS.headers.includes("kind"))
     throw new DevError(409, "ยังไม่ได้เพิ่มคอลัมน์สำหรับ Home Builder — ให้ Admin กด ตั้งค่า → เตรียม Google Sheet ก่อน", "SHEET_NOT_READY");
 }
 
@@ -174,7 +174,7 @@ export async function saveDeveloper(input: Record<string, unknown>, actor: strin
   const met = v.rec.status === "เข้าพบแล้ว" && (prev ? statusChanged : true);
   if (met) contactReady(t, v.rec.last_contact_method); // ย้ายมา เข้าพบแล้ว ต้องเลือกวิธี (โทร / Line / เจอหน้า)
   if (!prev) {
-    const rec: Dev = { ...Object.fromEntries(DEV_COLUMNS.map((c) => [c, ""])), ...v.rec, developer_id: crypto.randomUUID(), dev_code: nextDevCode(rows.map((r) => r.dev_code), kind), kind: kind === "home_builder" ? "home_builder" : "",
+    const rec: Dev = { ...Object.fromEntries(DEV_COLUMNS.map((c) => [c, ""])), ...v.rec, developer_id: crypto.randomUUID(), dev_code: nextDevCode(rows.map((r) => r.dev_code), kind), kind: kind === "developer" ? "" : kind,
       created_by: actor, created_at: now, updated_by: actor, updated_at: now };
     applyStatus(rec, rec.status, now);
     if (v.rec.last_contacted_at && rec.status === "เข้าพบแล้ว") rec.last_contacted_at = v.rec.last_contacted_at;

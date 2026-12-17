@@ -151,7 +151,7 @@ export async function calendarFeed(viewer: V, q: { from?: string; to?: string; v
     }
     for (const x of devs) {
       const d = dayOf(x.next_follow_up_at ?? "");
-      if (!x.developer_id || !d || d < from || d > to || !devNeedsNext(x.status)) continue;
+      if (!x.developer_id || !d || d < from || d > to || !devNeedsNext(x.status) || (x.kind && x.kind !== "home_builder" && x.kind !== "developer")) continue;
       const own = owners(x.staff);
       items.push({ id: `dev:${x.developer_id}`, layer: "client", title: x.company_name || x.project_main || x.dev_code, start: d, end: "", all_day: true, href: devHref(x.developer_id, x.kind), done: false, involved: own, visibleTo: own, sub: `${x.kind === "home_builder" ? "Sale home builder" : "Sale developer"}${x.staff ? ` · ${x.staff}` : ""}` });
     }

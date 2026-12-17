@@ -197,7 +197,7 @@ export function todosOf(input: { me: string; myName: string; today: string; lead
   const f = followUps(leads.filter((r) => mine(r.staff)) as never, today);
   for (const r of [...f.overdue, ...f.today] as unknown as Row[]) { const fl = lastFollow.get(`lead|${r.lead_id}|${day(r.next_follow_up_at)}`); out.push({ key: `lead:${r.lead_id}`, group: "Lead ที่ต้องติดตาม", text: `${r.lead_code} ${r.customer_name}${r._orphan ? " (ยังไม่มี Staff)" : ""} — ติดตาม${late(day(r.next_follow_up_at))}${tag(fl)}`, href: leadHref(r.lead_id), tone: fl || day(r.next_follow_up_at) < today ? "red" : "amber" }); }
   // Developer / Home Builder
-  const myDevs = devs.filter((d) => d.developer_id && mine(d.staff)) as unknown as Dev[];
+  const myDevs = devs.filter((d) => d.developer_id && mine(d.staff) && (!d.kind || d.kind === "developer" || d.kind === "home_builder")) as unknown as Dev[]; // ร้านค้า / บุคคล / อื่นๆ ไม่มีงานติดต่อขาย
   const df = devFollowUps(myDevs, today);
   for (const d of [...df.overdue, ...df.stale, ...df.today] as unknown as Row[]) { const fl = lastFollow.get(`${kindOf(d)}|${d.developer_id}|${day(d.next_follow_up_at)}`); out.push({ key: `dev:${d.developer_id}`, group: "Developer / Home Builder ที่ต้องติดต่อ", text: `${d.dev_code} ${d.company_name || d.project_main} — ติดต่อ${late(day(d.next_follow_up_at))}${tag(fl)}`, href: devHref(d.developer_id, kindOf(d)), tone: fl || day(d.next_follow_up_at) < today ? "red" : "amber" }); }
   for (const d of myDevs as unknown as Row[]) if (d.status === "ใกล้หมดสัญญา") out.push({ key: `devexp:${d.developer_id}`, group: "Developer / Home Builder ที่ต้องติดต่อ", text: `${d.dev_code} ${d.company_name || d.project_main} — ใกล้หมดสัญญา`, href: devHref(d.developer_id, kindOf(d)), tone: "amber" });

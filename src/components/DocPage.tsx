@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { isCommissionProduct, calcTotals, payableOf, DOC_LABEL, NEXT_TYPES, DOC_TYPES, PAY_METHODS, STATUS_LABEL, money, round2, thaiDate, validateDoc, addDays, DEFAULT_DUE_DAYS, MAX_FILE_BYTES, FILE_TYPES, type Customer, type DocStatus, type DocType, type Rec } from "@/lib/account";
 import { Notice, type Msg } from "./Toast";
 import { LeadPicker, type PickLead } from "./LeadPicker";
+import { CUSTOMER_KINDS, KIND_LABEL, kindOf } from "@/lib/developers";
 import { btn, PageHeader } from "./PageHeader";
 
 type Line = { product: string; category: string; description: string; qty: string; unit_price: string; start_date: string; end_date: string; product_group?: string; line_id?: string; buyer_lead_id?: string; seller_lead_id?: string };
@@ -165,10 +166,10 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
             <select value={f.customer_id} onChange={(e2) => pickCustomer(e2.target.value)} className={ic("customer_id")} aria-label="ลูกค้า"><option value="">— เลือกลูกค้า (จำเป็น) —</option>{shownCust.map((c) => <option key={c.developer_id} value={c.developer_id}>{c.code} · {c.name}{c.project && c.project !== c.name ? ` (${c.project})` : ""}</option>)}</select>
           </div>
           {e("customer_id")}
-          {cust && <p className="text-xs text-slate-500">{cust.kind === "home_builder" ? "Home Builder" : "Developer"} {cust.code} — Product จะถูกเพิ่มให้ลูกค้ารายนี้เมื่อยืนยันชำระ · ผู้ติดต่อ เบอร์ ที่อยู่ เลขผู้เสียภาษี ระบบจำจากเอกสารล่าสุดและใส่ให้อัตโนมัติ</p>}
+          {cust && <p className="text-xs text-slate-500">{KIND_LABEL[kindOf(cust)]} {cust.code} — Product จะถูกเพิ่มให้ลูกค้ารายนี้เมื่อยืนยันชำระ · ผู้ติดต่อ เบอร์ ที่อยู่ เลขผู้เสียภาษี ระบบจำจากเอกสารล่าสุดและใส่ให้อัตโนมัติ</p>}
           {!nc ? <button type="button" onClick={() => setNc({ kind: "developer", company_name: "", contact_name: "", phone: "" })} className="text-sm text-brand-700 underline">＋ ไม่พบในรายชื่อ? เพิ่มลูกค้าใหม่</button> : (
             <div className="grid gap-2 rounded-md bg-slate-50 p-3 sm:grid-cols-5">
-              <select value={nc.kind} onChange={(e2) => setNc({ ...nc, kind: e2.target.value })} className={inp}><option value="developer">Developer</option><option value="home_builder">Home Builder</option></select>
+              <select value={nc.kind} onChange={(e2) => setNc({ ...nc, kind: e2.target.value })} className={inp}>{CUSTOMER_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
               <input value={nc.company_name} onChange={(e2) => setNc({ ...nc, company_name: e2.target.value })} placeholder="ชื่อบริษัท เช่น บริษัท ซีเจ เออเบิ้ล โฮม จำกัด" className={inp} />
               <input value={nc.contact_name} onChange={(e2) => setNc({ ...nc, contact_name: e2.target.value })} placeholder="ผู้ติดต่อ เช่น คุณสมชาย" className={inp} />
               <input value={nc.phone} onChange={(e2) => setNc({ ...nc, phone: e2.target.value })} placeholder="เบอร์ เช่น 0812345678" className={inp} />

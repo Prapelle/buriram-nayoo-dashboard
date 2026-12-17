@@ -95,6 +95,7 @@ export function teamItems(inp: Pick<AdminInput, "today" | "holidays" | "leads" |
     push("lead", l.lead_id, due, l.staff ?? "", "");
   }
   for (const d of inp.devs) {
+    if (d.kind && d.kind !== "home_builder" && d.kind !== "developer") continue; // ร้านค้า / บุคคล / อื่นๆ ไม่มีงานติดตามขาย
     const due = bkkDay(d.next_follow_up_at), kind = d.kind === "home_builder" ? "home_builder" : "developer";
     if (!d.developer_id || !isDay(due) || due >= today || d.status === "ไม่ให้เข้าพบ" || AUTO_STATUS.includes(d.status) || fu.has(`${kind}|${d.developer_id}|${due}`)) continue;
     push(kind, d.developer_id, due, d.staff ?? "", "");

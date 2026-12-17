@@ -93,7 +93,8 @@ export function summarize(docs: Rec[], today: string) {
 export function validateCustomer(input: Record<string, unknown>) {
   const errors: Record<string, string> = {};
   const s = (k: string) => String(input[k] ?? "").trim();
-  const rec = { kind: s("kind") === "home_builder" ? "home_builder" : "developer", company_name: s("company_name"), contact_name: s("contact_name"), phone: s("phone"), address: s("address"), tax_id: s("tax_id").replace(/[\s-]/g, "") };
+  // ประเภทลูกค้า (17/12/2026: + ร้านค้า / บุคคล / อื่นๆ)
+  const rec = { kind: ["home_builder", "shop", "person", "other"].includes(s("kind")) ? s("kind") : "developer", company_name: s("company_name"), contact_name: s("contact_name"), phone: s("phone"), address: s("address"), tax_id: s("tax_id").replace(/[\s-]/g, "") };
   if (!rec.company_name) errors.company_name = "กรอกชื่อลูกค้า / บริษัท เช่น บริษัท ซีเจ เออเบิ้ล โฮม จำกัด";
   if (rec.company_name.length > 150) errors.company_name = "ชื่อยาวเกิน 150 ตัวอักษร";
   if (rec.contact_name.length > 150) errors.contact_name = "ผู้ติดต่อยาวเกิน 150 ตัวอักษร";

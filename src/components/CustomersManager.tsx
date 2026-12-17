@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { validateCustomer, type Customer } from "@/lib/account";
+import { CUSTOMER_KINDS, KIND_LABEL, kindOf } from "@/lib/developers";
 import { Notice, type Msg } from "./Toast";
 import { btn } from "./PageHeader";
 
@@ -13,11 +14,11 @@ async function api(url: string, init?: RequestInit) { const r = await fetch(url,
 
 /** รายชื่อลูกค้า: ค้นหา · เพิ่ม · แก้ไข · ลบ (Super Admin) — ผู้ติดต่อ เบอร์ ที่อยู่ เลขผู้เสียภาษี แสดงบนเอกสารอัตโนมัติ */
 export function CustomersManager({ isSuper, readOnly = false }: { isSuper: boolean; readOnly?: boolean }) {
-  const [rows, setRows] = useState<Row[] | null>(null); const [q, setQ] = useState(""); const [msg, setMsg] = useState<Msg>(null);
+  const [rows, setRows] = useState<Row[] | null>(null); const [q, setQ] = useState(""); const [kf, setKf] = useState(""); const [msg, setMsg] = useState<Msg>(null);
   const [f, setF] = useState<typeof blank | null>(null); const [errs, setErrs] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false);
   const load = useCallback(async () => { try { setRows((await api("/api/account/customers")).customers); } catch (e) { setMsg({ type: "error", text: e instanceof Error ? e.message : "โหลดไม่สำเร็จ" }); setRows([]); } }, []);
   useEffect(() => { void load(); }, [load]);
-  const shown = useMemo(() => (rows ?? []).filter((c) => !q || `${c.code} ${c.name} ${c.contact_name} ${c.phone} ${c.tax_id} ${c.address}`.toLowerCase().includes(q.toLowerCase())), [rows, q]);
+  const shown = useMemo(() => (rows ?? []).filter((c) => !kf || kindOf(c) === kf).filter((c) => !q || `${c.code} ${c.name} ${c.contact_name} ${c.phone} ${c.tax_id} ${c.address}`.toLowerCase().includes(q.toLowerCase())), [rows, q, kf]);
   const set = (k: string, v: string) => setF((p) => (p ? { ...p, [k]: v } : p));
   const ic = (k: string) => (errs[k] ? inpErr : inp);
   const e = (k: string) => errs[k] ? <span role="alert" className="mt-0.5 block text-xs font-medium text-red-600">⚠ {errs[k]}</span> : null;
@@ -46,6 +47,7 @@ export function CustomersManager({ isSuper, readOnly = false }: { isSuper: boole
       <Notice msg={msg} onClose={() => setMsg(null)} />
       <div className="flex flex-wrap items-center gap-2">
         <input value={q} onChange={(e2) => setQ(e2.target.value)} placeholder="ค้นหา ชื่อ / รหัส / เบอร์ / เลขผู้เสียภาษี / ที่อยู่" className="h-10 w-80 max-w-full rounded-lg border border-slate-300 px-3 text-sm" aria-label="ค้นหาลูกค้า" />
+        <select value={kf} onChange={(e2) => setKf(e2.target.value)} aria-label="ประเภทลูกค้า" className="h-10 rounded-lg border border-slate-300 px-2 text-sm"><option value="">ทุกประเภท</option>{CUSTOMER_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
         {!readOnly && <button type="button" onClick={() => { setErrs({}); setF({ ...blank }); }} className={btn.primary}>＋ เพิ่มลูกค้า</button>}
         <span className="ml-auto text-sm text-slate-600">{shown.length} / {rows?.length ?? 0} ราย</span>
       </div>
@@ -54,7 +56,8 @@ export function CustomersManager({ isSuper, readOnly = false }: { isSuper: boole
         <div className="space-y-3 rounded-xl border border-brand-300 bg-white p-4">
           <h2 className="font-semibold">{f.developer_id ? "แก้ไขลูกค้า" : "เพิ่มลูกค้า"}</h2>
           <div className="grid gap-2 sm:grid-cols-3">
-            {!f.developer_id && <label className="text-sm">ประเภท<select value={f.kind} onChange={(e2) => set("kind", e2.target.value)} className={inp}><option value="developer">Developer</option><option value="home_builder">Home Builder</option></select></label>}
+            {!f.developer_id && <label className="text-sm">ประเภท<select value={f.kind} onChange={(e2) => set("kind", e2.target.value)} className={inp}>{CUSTOMER_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select>
+              {!["developer", "home_builder"].includes(f.kind) && <span className="mt-0.5 block text-xs text-slate-500">ใช้ในระบบบัญชี — ไม่ขึ้นในหน้า / บอร์ด Developer, Home Builder</span>}</label>}
             <label className="text-sm sm:col-span-2">ชื่อลูกค้า / บริษัท *<input value={f.company_name} onChange={(e2) => set("company_name", e2.target.value)} placeholder="เช่น บริษัท ซีเจ เออเบิ้ล โฮม จำกัด" className={ic("company_name")} />{e("company_name")}</label>
             <label className="text-sm">ผู้ติดต่อ<input value={f.contact_name} onChange={(e2) => set("contact_name", e2.target.value)} placeholder="เช่น คุณปริญญาพร บุญประสพ" className={ic("contact_name")} />{e("contact_name")}</label>
             <label className="text-sm">เบอร์โทร<input inputMode="tel" value={f.phone} onChange={(e2) => set("phone", e2.target.value)} placeholder="เช่น 0833651355" className={ic("phone")} />{e("phone")}</label>
@@ -72,7 +75,7 @@ export function CustomersManager({ isSuper, readOnly = false }: { isSuper: boole
             {rows && !shown.length && <tr><td colSpan={7} className="p-6 text-center text-slate-500">{rows.length ? "ไม่พบลูกค้าที่ตรงกับคำค้น" : "ยังไม่มีลูกค้า — กด ＋ เพิ่มลูกค้า"}</td></tr>}
             {shown.map((c) => (
               <tr key={c.developer_id} className="border-t border-slate-100 align-top hover:bg-slate-50">
-                <td className="p-2 font-medium">{c.code}<div className="text-xs font-normal text-slate-500">{c.kind === "home_builder" ? "Home Builder" : "Developer"}</div></td>
+                <td className="p-2 font-medium">{c.code}<div className="text-xs font-normal text-slate-500">{KIND_LABEL[kindOf(c)]}</div></td>
                 <td>{c.name}</td>
                 <td>{c.contact_name || "—"}<div className="text-xs text-slate-500">{c.phone}</div></td>
                 <td className="max-w-64 text-xs text-slate-700">{c.address || <span className="text-slate-400">—</span>}</td>
