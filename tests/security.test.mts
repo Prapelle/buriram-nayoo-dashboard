@@ -108,7 +108,7 @@ for (const r of ROLES_) for (const p of allPages) {
 }
 assert.ok(!can("admin", "/settings"), "Admin ต้องเข้าตั้งค่าระบบไม่ได้");
 // คู่มือการใช้งาน: ล่างสุดของเมนูแต่ละระบบ · ไม่มีใน Dashboard
-for (const [sys, role] of [["work", "ae"], ["account", "ae"], ["production", "production"], ["production", "observer"], ["work", "observer"]] as const) {
+for (const [sys, role] of [["work", "ae"], ["account", "ae"], ["production", "production"], ["production", "observer"], ["work", "observer"], ["plans", "observer"], ["plans", "ae"]] as const) {
   const items = navOfSystem(navFor(role), sys), last = items[items.length - 1];
   assert.equal(last.href, `/${sys}/manual`, `${sys}/${role}: คู่มือต้องอยู่ล่างสุดของเมนู`); assert.equal(last.label, "คู่มือการใช้งาน");
 }

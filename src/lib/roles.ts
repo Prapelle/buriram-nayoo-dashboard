@@ -112,6 +112,7 @@ export const NAV: NavItem[] = [
   { href: "/work/manual", label: "คู่มือการใช้งาน", roles: SALES, icon: "book", system: "work" },
   { href: "/account/manual", label: "คู่มือการใช้งาน", roles: SALES, icon: "book", system: "account" },
   { href: "/production/manual", label: "คู่มือการใช้งาน", roles: ALL, icon: "book", system: "production" },
+  { href: "/plans/manual", label: "คู่มือการใช้งาน", roles: ALL, icon: "book", system: "plans" }, // คู่มือแผนงาน (17/12/2026)
 ];
 
 /** เมนูตาม Role: ตัดเมนูย่อยที่ไม่มีสิทธิ์ · เมนูหลักชี้ไปเมนูย่อยแรกที่เข้าได้ (ไม่มีเมนูย่อยเหลือ = ซ่อน) */
