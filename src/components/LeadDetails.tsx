@@ -1,10 +1,11 @@
 "use client";
 import { lineHref, telHref } from "@/lib/contact-links";
 import { propSideSell, type LeadProperty } from "@/lib/lead-properties";
-import { areaLabel, conditionLabel, conditionText, leadStatusOf, statusFieldOf, type Lead } from "@/lib/leads";
+import { areaLabel, conditionLabel, conditionText, estIncome, leadStatusOf, numOf, statusFieldOf, type Lead } from "@/lib/leads";
 import { thDate } from "@/lib/thdate";
 
 const dmy = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? thDate(iso) : "");
+const baht = (n: number | null) => (n === null || !Number.isFinite(n) ? "" : `${n.toLocaleString("th-TH", { maximumFractionDigits: 2 })} บาท`);
 const statusLabel = (need: string) => (statusFieldOf(need) === "buy_status" ? "Buy Status" : statusFieldOf(need) === "sell_status" ? "Sell Status" : "Status");
 
 /** รายละเอียด Lead (อ่านอย่างเดียว) — ใช้ทั้งหน้า Leads และหน้าต่างดูข้อมูลบนบอร์ด คนต้องการซื้อ / ขาย */
@@ -19,7 +20,8 @@ export function LeadDetails({ lead: v, properties = [] }: { lead: Lead; properti
           ["ความต้องการ", v.need], [statusLabel(v.need), leadStatusOf(v)], ["ประเภททรัพย์", v.property_type], [conditionLabel(v.need), conditionText(v.property_condition, v.need)],
           ["ช่วงราคา", v.price_range], ["Call Status", v.call_status], ["Staff", v.staff], ["พื้นที่", areaLabel(v.area)],
           ["ความสนใจ", v.interest], ["Campaign", v.campaign_name],
-          ["ติดต่อล่าสุด", dmy(v.last_contacted_at)], ["ติดตามครั้งถัดไป", `${dmy(v.next_follow_up_at)}${v.next_follow_up_at && v.next_follow_up_time ? ` ${v.next_follow_up_time} น.` : ""}`], ["ขั้น Pipeline (คำนวณ)", v.status], ["สร้างโดย", `${v.created_by} · ${dmy(v.created_at)}`], ["แก้ไขล่าสุด", `${v.updated_by} · ${dmy(v.updated_at)}`],
+          ["ติดต่อล่าสุด", dmy(v.last_contacted_at)], ["ติดตามครั้งถัดไป", `${dmy(v.next_follow_up_at)}${v.next_follow_up_at && v.next_follow_up_time ? ` ${v.next_follow_up_time} น.` : ""}`], ["ราคาทรัพย์ที่เสนอลูกค้า", v.offer_price ? baht(numOf(v.offer_price)) : ""], ["% Commission", v.commission_pct ? `${v.commission_pct}%` : ""], ["ประมาณการรายได้", baht(estIncome(v.offer_price, v.commission_pct))], ["ระยะเวลาในการปิด", v.close_duration], ["ระยะเวลารับเงิน", v.payment_duration],
+          ["ขั้น Pipeline (คำนวณ)", v.status], ["สร้างโดย", `${v.created_by} · ${dmy(v.created_at)}`], ["แก้ไขล่าสุด", `${v.updated_by} · ${dmy(v.updated_at)}`],
         ] as [string, React.ReactNode][]).map(([k, x]) => <div key={k} className="min-w-0 break-words"><dt className="text-xs text-slate-500">{k}</dt><dd>{x || <span className="text-slate-300">—</span>}</dd></div>)}
       </dl>
       {[["รายละเอียดเพิ่มเติม (Remark)", v.need_description], ["บันทึกภายใน (Note)", v.notes], ...(v.lost_reason ? [["เหตุผลที่ปิดไม่สำเร็จ", v.lost_reason]] : [])].map(([k, x]) => (

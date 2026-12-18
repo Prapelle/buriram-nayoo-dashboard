@@ -52,8 +52,8 @@ async function load() {
   let t: Awaited<ReturnType<typeof readTabs>>;
   try { t = await readTabs(["LEADS", "APP_USERS", "APP_CONFIG"]); }
   catch { throw new LeadError(409, "อ่านฐานข้อมูลไม่ได้ กรุณาไปที่ ตั้งค่า → เตรียม Google Sheet", "SHEET_NOT_READY"); }
-  // ช่องใหม่ (12/12/2026: เวลาติดตาม) — เพิ่มคอลัมน์ให้เองครั้งแรก
-  if (t.LEADS.headers.length && !t.LEADS.headers.includes("next_follow_up_time")) {
+  // ช่องใหม่ (12/12/2026: เวลาติดตาม · 18/12/2026: ราคาที่เสนอ / % commission / ระยะเวลา) — เพิ่มคอลัมน์ให้เองครั้งแรก
+  if (t.LEADS.headers.length && LEAD_COLUMNS.some((c) => !t.LEADS.headers.includes(c))) {
     try { if (await ensureTabColumns("LEADS", t.LEADS.headers, LEAD_COLUMNS)) t = { ...t, ...(await readTabs(["LEADS"])) }; } catch (e) { console.error("ensureTabColumns LEADS", e); }
   }
   return t;
