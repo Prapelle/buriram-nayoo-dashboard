@@ -57,12 +57,6 @@ export const EDITABLE = ["received_at", "customer_name", "company_name", "phone"
   "need", "buy_status", "sell_status", "property_type", "property_condition", "price_range", "call_status", "staff", "line_id", "interest", "next_follow_up_time", "offer_price", "commission_pct", "close_duration", "payment_duration"];
 export type Lead = Record<string, string>;
 
-/** ระยะเวลา (ปิดการขาย / รับเงิน) เก็บเป็นข้อความ "3 เดือน" — 18/12/2026 */
-export const DURATION_UNITS = ["วัน", "สัปดาห์", "เดือน"];
-export function splitDuration(s: string): { n: string; unit: string } {
-  const m = /^(\d+(?:\.\d+)?)\s*(\S+)$/.exec(String(s ?? "").trim());
-  return m && DURATION_UNITS.includes(m[2]) ? { n: m[1], unit: m[2] } : { n: "", unit: "เดือน" };
-}
 /** ตัวเลขจากช่องเงิน/เปอร์เซ็นต์ (ตัด , และช่องว่าง) · ว่าง = NaN */
 export const numOf = (s: string) => { const t = String(s ?? "").replace(/[,\s฿%]/g, ""); return t ? Number(t) : NaN; };
 /** ประมาณการรายได้ = ราคาทรัพย์ที่เสนอ × % commission */
@@ -126,9 +120,10 @@ export function validateLead(input: Record<string, unknown>): { ok: true; rec: L
   // ราคาทรัพย์ที่เสนอ / % commission / ระยะเวลา (ไม่บังคับ 18/12/2026)
   if (rec.offer_price) { const n = numOf(rec.offer_price); if (!Number.isFinite(n) || n < 0 || n > 1e10) errors.offer_price = "ราคาไม่ถูกต้อง (ใส่เป็นตัวเลข)"; else rec.offer_price = String(n); }
   if (rec.commission_pct) { const n = numOf(rec.commission_pct); if (!Number.isFinite(n) || n < 0 || n > 100) errors.commission_pct = "% commission ต้องอยู่ระหว่าง 0–100"; else rec.commission_pct = String(n); }
-  for (const k of ["close_duration", "payment_duration"]) if (rec[k]) {
-    const d = splitDuration(rec[k]); const n = Number(d.n);
-    if (!d.n || n <= 0 || n > 9999) errors[k] = "ระยะเวลาไม่ถูกต้อง (เช่น 3 เดือน)"; else rec[k] = `${n} ${d.unit}`;
+  // ระยะเวลาในการปิด / ระยะเวลารับเงิน = วันที่ (คอลัมน์ close_duration / payment_duration เก็บ YYYY-MM-DD — 18/12/2026)
+  for (const k of ["close_duration", "payment_duration"]) {
+    if (/^\d+(\.\d+)?\s*(วัน|สัปดาห์|เดือน)$/.test(rec[k])) rec[k] = ""; // ค่าแบบเดิม "2 เดือน" (ใช้อยู่ไม่กี่นาที) → ล้าง
+    if (rec[k] && !isIsoDate(rec[k])) errors[k] = "วันที่ไม่ถูกต้อง";
   }
   for (const [k, max] of Object.entries(LIMITS)) if (rec[k] && rec[k].length > max) errors[k] = `${LABEL[k] ?? k}: ยาวเกิน ${max} ตัวอักษร`;
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, rec };

@@ -18,7 +18,7 @@ import { nayooUrlError, propDefault, propSideSell, propStatusesFor, type LeadPro
 import {
   areaLabel, BUY_STATUS, CALL_STATUS, conditionLabel, conditionOptions, EDITABLE, NEEDS, PRICE_RANGES, PROPERTY_TYPES, SELL_NEEDS, SELL_STATUS,
   filterLeads, leadStatusOf, statusFieldOf, statusOptionsOf, todayBkk, type DupMatch, type Lead,
-  DURATION_UNITS, estIncome, splitDuration,
+  estIncome,
 } from "@/lib/leads";
 
 const PAGE = 25;
@@ -209,16 +209,6 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
   const pair = (a: string[]): [string, string][] => a.map((x) => [x, x]);
   /** แสดงเงินมีลูกน้ำ (เก็บเป็นตัวเลขล้วน) */
   const money = (v: string) => { if (!v) return ""; const [a, b] = v.split("."); return (a ? Number(a).toLocaleString("en-US") : "0") + (b !== undefined ? "." + b : ""); };
-  /** ระยะเวลา: ตัวเลข + หน่วย (วัน / สัปดาห์ / เดือน) เก็บเป็น "3 เดือน" */
-  const dur = (k: string, label: string) => {
-    const raw = form![k] ?? ""; const m = /^(\S*)\s*(\S*)$/.exec(raw) ?? ["", "", ""];
-    const n = m[1], unit = DURATION_UNITS.includes(m[2]) ? m[2] : splitDuration(raw).unit;
-    const put = (nn: string, uu: string) => set(k, nn ? `${nn} ${uu}` : "");
-    return (
-      <label key={k} className="text-sm"><span className="mb-1 block text-xs text-slate-600">{label}</span>
-        <span className="flex gap-1"><input inputMode="decimal" aria-label={label} value={n} placeholder="เช่น 2" onChange={(e) => put(e.target.value.replace(/[^\d.]/g, ""), unit)} className={inp(k)} />
-          <select aria-label={`หน่วย${label}`} value={unit} onChange={(e) => put(n, e.target.value)} className="rounded-md border border-slate-300 px-1 py-1.5 text-sm">{DURATION_UNITS.map((u) => <option key={u}>{u}</option>)}</select></span>{err(k)}</label>);
-  };
 
   // ฟอร์ม: เปลี่ยน Need → แสดงเฉพาะสถานะของกลุ่มนั้น และแจ้งเมื่อสถานะเดิมใช้ไม่ได้
   const sf = form ? statusFieldOf(form.need) : "";
@@ -295,8 +285,8 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
                   <span className="flex items-center gap-1"><input inputMode="decimal" value={form.commission_pct ?? ""} placeholder="เช่น 3" onChange={(e) => set("commission_pct", e.target.value.replace(/[^\d.]/g, ""))} className={inp("commission_pct")} /><span className="text-slate-500">%</span></span>{err("commission_pct")}</label>
                 <div className="text-sm"><span className="mb-1 block text-xs text-slate-600">ประมาณการรายได้ (บาท)</span>
                   <div className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 font-medium tabular-nums">{(() => { const v = estIncome(form.offer_price, form.commission_pct); return v === null ? <span className="font-normal text-slate-400">ราคา × % อัตโนมัติ</span> : v.toLocaleString("th-TH", { maximumFractionDigits: 2 }); })()}</div></div>
-                {dur("close_duration", "ระยะเวลาในการปิด")}
-                {dur("payment_duration", "ระยะเวลารับเงิน")}
+                {field("close_duration", "ระยะเวลาในการปิด (วันที่)", { type: "date" })}
+                {field("payment_duration", "ระยะเวลารับเงิน (วันที่)", { type: "date" })}
                 <div className="sm:col-span-2 md:col-span-2">{field("need_description", "รายละเอียดเพิ่มเติม (Remark)", { area: true })}</div>
                 <div className="sm:col-span-2 md:col-span-4">{field("notes", "บันทึกภายใน (Note)", { area: true })}</div>
               </>, autoFollow && form.next_follow_up_at === autoFollow ? `เปลี่ยนสถานะแล้ว — ตั้งวันติดตามให้เป็น ${dmy(autoFollow)} (แก้ได้)` : undefined)}
