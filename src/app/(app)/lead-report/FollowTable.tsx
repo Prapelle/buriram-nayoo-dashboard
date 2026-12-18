@@ -8,7 +8,7 @@ import { Note } from "@/components/Note";
 const d = (iso: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? ""); return m ? `${m[3]}/${m[2]}/${String(Number(m[1]) + 543).slice(-2)}` : ""; };
 const money = (v: number | null) => (v === null ? "" : v.toLocaleString("en-US", { maximumFractionDigits: 2 }));
 /** ชื่อทรัพย์จาก URL น่าอยู่ (ส่วนท้ายของลิงก์) */
-const propName = (url: string) => {
+export const propName = (url: string) => {
   try { const seg = new URL(url).pathname.split("/").filter(Boolean).pop() ?? url; return decodeURIComponent(seg).replace(/[-_]+/g, " ").slice(0, 60); }
   catch { return url; }
 };

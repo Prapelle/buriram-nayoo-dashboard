@@ -13,6 +13,7 @@ import { thMonth } from "@/lib/thdate";
 import { canAccess } from "@/lib/roles";
 import { listLeads } from "@/lib/leads-service";
 import { FollowTable } from "./FollowTable";
+import { FindTable } from "./FindTable";
 
 /** ยอด Listing ฝั่งขายรายเดือน + เป้า (11/12/2026) · เดือนตามช่วงที่เลือก (ไม่เลือก = 6 เดือนล่าสุด) */
 async function listingData(leads: Record<string, string>[], from?: string, to?: string): Promise<{ rows: (ListingMonth & { t: Record<ListingKey, { value: number; isDefault: boolean }> })[]; error?: string }> {
@@ -41,14 +42,15 @@ export default async function LeadReportPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   // แท็บ รายชื่อลูกค้าที่ติดตาม (18/12/2026): มีชื่อลูกค้า → เฉพาะ Role ที่เปิดหน้า Leads ได้
   const canFollow = canAccess(role, "/work/leads");
-  if (one(sp.side) === "follow" && canFollow) {
+  if ((one(sp.side) === "follow" || one(sp.side) === "find") && canFollow) {
+    const tab = one(sp.side);
     let data: Awaited<ReturnType<typeof listLeads>> | null = null, error = "";
     try { data = await listLeads(); } catch (e) { logError("page /lead-report follow", e); error = e instanceof Error ? e.message.slice(0, 200) : "โหลดข้อมูลไม่สำเร็จ"; }
     return (
       <section className="space-y-6">
         <h1 className="text-[26px] font-bold tracking-tight">รายงาน Lead</h1>
-        {tabsNav("follow", true)}
-        {data ? <FollowTable leads={data.rows} properties={data.properties} /> : <p role="alert" className="rounded-md bg-red-50 p-4 text-sm text-red-700">โหลดข้อมูลไม่สำเร็จ: {error}</p>}
+        {tabsNav(tab, true)}
+        {data ? (tab === "find" ? <FindTable leads={data.rows} properties={data.properties} /> : <FollowTable leads={data.rows} properties={data.properties} />) : <p role="alert" className="rounded-md bg-red-50 p-4 text-sm text-red-700">โหลดข้อมูลไม่สำเร็จ: {error}</p>}
       </section>);
   }
   const side: Side = one(sp.side) === "seller" ? "seller" : "buyer";
@@ -169,7 +171,7 @@ export default async function LeadReportPage({ searchParams }: { searchParams: P
 
 /** แท็บของรายงาน: คนต้องการซื้อ / คนต้องการขาย / รายชื่อลูกค้าที่ติดตาม */
 function tabsNav(cur: string, canFollow: boolean, qs: (s: Side) => string = (s) => (s === "seller" ? "/lead-report?side=seller" : "/lead-report")) {
-  const tabs: [string, string, string][] = [["buyer", "คนต้องการซื้อ", qs("buyer")], ["seller", "คนต้องการขาย", qs("seller")], ...(canFollow ? [["follow", "รายชื่อลูกค้าที่ติดตาม", "/lead-report?side=follow"] as [string, string, string]] : [])];
+  const tabs: [string, string, string][] = [["buyer", "คนต้องการซื้อ", qs("buyer")], ["seller", "คนต้องการขาย", qs("seller")], ...(canFollow ? [["follow", "รายชื่อลูกค้าที่ติดตาม", "/lead-report?side=follow"], ["find", "ทรัพย์ที่ต้องหา", "/lead-report?side=find"]] as [string, string, string][] : [])];
   return (
     <nav aria-label="ฝั่งของรายงาน" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-200/60 p-1">
       {tabs.map(([k, l, href]) => (
