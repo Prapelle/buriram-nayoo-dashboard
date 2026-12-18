@@ -33,7 +33,7 @@ export function FollowTable({ leads, properties }: { leads: Lead[]; properties: 
             <li key={r.lead_id} className="rounded-md border border-slate-200 p-3 text-sm">
               <div className="flex items-center gap-2"><span className={`rounded px-1.5 font-semibold ${NAME_BG[call] ?? ""}`}>{r.customer_name}</span>{isNew && <New />}<span className={`ml-auto rounded px-1.5 text-xs ${CALL_BADGE[call] ?? ""}`}>{call}</span></div>
               <p className="mt-1 text-slate-600">{[r.price_range, r.property_type, areaLabel(r.area), channelLabel(r.source_channel)].filter(Boolean).join(" · ")}</p>
-              {props(r).length > 0 && <p className="mt-1">{props(r).map((p, i) => <a key={p.property_id} href={p.url} target="_blank" rel="noreferrer noopener" className="text-sky-700 underline">{i ? ", " : ""}{propName(p.url)}</a>)}</p>}
+              {r.property_note && <p className="mt-1 whitespace-pre-wrap">{r.property_note}</p>}{props(r).length > 0 && <p className="mt-1">{props(r).map((p, i) => <a key={p.property_id} href={p.url} target="_blank" rel="noreferrer noopener" className="text-sky-700 underline">{i ? ", " : ""}{propName(p.url)}</a>)}</p>}
               {r.need_description && <p className="mt-1 whitespace-pre-wrap">{r.need_description}</p>}
               <dl className="mt-1 grid grid-cols-3 gap-1 text-xs tabular-nums"><div><dt className="text-slate-500">ปิด</dt><dd>{d(r.close_duration) || "—"}</dd></div><div><dt className="text-slate-500">รายได้</dt><dd className="font-semibold">{money(income) || "—"}</dd></div><div><dt className="text-slate-500">เงินเข้า</dt><dd>{d(r.payment_duration) || "—"}</dd></div></dl>
             </li>))}
@@ -53,7 +53,7 @@ export function FollowTable({ leads, properties }: { leads: Lead[]; properties: 
                   <td className={td}>{r.property_type}</td>
                   <td className={td}>{areaLabel(r.area)}</td>
                   <td className={td}>{channelLabel(r.source_channel)}{r.campaign_name && <span className="block text-xs text-slate-500">{r.campaign_name}</span>}</td>
-                  <td className={td}>{props(r).length ? props(r).map((p) => <a key={p.property_id} href={p.url} target="_blank" rel="noreferrer noopener" className="block text-sky-700 underline">{propName(p.url)}</a>) : <span className="text-slate-300">—</span>}</td>
+                  <td className={td}>{props(r).map((p) => <a key={p.property_id} href={p.url} target="_blank" rel="noreferrer noopener" className="block text-sky-700 underline">{propName(p.url)}</a>)}{r.property_note && <span className="block whitespace-pre-wrap">{r.property_note}</span>}{!props(r).length && !r.property_note && <span className="text-slate-300">—</span>}</td>
                   <td className={td}><span className={`rounded px-1.5 text-xs ${CALL_BADGE[call] ?? ""}`}>{call}</span>{r.need_description && <span className="mt-1 block whitespace-pre-wrap">{r.need_description}</span>}</td>
                   <td className={`${td} text-center tabular-nums`}>{d(r.close_duration) || <span className="text-slate-300">—</span>}</td>
                   <td className={`${td} text-right tabular-nums`}>{money(income) || <span className="text-slate-300">—</span>}</td>

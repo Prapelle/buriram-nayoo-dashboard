@@ -308,6 +308,7 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
                     </div>);
                 })}
                 <button type="button" onClick={() => setProps((all) => [...all, { url: "", status: propDefault(need) }])} disabled={props.length >= 30} className="rounded-md border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50 disabled:opacity-40">+ เพิ่ม URL</button>
+                <div className="pt-1">{field("property_note", isSell ? "รายละเอียดทรัพย์ที่ยังไม่มี URL" : "รายละเอียดทรัพย์ที่สนใจ (ที่ยังไม่มี URL)", { area: true, placeholder: "เช่น บ้านเดี่ยว 2 ชั้น หมู่บ้าน… ซอย… ราคา… (ยังไม่ได้ลงประกาศ)" })}</div>
                 {!data.propsReady && <p className="text-xs text-amber-700">ยังไม่ได้เตรียมแท็บ LEAD_PROPERTIES — ให้ Super Admin กด ตั้งค่า → เตรียม Google Sheet ก่อนบันทึก URL</p>}
               </div>, "ใส่ได้เฉพาะลิงก์ของน่าอยู่ (nayoo.co) · สถานะของแต่ละทรัพย์แยกจากสถานะของ Lead" + (canDelete ? "" : " · Admin เอารายการที่บันทึกแล้วออกไม่ได้ (เปลี่ยนสถานะเป็น ยกเลิก แทน)"))}
             </>);

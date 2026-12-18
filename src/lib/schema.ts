@@ -66,7 +66,9 @@ export const TABS: TabDef[] = [
     // 12/12/2026: เวลาติดตาม (ไม่บังคับ)
     "next_follow_up_time",
     // 18/12/2026: ราคาที่เสนอ, % commission, ระยะเวลาปิด / รับเงิน
-    "offer_price","commission_pct","close_duration","payment_duration"] },
+    "offer_price","commission_pct","close_duration","payment_duration",
+    // 18/12/2026: รายละเอียดทรัพย์ที่ยังไม่มี URL
+    "property_note"] },
   { name: "LEAD_PROPERTIES", group: "manual", headers: ["property_id","lead_id","url","status","created_by","created_at","updated_by","updated_at"] }, // URL ทรัพย์ (nayoo.co) ต่อ Lead + สถานะ (4/11/2026)
   { name: "SALES", group: "manual", headers: ["sale_id","sale_code","lead_id","closing_date","revenue_date","customer_name","company_name","service_category","package_name","deal_value_thb","company_revenue_thb","direct_cost_thb","payment_status","source_channel","campaign_name","owner_email","notes","created_by","created_at","updated_by","updated_at","invoice_no"] },
   { name: "SALES_TRANSACTIONS", group: "manual", headers: SALES_TX_COLUMNS },

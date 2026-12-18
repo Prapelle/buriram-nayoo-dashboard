@@ -51,10 +51,10 @@ export function pipelineOf(r: Lead): "Won" | "Lost" | "Qualified" | "Contacted" 
 export const PIPELINE_MAP = { Qualified: [...SELL_Q, ...QUALIFIED_CALL, ...WON], Won: WON, Lost: LOST };
 
 export const LEAD_COLUMNS = ["lead_id", "lead_code", "received_at", "customer_name", "company_name", "phone", "email", "source_channel", "campaign_name", "utm_source", "utm_medium", "utm_campaign", "area", "service_category", "service_interest", "need_description", "owner_email", "status", "contactable", "last_contacted_at", "next_follow_up_at", "qualified_at", "won_at", "lost_reason", "notes", "created_by", "created_at", "updated_by", "updated_at",
-  "need", "buy_status", "sell_status", "property_type", "property_condition", "price_range", "call_status", "staff", "line_id", "interest", "next_follow_up_time", "offer_price", "commission_pct", "close_duration", "payment_duration"];
+  "need", "buy_status", "sell_status", "property_type", "property_condition", "price_range", "call_status", "staff", "line_id", "interest", "next_follow_up_time", "offer_price", "commission_pct", "close_duration", "payment_duration", "property_note"];
 /** status ไม่ได้กรอกเองแล้ว (คำนวณจาก Buy/Sell Status) · owner_email ไม่แสดงในฟอร์มแต่คงค่าเดิมไว้ */
 export const EDITABLE = ["received_at", "customer_name", "company_name", "phone", "email", "source_channel", "campaign_name", "utm_source", "utm_medium", "utm_campaign", "area", "service_category", "service_interest", "need_description", "owner_email", "contactable", "last_contacted_at", "next_follow_up_at", "lost_reason", "notes",
-  "need", "buy_status", "sell_status", "property_type", "property_condition", "price_range", "call_status", "staff", "line_id", "interest", "next_follow_up_time", "offer_price", "commission_pct", "close_duration", "payment_duration"];
+  "need", "buy_status", "sell_status", "property_type", "property_condition", "price_range", "call_status", "staff", "line_id", "interest", "next_follow_up_time", "offer_price", "commission_pct", "close_duration", "payment_duration", "property_note"];
 export type Lead = Record<string, string>;
 
 /** ตัวเลขจากช่องเงิน/เปอร์เซ็นต์ (ตัด , และช่องว่าง) · ว่าง = NaN */
@@ -84,8 +84,8 @@ export const normalizeEmail = (s: string) => String(s ?? "").trim().toLowerCase(
 /** Line ID เทียบแบบไม่สนตัวพิมพ์/ช่องว่าง/@ นำหน้า */
 export const normalizeLine = (s: string) => String(s ?? "").trim().replace(/^@/, "").replace(/\s+/g, "").toLowerCase();
 
-const LIMITS: Record<string, number> = { customer_name: 200, company_name: 200, campaign_name: 200, utm_source: 200, utm_medium: 200, utm_campaign: 200, service_interest: 300, need_description: 2000, owner_email: 200, lost_reason: 500, notes: 2000, phone: 40, email: 200, staff: 100, line_id: 100, interest: 500, area: 100 };
-const LABEL: Record<string, string> = { customer_name: "ชื่อลูกค้า", company_name: "บริษัท", campaign_name: "Campaign", service_interest: "บริการที่สนใจ", need_description: "ความต้องการ", lost_reason: "เหตุผลที่ปิดไม่สำเร็จ", notes: "Note", staff: "Staff", line_id: "Line", interest: "ความสนใจ", area: "พื้นที่", phone: "โทรศัพท์", email: "อีเมล", owner_email: "ผู้รับผิดชอบ" };
+const LIMITS: Record<string, number> = { customer_name: 200, company_name: 200, campaign_name: 200, utm_source: 200, utm_medium: 200, utm_campaign: 200, service_interest: 300, need_description: 2000, owner_email: 200, lost_reason: 500, notes: 2000, phone: 40, email: 200, staff: 100, line_id: 100, interest: 500, area: 100, property_note: 2000 };
+const LABEL: Record<string, string> = { customer_name: "ชื่อลูกค้า", company_name: "บริษัท", campaign_name: "Campaign", service_interest: "บริการที่สนใจ", need_description: "ความต้องการ", lost_reason: "เหตุผลที่ปิดไม่สำเร็จ", notes: "Note", staff: "Staff", line_id: "Line", interest: "ความสนใจ", area: "พื้นที่", property_note: "รายละเอียดทรัพย์ที่ยังไม่มี URL", phone: "โทรศัพท์", email: "อีเมล", owner_email: "ผู้รับผิดชอบ" };
 
 export function validateLead(input: Record<string, unknown>): { ok: true; rec: Lead } | { ok: false; errors: Record<string, string> } {
   const errors: Record<string, string> = {};

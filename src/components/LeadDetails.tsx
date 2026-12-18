@@ -29,6 +29,7 @@ export function LeadDetails({ lead: v, properties = [] }: { lead: Lead; properti
       {properties.length > 0 && (
         <div className="text-sm"><div className="text-xs text-slate-500">{propSideSell(v.need) ? "ทรัพย์ที่ต้องการขาย" : "ทรัพย์ที่สนใจ"}</div>
           <ul className="mt-1 space-y-1">{properties.map((p) => <li key={p.property_id} className="flex flex-wrap items-center gap-2"><span className="rounded bg-slate-100 px-1.5 text-xs">{p.status}</span><a href={p.url} target="_blank" rel="noreferrer noopener" className="break-all text-sky-700 underline">{p.url}</a></li>)}</ul></div>)}
+      {v.property_note && <div className="text-sm"><div className="text-xs text-slate-500">{propSideSell(v.need) ? "รายละเอียดทรัพย์ที่ยังไม่มี URL" : "รายละเอียดทรัพย์ที่สนใจ (ที่ยังไม่มี URL)"}</div><p className="whitespace-pre-wrap">{v.property_note}</p></div>}
       {!v.need && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">Lead นี้บันทึกก่อนมีช่อง Need — กด แก้ไข เพื่อเลือก Need และสถานะ</p>}
     </>
   );
