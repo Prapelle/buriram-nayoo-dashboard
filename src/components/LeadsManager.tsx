@@ -207,6 +207,8 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
       <DateInput value={f[k]} onChange={(e) => { setF({ ...f, [k]: e.target.value }); setPage(1); }} className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm" /></label>
   );
   const pair = (a: string[]): [string, string][] => a.map((x) => [x, x]);
+  /** เหลือเฉพาะตัวเลข + จุดทศนิยมจุดเดียว (กัน 1.2.3) */
+  const dec = (v: string) => { const t = v.replace(/[^\d.]/g, ""); const i = t.indexOf("."); return i < 0 ? t : t.slice(0, i + 1) + t.slice(i + 1).replace(/\./g, ""); };
   /** แสดงเงินมีลูกน้ำ (เก็บเป็นตัวเลขล้วน) */
   const money = (v: string) => { if (!v) return ""; const [a, b] = v.split("."); return (a ? Number(a).toLocaleString("en-US") : "0") + (b !== undefined ? "." + b : ""); };
 
@@ -280,9 +282,9 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
                   </div>
                 </div>
                 <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">ราคาทรัพย์ที่เสนอลูกค้า (บาท)</span>
-                  <input inputMode="decimal" value={money(form.offer_price)} placeholder="เช่น 2,500,000" onChange={(e) => set("offer_price", e.target.value.replace(/[^\d.]/g, ""))} className={inp("offer_price")} />{err("offer_price")}</label>
+                  <input inputMode="decimal" value={money(form.offer_price)} placeholder="เช่น 2,500,000" onChange={(e) => set("offer_price", dec(e.target.value))} className={inp("offer_price")} />{err("offer_price")}</label>
                 <label className="text-sm"><span className="mb-1 block text-xs text-slate-600">% Commission</span>
-                  <span className="flex items-center gap-1"><input inputMode="decimal" value={form.commission_pct ?? ""} placeholder="เช่น 3" onChange={(e) => set("commission_pct", e.target.value.replace(/[^\d.]/g, ""))} className={inp("commission_pct")} /><span className="text-slate-500">%</span></span>{err("commission_pct")}</label>
+                  <span className="flex items-center gap-1"><input inputMode="decimal" value={form.commission_pct ?? ""} placeholder="เช่น 3" onChange={(e) => set("commission_pct", dec(e.target.value))} className={inp("commission_pct")} /><span className="text-slate-500">%</span></span>{err("commission_pct")}</label>
                 <div className="text-sm"><span className="mb-1 block text-xs text-slate-600">ประมาณการรายได้ (บาท)</span>
                   <div className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 font-medium tabular-nums">{(() => { const v = estIncome(form.offer_price, form.commission_pct); return v === null ? <span className="font-normal text-slate-400">ราคา × % อัตโนมัติ</span> : v.toLocaleString("th-TH", { maximumFractionDigits: 2 }); })()}</div></div>
                 {field("close_duration", "ระยะเวลาในการปิด (วันที่)", { type: "date" })}
