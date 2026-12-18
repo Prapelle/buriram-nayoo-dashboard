@@ -10,6 +10,9 @@ import { readTabs } from "@/lib/sheets";
 import { listingMonthly, monthsBetween, type ListingMonth } from "@/lib/listing";
 import { listingTargets, toTarget, type ListingKey } from "@/lib/targets";
 import { thMonth } from "@/lib/thdate";
+import { canAccess } from "@/lib/roles";
+import { listLeads } from "@/lib/leads-service";
+import { FollowTable } from "./FollowTable";
 
 /** ยอด Listing ฝั่งขายรายเดือน + เป้า (11/12/2026) · เดือนตามช่วงที่เลือก (ไม่เลือก = 6 เดือนล่าสุด) */
 async function listingData(leads: Record<string, string>[], from?: string, to?: string): Promise<{ rows: (ListingMonth & { t: Record<ListingKey, { value: number; isDefault: boolean }> })[]; error?: string }> {
@@ -36,6 +39,18 @@ const n = (v: number | null, suffix = "") => (v === null ? <span className="text
 export default async function LeadReportPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const role = await requirePage("/lead-report");
   const sp = await searchParams;
+  // แท็บ รายชื่อลูกค้าที่ติดตาม (18/12/2026): มีชื่อลูกค้า → เฉพาะ Role ที่เปิดหน้า Leads ได้
+  const canFollow = canAccess(role, "/work/leads");
+  if (one(sp.side) === "follow" && canFollow) {
+    let data: Awaited<ReturnType<typeof listLeads>> | null = null, error = "";
+    try { data = await listLeads(); } catch (e) { logError("page /lead-report follow", e); error = e instanceof Error ? e.message.slice(0, 200) : "โหลดข้อมูลไม่สำเร็จ"; }
+    return (
+      <section className="space-y-6">
+        <h1 className="text-[26px] font-bold tracking-tight">รายงาน Lead</h1>
+        {tabsNav("follow", true)}
+        {data ? <FollowTable leads={data.rows} properties={data.properties} /> : <p role="alert" className="rounded-md bg-red-50 p-4 text-sm text-red-700">โหลดข้อมูลไม่สำเร็จ: {error}</p>}
+      </section>);
+  }
   const side: Side = one(sp.side) === "seller" ? "seller" : "buyer";
   const rg = await rangeOf(sp); const from = rg.from, to = rg.to;
   let all: Record<string, string>[], allLeads: Record<string, string>[];
@@ -64,11 +79,7 @@ export default async function LeadReportPage({ searchParams }: { searchParams: P
         <h1 className="text-[26px] font-bold tracking-tight">รายงาน Lead</h1>
         <p className="text-sm text-slate-500">ผลงานรายพนักงาน และเหตุผลที่ไม่สำเร็จ · นับ Lead ตามวันที่รับ{from || to ? "" : " (ทั้งหมด)"} · ตัวเลขรวมเท่านั้น</p>
       </div>
-      <nav aria-label="ฝั่งของรายงาน" className="inline-flex gap-1 rounded-xl bg-slate-200/60 p-1">
-        {([["buyer", "คนต้องการซื้อ"], ["seller", "คนต้องการขาย"]] as [Side, string][]).map(([k, l]) => (
-          <Link key={k} href={qs(k)} prefetch={false} aria-current={side === k ? "page" : undefined}
-            className={`h-9 rounded-lg px-4 text-sm leading-9 ${side === k ? "bg-white font-semibold text-brand-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{l}</Link>))}
-      </nav>
+      {tabsNav(side, canFollow, qs)}
 
       <form method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm">
         {side === "seller" && <input type="hidden" name="side" value="seller" />}
@@ -154,4 +165,15 @@ export default async function LeadReportPage({ searchParams }: { searchParams: P
       </article>
     </section>
   );
+}
+
+/** แท็บของรายงาน: คนต้องการซื้อ / คนต้องการขาย / รายชื่อลูกค้าที่ติดตาม */
+function tabsNav(cur: string, canFollow: boolean, qs: (s: Side) => string = (s) => (s === "seller" ? "/lead-report?side=seller" : "/lead-report")) {
+  const tabs: [string, string, string][] = [["buyer", "คนต้องการซื้อ", qs("buyer")], ["seller", "คนต้องการขาย", qs("seller")], ...(canFollow ? [["follow", "รายชื่อลูกค้าที่ติดตาม", "/lead-report?side=follow"] as [string, string, string]] : [])];
+  return (
+    <nav aria-label="ฝั่งของรายงาน" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-200/60 p-1">
+      {tabs.map(([k, l, href]) => (
+        <Link key={k} href={href} prefetch={false} aria-current={cur === k ? "page" : undefined}
+          className={`h-9 rounded-lg px-4 text-sm leading-9 ${cur === k ? "bg-white font-semibold text-brand-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{l}</Link>))}
+    </nav>);
 }
