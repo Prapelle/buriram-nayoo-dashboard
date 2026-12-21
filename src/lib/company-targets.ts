@@ -62,7 +62,7 @@ export function computeCompanyRevenue(year: string, docs: Row[], lines: Row[], p
         : g === "Pure Product" ? "product"
         : g === "Event" ? (topDeal ? "product" : "event")
         : null;
-      if (!k) { unclassified += base; continue; }
+      if (!k) { if (g !== "อื่นๆ") unclassified += base; continue; } // กลุ่ม อื่นๆ = ตั้งใจไม่นับในที่มาใด (21/12/2026)
       total[k] += base; byMonth[month][k] += base;
     }
   }

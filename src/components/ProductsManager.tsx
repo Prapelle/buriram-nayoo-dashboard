@@ -4,7 +4,7 @@ import { Notice, type Msg } from "./Toast";
 import { btn } from "./PageHeader";
 
 type P = { name: string; detail: string; group: string; developers: number; docs: number };
-const GROUPS = ["Event", "Pure Product", "Production"];
+const GROUPS = ["Event", "Pure Product", "Production", "อื่นๆ"];
 const GROUP_UNSET = "ยังไม่ระบุ";
 type S = { product: string; content_count: number; report_days: number };
 const inp = "w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm";
@@ -27,7 +27,7 @@ export function ProductsManager({ canDelete, readOnly = false }: { canDelete: bo
   const run = async (fn: () => Promise<void>) => { setBusy(true); setErr(""); try { await fn(); } catch (x) { const er = x as Error & { fields?: Record<string, string> }; setErr(er.fields?.name ?? ""); setMsg({ type: "error", text: er.message }); } finally { setBusy(false); } };
   const add = () => run(async () => {
     if (!name.trim()) { setErr("ใส่ชื่อ Product เช่น Top ads"); setMsg({ type: "error", text: "ใส่ชื่อ Product ก่อน" }); return; }
-    if (!group) { setGErr("เลือกกลุ่ม"); setMsg({ type: "error", text: "เลือกกลุ่มของ Product ก่อน (Event / Pure Product / Production)" }); return; }
+    if (!group) { setGErr("เลือกกลุ่ม"); setMsg({ type: "error", text: "เลือกกลุ่มของ Product ก่อน (Event / Pure Product / Production / อื่นๆ)" }); return; }
     const r = await api("/api/account/products", json("POST", { name, detail, group })); setRows(r.products); setMsg({ type: "ok", text: `เพิ่ม Product "${name.trim()}" (กลุ่ม ${group}) แล้ว` }); setName(""); setDetail(""); setGroup("");
   });
   const rename = () => edit && run(async () => {
@@ -83,7 +83,7 @@ export function ProductsManager({ canDelete, readOnly = false }: { canDelete: bo
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-500">กลุ่ม = Event / Pure Product / Production (บังคับเลือกตอนเพิ่ม) · บรรทัดในเอกสารเก็บกลุ่ม ณ วันที่ออกเอกสาร — เปลี่ยนกลุ่มทีหลังไม่กระทบเอกสารที่ออกแล้ว (ยกเว้นบรรทัดเก่าที่ยังไม่มีกลุ่ม จะได้กลุ่มตอนระบุครั้งแรก) · จำนวนโพสต์ = จำนวนการ์ด Content ที่สร้างให้อัตโนมัติเมื่อเปิด Job (0 = ไม่สร้าง) · ติดตามผล = กี่วันหลังเผยแพร่ถึงต้องทำรายงาน (บันทึกเมื่อออกจากช่อง) · เปลี่ยนชื่อ Product จะแก้ทุกที่ที่ใช้ชื่อเดิม (Developer / Home Builder, เอกสาร, งาน Production) · ลบได้เฉพาะ Admin และเฉพาะ Product ที่ยังไม่มีที่ใช้งาน</p>
+      <p className="text-xs text-slate-500">กลุ่ม = Event / Pure Product / Production / อื่นๆ (บังคับเลือกตอนเพิ่ม · อื่นๆ = ไม่คิดค่าคอม ไม่นับยอดอีเวนต์/GP) · บรรทัดในเอกสารเก็บกลุ่ม ณ วันที่ออกเอกสาร — เปลี่ยนกลุ่มทีหลังไม่กระทบเอกสารที่ออกแล้ว (ยกเว้นบรรทัดเก่าที่ยังไม่มีกลุ่ม จะได้กลุ่มตอนระบุครั้งแรก) · จำนวนโพสต์ = จำนวนการ์ด Content ที่สร้างให้อัตโนมัติเมื่อเปิด Job (0 = ไม่สร้าง) · ติดตามผล = กี่วันหลังเผยแพร่ถึงต้องทำรายงาน (บันทึกเมื่อออกจากช่อง) · เปลี่ยนชื่อ Product จะแก้ทุกที่ที่ใช้ชื่อเดิม (Developer / Home Builder, เอกสาร, งาน Production) · ลบได้เฉพาะ Admin และเฉพาะ Product ที่ยังไม่มีที่ใช้งาน</p>
     </div>
   );
 }

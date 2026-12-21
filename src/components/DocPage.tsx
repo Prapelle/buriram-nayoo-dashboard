@@ -10,7 +10,7 @@ import { CUSTOMER_KINDS, KIND_LABEL, kindOf } from "@/lib/developers";
 import { btn, PageHeader } from "./PageHeader";
 
 type Line = { product: string; category: string; description: string; qty: string; unit_price: string; start_date: string; end_date: string; product_group?: string; line_id?: string; buyer_lead_id?: string; seller_lead_id?: string };
-const GROUPS = ["Event", "Pure Product", "Production"];
+const GROUPS = ["Event", "Pure Product", "Production", "อื่นๆ"];
 type Detail = { receipt_payment: Rec | null; parent_no: string; doc: Rec; work_started_at: string; editable: boolean; lines: Rec[]; payments: Rec[]; files: Rec[]; jobs: Rec[]; chain: Rec[]; customer_status: string };
 const blankLine = (cat = "Product"): Line => ({ product: "", category: cat, description: "", qty: "1", unit_price: "", start_date: "", end_date: "" });
 const inp = "w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm";
@@ -68,8 +68,8 @@ export function DocPage({ docType = "quotation", docId, canPay, isSuper = false 
   const pickCustomer = (id: string) => { set("customer_id", id); const c = customers.find((x) => x.developer_id === id); if (c) setF((p) => ({ ...p, customer_id: id, contact_name: c.contact_name, contact_phone: c.phone, customer_address: c.address, customer_tax_id: c.tax_id })); };
   const addType = () => {
     const name = window.prompt("ชื่อ Product ใหม่ (จะไปอยู่ในรายการ Product ของ Developer / Home Builder ด้วย)"); if (!name?.trim()) return;
-    const pickNo = window.prompt(`กลุ่มของ "${name.trim()}" (จำเป็น) — พิมพ์เลข\n1 = Event\n2 = Pure Product\n3 = Production`);
-    const group = GROUPS[Number(pickNo) - 1]; if (!group) { if (pickNo !== null) setMsg({ type: "error", text: "ยังไม่ได้เพิ่ม — ต้องเลือกกลุ่ม 1, 2 หรือ 3" }); return; }
+    const pickNo = window.prompt(`กลุ่มของ "${name.trim()}" (จำเป็น) — พิมพ์เลข\n1 = Event\n2 = Pure Product\n3 = Production\n4 = อื่นๆ`);
+    const group = GROUPS[Number(pickNo) - 1]; if (!group) { if (pickNo !== null) setMsg({ type: "error", text: "ยังไม่ได้เพิ่ม — ต้องเลือกกลุ่ม 1–4" }); return; }
     void run(async () => { const r = await post({ action: "product_type", name, group }); setTypes(r.types); setGroups((g) => ({ ...g, [name.trim()]: group })); setMsg({ type: "ok", text: r.added === false ? `มี Product "${name.trim()}" อยู่แล้ว` : `เพิ่ม Product "${name.trim()}" (กลุ่ม ${group}) แล้ว` }); });
   };
   // เปลี่ยน Lead ของบรรทัดค่าคอมในเอกสารที่ออกแล้ว (แก้ทุกใบในสาย) (8/12/2026)

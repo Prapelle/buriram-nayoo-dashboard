@@ -12,7 +12,7 @@ const docs = [
   { doc_id: "Q3", total: "3000", discount: "0", wht: "0", status: "paid", event: "NaYoo Top Deal บ้านพร้อมโอน" },
   { doc_id: "Q4", total: "20000", discount: "0", wht: "0", status: "paid", event: "" },
   { doc_id: "Q5", total: "999", discount: "0", wht: "0", status: "cancelled", event: "" },
-  { doc_id: "Q6", total: "700", discount: "0", wht: "0", status: "paid", event: "" },
+  { doc_id: "Q6", total: "1000", discount: "0", wht: "0", status: "paid", event: "" },
   { doc_id: "R3", total: "3000", discount: "0", wht: "0", status: "paid", event: "", parent_doc_id: "Q3" }, // ใบถัดไปไม่มีป้าย แต่ใบแม่มี
 ];
 const lines = [
@@ -24,6 +24,7 @@ const lines = [
   { doc_id: "Q4", product: "ค่าคอมมิชชั่นขายบ้าน", product_group: "", amount: "20000" },
   { doc_id: "Q5", product: "Top ads", product_group: "Pure Product", amount: "999" },
   { doc_id: "Q6", product: "ของใหม่", product_group: "", amount: "700" },
+  { doc_id: "Q6", product: "ค่าส่ง", product_group: "อื่นๆ", amount: "300" }, // กลุ่ม อื่นๆ: ไม่นับที่มาใด และไม่เตือนว่ายังไม่ระบุ (21/12/2026)
 ];
 const payments = [
   { payment_id: "P1", doc_id: "Q1", amount: "481.5", paid_at: "2027-01-10" }, // ครึ่งหนึ่ง
@@ -32,7 +33,7 @@ const payments = [
   { payment_id: "P4", doc_id: "R3", amount: "3000", paid_at: "2027-03-01" },
   { payment_id: "P5", doc_id: "Q4", amount: "20000", paid_at: "2027-02-20" },
   { payment_id: "P6", doc_id: "Q5", amount: "999", paid_at: "2027-01-01" },
-  { payment_id: "P7", doc_id: "Q6", amount: "700", paid_at: "2027-01-15" },
+  { payment_id: "P7", doc_id: "Q6", amount: "1000", paid_at: "2027-01-15" },
   { payment_id: "P8", doc_id: "Q1", amount: "100", paid_at: "2026-12-31" }, // ปีอื่น
 ];
 const r = C.computeCompanyRevenue("2027", docs, lines, payments);

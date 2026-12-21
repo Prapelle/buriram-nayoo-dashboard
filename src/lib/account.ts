@@ -26,7 +26,7 @@ export const MANUAL_STATUS: DocStatus[] = ["draft", "sent", "approved", "cancell
 export const PAY_METHODS = ["โอนเงิน", "เงินสด", "เช็ค", "อื่น ๆ"];
 export const JOB_STATUS = ["รอเริ่ม", "กำลังทำ", "รอตรวจ", "เสร็จแล้ว", "ยกเลิก"] as const;
 /** กลุ่ม Product (8/12/2026) — บังคับเลือกตอนเพิ่ม Product · Product เดิมที่ยังไม่ได้ระบุ = "ยังไม่ระบุ" (ค่าว่าง) */
-export const PRODUCT_GROUPS = ["Event", "Pure Product", "Production"] as const;
+export const PRODUCT_GROUPS = ["Event", "Pure Product", "Production", "อื่นๆ"] as const; // "อื่นๆ" เพิ่ม 21/12/2026: ไม่คิดค่าคอม · ไม่นับยอดอีเวนต์ / GP / ที่มารายได้ในเป้าบริษัท
 export const GROUP_UNSET = "ยังไม่ระบุ";
 export const MAX_EVENT_NAME = 80;
 /** บรรทัดค่าคอมมิชชัน (ชื่อ Product มีคำว่า ค่าคอม / คอมมิชชัน) — เลือก Lead ผู้ซื้อ / Lead ผู้ขาย ได้ (8/12/2026) */
