@@ -28,7 +28,7 @@ await t("ช่องสุดท้ายที่เข้าคลังไ�
 await initializeSpreadsheet(ADMIN);
 await saveUser({ email: AE, display_name: "เอ", role: "ae", active: true } as never, ADMIN);
 const db = makeD1(); D.setD1ForTest(db as never); ST.invalidateD1State();
-const mk = async (title: string, extra: Record<string, unknown> = {}) => (await CS.saveCard({ title, content_type: "Knowledge", members: [{ email: AE, duty: "Writer", is_main: true }], ...extra }, ADMIN)).card_id as string;
+const mk = async (title: string, extra: Record<string, unknown> = {}) => (await CS.saveCard({ title, content_type: "Knowledge", members: [{ email: AE, duty: "Writer", is_main: true }], ...extra }, AE)).card_id as string;
 const raw = () => db.rows("CONTENT_CARDS") as Record<string, string>[];
 const setRaw = (id: string, patch: Record<string, string>) => { for (const [k, v] of Object.entries(patch)) db.raw.prepare(`UPDATE "CONTENT_CARDS" SET "${k}" = ? WHERE card_id = ?`).run(v, id); };
 const ago = (days: number) => new Date(Date.now() - days * 864e5).toISOString();

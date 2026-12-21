@@ -62,7 +62,7 @@ await t("สร้างการ์ด: ตารางสร้างเอง
   const r = await CS.saveCard({ title: "โพสต์แนะนำโครงการ", content_type: "Pure Product", sales_tag: true, sales_goal: "Sales", developer_id: dev.developer_id, product: "แพ็กเกจ STD", follow_days: "14", members: [{ email: "pd@example.com", duty: "Writer", is_main: true }, { email: "ae@example.com", duty: "Admin / Approver", is_main: false }] }, ADMIN);
   id = r.card_id; assert.equal(r.card_code, "CT-0001");
   const b = await CS.getBoard(); const c = b.cards[0];
-  assert.equal(c.stage, "IDEA"); assert.equal(c.customer_name, "ซีเจ เออเบิ้ล โฮม"); assert.equal(c.members.length, 2); assert.equal(c.members.find((m) => m.is_main)?.name, "พี");
+  assert.equal(c.stage, "IDEA"); assert.equal(c.customer_name, "ซีเจ เออเบิ้ล โฮม"); assert.equal(c.members.length, 3, "คนสร้างถูกเพิ่มเข้าการ์ด"); assert.equal(c.members.filter((m) => m.is_main).length, 1); assert.equal(c.members.find((m) => m.is_main)?.email, ADMIN, "คนสร้าง = ผู้ร่วมงานหลัก (21/12/2026)");
   assert.equal(db.rows("CONTENT_HISTORY").length, 1);
 });
 await t("ผู้ร่วมงานที่ไม่มีในระบบ / ลูกค้าไม่มีจริง → 422", async () => {

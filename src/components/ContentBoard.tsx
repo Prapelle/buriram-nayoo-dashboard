@@ -231,7 +231,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
         onClaim={!readOnly && me && vc.stage === ART_STAGE && !vc.members.some((m) => m.email.toLowerCase() === me.toLowerCase()) ? (d) => void claim(vc, d) : undefined} claiming={busy.has(vc.card_id)}
         onStage={readOnly ? undefined : (st) => void move(vc.card_id, st)}
         onArchive={!readOnly && archivable(vc) ? () => { if (window.confirm(`ย้าย ${vc.card_code} เข้าคลังงาน? (นำกลับบอร์ดได้ทุกเมื่อ)`)) void archiveAct(vc, "archive"); } : undefined} /> : null; })()}
-      {edit && b && !readOnly && <CardDialog board={b} card={edit === "new" ? null : edit} initialDate={edit === "new" ? newDay : ""} canDelete={canDelete} onClose={() => setEdit(null)} onDone={(t) => { setEdit(null); setMsg({ type: "ok", text: t }); void load(true); }} />}
+      {edit && b && !readOnly && <CardDialog board={b} card={edit === "new" ? null : edit} initialDate={edit === "new" ? newDay : ""} canDelete={canDelete} me={me} onClose={() => setEdit(null)} onDone={(t) => { setEdit(null); setMsg({ type: "ok", text: t }); void load(true); }} />}
     </div>
   );
 }
@@ -341,10 +341,11 @@ function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim,
   );
 }
 
-function CardDialog({ board, card, initialDate = "", canDelete, onClose, onDone }: { board: Board; card: Card | null; initialDate?: string; canDelete: boolean; onClose: () => void; onDone: (t: string) => void }) {
+function CardDialog({ board, card, initialDate = "", canDelete, me = "", onClose, onDone }: { board: Board; card: Card | null; initialDate?: string; canDelete: boolean; me?: string; onClose: () => void; onDone: (t: string) => void }) {
   const [f, setF] = useState({ title: card?.title ?? "", content_type: card?.content_type ?? "", sales_tag: card ? card.sales_tag === "TRUE" : false, crc_tag: card ? card.crc_tag === "TRUE" : false, sales_goal: card?.sales_goal ?? "", developer_id: card?.developer_id ?? "", product: card?.product ?? "",
     follow_days: card?.follow_days ?? "", planned_date: card?.planned_date ?? initialDate, details: card?.details ?? "", caption: card?.caption ?? "", drive_link: card?.drive_link ?? "", report_link: card?.report_link ?? "", post_id: card?.post_id ?? "", plan_id: card?.plan_id ?? "" });
-  const [members, setMembers] = useState<{ email: string; duty: string; is_main: boolean }[]>((card?.members ?? []).map((m) => ({ email: m.email, duty: m.duty, is_main: m.is_main })));
+  const [members, setMembers] = useState<{ email: string; duty: string; is_main: boolean }[]>(() => card ? card.members.map((m) => ({ email: m.email, duty: m.duty, is_main: m.is_main }))
+    : board.users.some((u) => u.email.toLowerCase() === me.toLowerCase()) ? [{ email: me.toLowerCase(), duty: "", is_main: true }] : []); // การ์ดใหม่: คนสร้าง = ผู้รับผิดชอบหลัก (21/12/2026)
   const [err, setErr] = useState<Record<string, string>>({}); const [top, setTop] = useState(""); const [saving, setSaving] = useState(false);
   const [hist, setHist] = useState<Hist[] | null>(null);
   const [mx, setMx] = useState<Metrics | null | undefined>(undefined);

@@ -198,6 +198,12 @@ export async function saveCard(input: Record<string, unknown>, actor: string, id
     planned_date: c.planned_date, details: c.details, caption: c.caption, drive_link: c.drive_link, report_link: c.report_link, post_id: c.post_id, plan_id: c.plan_id };
 
   if (!id) {
+    // คนสร้าง = ผู้ร่วมงานหลักเสมอ (21/12/2026) — ถ้าเป็นคนทำงาน (Super Admin / Admin / AE / Production) · คนอื่นในรายการไม่เป็นหลัก
+    const me = actor.toLowerCase();
+    if (workers(t).some((u) => u.email.toLowerCase() === me)) {
+      const mine = c.members.find((m) => m.email === me);
+      c.members = [...(mine ? [] : [{ email: me, duty: "", is_main: true }]), ...c.members].map((m) => ({ ...m, is_main: m.email === me }));
+    }
     const rec: Rec = { ...blank(CARD_COLUMNS), ...fields, card_id: crypto.randomUUID(), card_code: nextCardCode(t.CONTENT_CARDS.rows.map((r) => r.card_code)), stage: S_FIRST, stage_at: now, created_by: actor, created_at: now, updated_by: actor, updated_at: now };
     await appendRows("CONTENT_CARDS", [toRow(CARD_COLUMNS, rec)]);
     rec.card_code = await dedupeCode("CONTENT_CARDS", t.CONTENT_CARDS.headers.length ? t.CONTENT_CARDS.headers : CARD_COLUMNS, "card_code", "card_id", rec.card_id, rec.card_code, nextCardCode); // สร้างพร้อมกัน → รหัสไม่ซ้ำ

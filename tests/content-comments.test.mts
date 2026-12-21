@@ -43,7 +43,7 @@ const kv = new Map<string, ArrayBuffer>();
 AS.setFileStoreForTest({ put: async (k, v) => { kv.set(k, v); }, delete: async (k) => { kv.delete(k); }, get: async (k) => (kv.has(k) ? new Blob([kv.get(k)!]).stream() : null) });
 const notifs = () => (db.rows(N.NOTIF_TAB) as Record<string, string>[]).filter((r) => r.kind === "comment");
 
-const card = await CS.saveCard({ title: "โพสต์มีคอมเมนต์", content_type: "Knowledge", members: [{ email: AE, duty: "Writer", is_main: true }, { email: PD, duty: "Graphic Designer" }] }, ADMIN);
+const card = await CS.saveCard({ title: "โพสต์มีคอมเมนต์", content_type: "Knowledge", members: [{ email: AE, duty: "Writer", is_main: true }, { email: PD, duty: "Graphic Designer" }] }, AE);
 const cardId = card.card_id as string;
 let first = "", withFile = "";
 
