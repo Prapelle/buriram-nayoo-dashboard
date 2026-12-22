@@ -132,25 +132,25 @@ export async function fetchPostsCsv(month: string, cfg = metaConfig(), upTo?: st
       if (i === tries.length - 1) throw new MetaError(`${e.message} — ถ้ายังไม่ได้ ให้สร้าง token ใหม่โดยติ๊กสิทธิ์ pages_read_user_content เพิ่ม และมอบหมายเพจให้ System User`, "PERMISSION");
     }
   }
-  // ตัวชี้วัดของแต่ละโพสต์ (ทีละ 25 โพสต์) · ถ้ามีตัวชี้วัดที่ Meta ไม่รู้จัก → ลองทีละตัว แล้วใช้เฉพาะที่ได้
+  // ตัวชี้วัดของแต่ละโพสต์ — ขอผ่าน field expansion ของ /posts (insights.metric(...)) แทน ?ids= ที่ Meta เลิกใช้ใน v26 (23/12/2026)
+  // ถ้ามีตัวชี้วัดที่ Meta ไม่รับ → ลองทีละตัว แล้วใช้เฉพาะตัวที่ได้
   let metrics = [...POST_METRICS]; const skipped: string[] = []; let skipWhy = "";
   const ins = new Map<string, Record<string, unknown>>();
-  const load = async (ids: string[], ms: string[]) => graph("", { ids: ids.join(","), fields: `insights.metric(${ms.join(",")})` }, pg.token, cfg.ver);
-  for (let i = 0; i < posts.length; i += 25) {
-    const ids = posts.slice(i, i + 25).map((p) => String(p.id));
-    let j: Json;
-    try { j = await load(ids, metrics); }
+  const load = async (ms: string[]) => allPages(await graph(`${cfg.page}/posts`, { since: String(r.sinceUnix), until: String(r.untilUnix), limit: "100", fields: `id,insights.metric(${ms.join(",")})` }, pg.token, cfg.ver));
+  if (posts.length) {
+    let got: Json[] | null = null;
+    try { got = await load(metrics); }
     catch (e) {
       if (!(e instanceof MetaError) || e.code !== "API") throw e;
       const ok: string[] = [];
-      for (const m of metrics) { try { await load([ids[0]], [m]); ok.push(m); } catch (e2) { if (e2 instanceof MetaError && e2.code !== "API") throw e2; skipped.push(m); if (!skipWhy && e2 instanceof Error) skipWhy = e2.message.slice(0, 200); } }
-      metrics = ok; if (!metrics.length) break;
-      j = await load(ids, metrics);
+      for (const m of metrics) { try { await load([m]); ok.push(m); } catch (e2) { if (e2 instanceof MetaError && e2.code !== "API") throw e2; skipped.push(m); if (!skipWhy && e2 instanceof Error) skipWhy = e2.message.slice(0, 200); } }
+      metrics = ok;
+      if (metrics.length) got = await load(metrics);
     }
-    for (const id of ids) {
+    for (const p of got ?? []) {
       const vals: Record<string, unknown> = {};
-      for (const it of (((j[id] as Json)?.insights as Json)?.data as Json[]) ?? []) vals[String(it.name)] = ((it.values as Json[]) ?? [])[0]?.value;
-      ins.set(id, vals);
+      for (const it of (((p.insights as Json)?.data as Json[]) ?? [])) vals[String(it.name)] = ((it.values as Json[]) ?? [])[0]?.value;
+      ins.set(String(p.id), vals);
     }
   }
   const n = (v: unknown) => (v === undefined || v === null || v === "" ? "" : Number(v));
@@ -201,6 +201,9 @@ export async function runMetaSync(month: string, actor: string, upTo = yesterday
   const parts: PartResult[] = [];
   const guard = async (part: string, fn: () => Promise<PartResult>) => { try { parts.push(await fn()); } catch (e) { logError(`meta-sync.${part}`, e); parts.push({ part, status: "error", message: e instanceof Error ? e.message : String(e) }); } };
   if (cfg.ads) await guard("Facebook Ads", async () => {
+    // เดือนนี้มีโฆษณาที่คนนำเข้าเองจากไฟล์ CSV อยู่แล้ว → ข้าม ไม่ปนกับข้อมูลดึงอัตโนมัติ (กันยอดซ้ำ · 23/12/2026)
+    const manual = await manualAdsBatches(month);
+    if (manual) return { part: "Facebook Ads", status: "skip" as const, message: `เดือนนี้มีไฟล์โฆษณาที่นำเข้าเองอยู่แล้ว (${manual}) — ข้ามเพื่อไม่ให้ยอดซ้ำ` };
     const f = await fetchAdsCsv(month, cfg, upTo); const r = await commit("Facebook Ads", "fb_ads", f, month, { reportStart: f.start, reportEnd: f.end });
     if (r.status === "ok") { const n = await dropOlderAdsBatches(f.start, f.end); if (n) r.message = `แทนที่ข้อมูลรอบก่อนของเดือนนี้ ${n} ชุด`; }
     return r;
@@ -214,6 +217,14 @@ export async function runMetaSync(month: string, actor: string, upTo = yesterday
   await saveLast(result);
   await writeAudit(actor, "meta_sync", "import", month, parts.map((p) => `${p.part}: ${p.status}${p.rows !== undefined ? ` ${p.rows} แถว` : ""}${p.message ? ` (${p.message.slice(0, 80)})` : ""}`).join(" · "));
   return result;
+}
+
+/** ไฟล์โฆษณาที่คนนำเข้าเอง (ไม่ใช่ระบบดึง) ที่ยังมีแถวอยู่ในเดือนนี้ — คืนชื่อไฟล์ หรือ "" */
+async function manualAdsBatches(month: string): Promise<string> {
+  const { META_ADS: A, IMPORT_BATCHES: B } = await readTabs(["META_ADS", "IMPORT_BATCHES"]);
+  const ids = new Set(A.rows.filter((r) => String(r.report_start ?? "").startsWith(month) && r.source_batch_id).map((r) => r.source_batch_id));
+  const files = B.rows.filter((b) => ids.has(b.batch_id) && b.uploaded_by !== META_ACTOR).map((b) => b.filename || b.batch_id);
+  return files.slice(0, 2).join(", ");
 }
 
 /** ลบชุดโฆษณาที่ระบบดึงไว้ก่อนหน้า (เดือนเดียวกัน เริ่มวันเดียวกัน แต่จบก่อน) — ไม่แตะไฟล์ที่คนนำเข้าเอง */

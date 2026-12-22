@@ -34,17 +34,19 @@ M.setMetaFetchForTest(async (url) => {
   if (p === "999/posts") {
     assert.equal(u.searchParams.get("access_token"), "PAGE_TOKEN", "อ่านโพสต์ด้วย page token");
     if (noUserContent && /comments/.test(u.searchParams.get("fields") ?? "")) return J({ error: { code: 10, message: "(#10) This endpoint requires the 'pages_read_user_content' permission" } }, 403);
+    const im = /insights\.metric\(([^)]+)\)/.exec(u.searchParams.get("fields") ?? "");
+    if (im) { // ตัวชี้วัดโพสต์ผ่าน field expansion (Meta v26 เลิก ?ids= · 23/12/2026)
+      const metrics = im[1].split(",");
+      if (badMetric && metrics.includes("post_clicks_by_type")) return J({ error: { message: "(#100) The value must be a valid insights metric", code: 100 } }, 400);
+      const val: Record<string, unknown> = { post_media_view: 5000, post_total_media_view_unique: 3200, post_clicks_by_type: { "link clicks": 70, "photo view": 30, "other clicks": 10 } };
+      return J({ data: ["999_501", "999_502"].map((id) => ({ id, insights: { data: metrics.map((m) => ({ name: m, values: [{ value: val[m] }] })) } })) });
+    }
     return J({ data: [
       { id: "999_501", created_time: "2026-11-05T03:00:00+0000", message: "บ้านใหม่ใจกลางเมือง\nรายละเอียด, ราคา \"พิเศษ\"", permalink_url: "https://www.facebook.com/999/posts/501", status_type: "added_photos", shares: { count: 4 }, comments: { summary: { total_count: 6 } }, reactions: { summary: { total_count: 120 } } },
       { id: "999_502", created_time: "2026-11-20T12:30:00+0000", message: "คลิปรีวิว", permalink_url: "https://www.facebook.com/reel/502", status_type: "added_video", comments: { summary: { total_count: 0 } }, reactions: { summary: { total_count: 15 } } },
     ] });
   }
-  if (p === "" && u.searchParams.has("ids")) {
-    const metrics = /metric\(([^)]+)\)/.exec(u.searchParams.get("fields")!)![1].split(",");
-    if (badMetric && metrics.includes("post_clicks_by_type")) return J({ error: { message: "(#100) The value must be a valid insights metric", code: 100 } }, 400);
-    const val: Record<string, unknown> = { post_media_view: 5000, post_total_media_view_unique: 3200, post_clicks_by_type: { "link clicks": 70, "photo view": 30, "other clicks": 10 } };
-    return J(Object.fromEntries(u.searchParams.get("ids")!.split(",").map((id) => [id, { insights: { data: metrics.map((m) => ({ name: m, values: [{ value: val[m] }] })) }, id }])));
-  }
+  if (u.searchParams.has("ids")) throw new Error("ห้ามใช้ ?ids= (Meta v26 เลิกแล้ว)");
   if (p === "999/insights") return J({ data: [{ name: "page_total_media_view_unique", values: [{ value: 0, end_time: "2026-11-01T08:00:00+0000" }, { value: 812, end_time: "2026-11-02T08:00:00+0000" }, { value: 905, end_time: "2026-11-03T08:00:00+0000" }, { value: 1, end_time: "2026-12-01T08:00:00+0000" }] }] });
   return J({ error: { message: `unknown ${p}`, code: 100 } }, 400);
 });
@@ -98,6 +100,17 @@ await t("ดึงซ้ำวันเดียวกัน → ข้าม (�
   const n = rowsOf("META_ADS").length;
   const r = await M.runMetaSync("2026-11", "admin@example.com");
   assert.equal(r.parts[0].status, "skip"); assert.equal(rowsOf("META_ADS").length, n);
+});
+await t("เดือนที่มีไฟล์โฆษณาที่คนนำเข้าเอง → ข้ามโฆษณา ไม่ปนกัน (กันยอดซ้ำ) · โพสต์/ผู้ชมยังดึงตามปกติ", async () => {
+  const Sh = await import("../src/lib/sheets");
+  const A = await Sh.readTab("META_ADS"), B = await Sh.readTab("IMPORT_BATCHES");
+  await Sh.appendRows("IMPORT_BATCHES", [Sh.toRow(B.headers, { batch_id: "manual-sep", uploaded_by: "admin@example.com", filename: "Ads-Sep.csv", status: "success", report_type: "fb_ads" })]);
+  await Sh.appendRows("META_ADS", [Sh.toRow(A.headers, { record_id: "x1", report_start: "2026-09-01", report_end: "2026-09-30", ad_set_name: "S", ad_name: "A", amount_spent_thb: "100", source_batch_id: "manual-sep", row_key: "manual-sep-1" })]);
+  const n = rowsOf("META_ADS").length;
+  const r = await M.runMetaSync("2026-09", "admin@example.com", "2026-12-01");
+  assert.equal(r.parts[0].status, "skip"); assert.match(r.parts[0].message ?? "", /Ads-Sep\.csv.*ไม่ให้ยอดซ้ำ/);
+  assert.equal(rowsOf("META_ADS").length, n, "ไม่เพิ่ม/แก้แถวโฆษณา");
+  assert.notEqual(r.parts[1].status, "error");
 });
 await t("ดึงรายวัน: ชุดโฆษณาวันใหม่ (ช่วงยาวขึ้น) แทนที่ชุดเมื่อวานของเดือนเดียวกัน ยอดไม่นับซ้ำ · ไม่แตะไฟล์ที่คนนำเข้าเอง", async () => {
   const dec = () => rowsOf("META_ADS").filter((x) => x.report_start === "2026-12-01");
