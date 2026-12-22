@@ -356,6 +356,18 @@ function CardDialog({ board, card, initialDate = "", canDelete, me = "", onView,
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => { setF((p) => ({ ...p, [k]: v })); setErr((e) => ({ ...e, [k]: "" })); };
   const inReport = !!card && isReportStage(card.stage);
   const [stage, setStage] = useState(card?.stage ?? "IDEA");
+  // เปลี่ยนสถานะในหน้าแก้ไข (22/12/2026): ยังไม่ได้แก้ช่องอื่น → ย้ายทันที (เหมือนเมนูบนการ์ด) · แก้ช่องอื่นค้างอยู่ → ย้ายพร้อมกดบันทึก
+  const [initial] = useState(() => JSON.stringify([f, members]));
+  const [moving, setMoving] = useState(false);
+  async function changeStage(to: string) {
+    setStage(to);
+    if (!card || to === card.stage || JSON.stringify([f, members]) !== initial) return;
+    setMoving(true); setTop("");
+    try {
+      const m = await api("/api/content", send("PATCH", { card_id: card.card_id, stage: to, updated_at_seen: card.updated_at })) as { stage: string; auto?: boolean };
+      onDone(`${card.card_code}: ${card.stage} → ${m.stage}${m.auto ? " (เลื่อนอัตโนมัติ)" : ""}`);
+    } catch (e) { setStage(card.stage); setTop(e instanceof Error ? e.message : "เปลี่ยนสถานะไม่สำเร็จ"); setMoving(false); }
+  }
   // ช่วงรายงานใช้ได้เฉพาะงานขาย · คงสถานะปัจจุบันไว้ในรายการเสมอ
   // เพิ่มใหม่เลือกได้เฉพาะช่วงผลิต (ช่วงรายงานต้องเผยแพร่ก่อน)
   const stageOpts = [...new Set([...PROD_STAGES, ...(f.sales_tag && card ? REPORT_STAGES : []), ...(card ? [card.stage] : [])])];
@@ -411,8 +423,10 @@ function CardDialog({ board, card, initialDate = "", canDelete, me = "", onView,
         <div className="flex items-center justify-between"><h2 className="text-base font-semibold">{card ? `${card.card_code} · ${card.stage}` : "เพิ่ม Content"}</h2><div className="flex items-center gap-1">{onView && <button type="button" onClick={onView} className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50">ดูการ์ด · ความคิดเห็น · ผลโพสต์</button>}<button type="button" onClick={onClose} aria-label="ปิด" className="px-2 text-xl leading-none">×</button></div></div>
         {top && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{top}</p>}
         {field("title", "ชื่อ Content *", <input value={f.title} onChange={(e) => set("title", e.target.value)} className={cls("title")} autoFocus />)}
-        {field("stage", "สถานะงาน", <select value={stage} onChange={(e) => setStage(e.target.value)} className={cls("stage")} aria-label="สถานะงาน">
-          {stageOpts.map((x) => <option key={x} value={x}>{x}{card && x === card.stage ? " (ปัจจุบัน)" : ""}</option>)}</select>)}
+        {field("stage", "สถานะงาน", <><select value={stage} disabled={moving} onChange={(e) => void changeStage(e.target.value)} className={cls("stage")} aria-label="สถานะงาน">
+          {stageOpts.map((x) => <option key={x} value={x}>{x}{card && x === card.stage ? " (ปัจจุบัน)" : ""}</option>)}</select>
+          {moving && <span className="text-xs text-slate-500">กำลังเปลี่ยนสถานะ…</span>}
+          {card && !moving && stage !== card.stage && <span className="text-xs text-amber-700">มีช่องอื่นที่แก้ไว้ — สถานะจะเปลี่ยนเมื่อกดบันทึก</span>}</>)}
         <div className="grid gap-3 sm:grid-cols-2">
           {field("content_type", "ประเภท Content", <select value={f.content_type} onChange={(e) => set("content_type", e.target.value)} className={cls("content_type")}><option value="">—</option>{CONTENT_TYPES.map((x) => <option key={x}>{x}</option>)}</select>)}
           {field("plan_id", "แผนงาน", <select value={f.plan_id} onChange={(e) => set("plan_id", e.target.value)} className={cls("plan_id")}><option value="">— ไม่อยู่ในแผนงาน —</option>{(board.plans ?? []).map((p) => <option key={p.plan_id} value={p.plan_id}>{p.name}</option>)}{f.plan_id && !(board.plans ?? []).some((p) => p.plan_id === f.plan_id) && <option value={f.plan_id}>(แผนงานที่ยกเลิก/ลบแล้ว)</option>}</select>)}
@@ -470,7 +484,7 @@ function CardDialog({ board, card, initialDate = "", canDelete, me = "", onView,
         </details>
         <details className="rounded-lg border border-slate-200 px-3 py-2" open={!!err.caption}>
           <summary className="cursor-pointer text-sm font-medium">แคปชัน <span className="text-xs font-normal text-slate-500">{f.caption ? `(${f.caption.length.toLocaleString()} ตัวอักษร) · ` : ""}กดเพื่อแสดง</span></summary>
-          <div className="mt-2">{field("caption", "ข้อความโพสต์", <textarea rows={5} value={f.caption} onChange={(e) => set("caption", e.target.value)} className={cls("caption")} />)}</div>
+          <div className="mt-2">{field("caption", "ข้อความโพสต์", <><textarea rows={5} value={f.caption} onChange={(e) => set("caption", e.target.value)} className={cls("caption")} />{f.caption.trim() && <CopyText text={f.caption} />}</>)}</div>
         </details>
         <div className="grid gap-3 sm:grid-cols-2">
           {field("drive_link", "ลิงก์ไฟล์งาน (Drive)", <input value={f.drive_link} onChange={(e) => set("drive_link", e.target.value)} placeholder="https://" className={cls("drive_link")} />)}
