@@ -30,7 +30,7 @@ export default async function SettingsPage() {
       </div>
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="mb-1 font-semibold">ดึงข้อมูล Website อัตโนมัติ (GA4 / Search Console)</h2>
-        <p className="mb-4 text-sm text-slate-600">เดือนละครั้ง: วันที่ 3 เวลา 05:00 น. ระบบดึงข้อมูลเดือนที่แล้วครบเดือนจาก GA4 (ยอดผู้ใช้ · Page title · แหล่งที่มา · เมือง · รายหน้า) และ Search Console (รายวัน · หน้า · คำค้นหา · ประเทศ · อุปกรณ์) บันทึกเหมือนนำเข้าไฟล์ — ไม่สำเร็จจะลองใหม่ทุกเช้าถึงวันที่ 7 · ข้อมูลที่ตรงกับไฟล์ที่เคยนำเข้าจะอัปเดตแถวเดิม ไม่นับซ้ำ</p>
+        <p className="mb-4 text-sm text-slate-600">เดือนละครั้ง: วันที่ 3 เวลา 05:00 น. ระบบดึงข้อมูลเดือนที่แล้วครบเดือนจาก GA4 (ยอดผู้ใช้ · Page title · แหล่งที่มา · เมือง · รายหน้า) และ Search Console (รายวัน · หน้า · คำค้นหา · ประเทศ · อุปกรณ์) เฉพาะหน้าที่ URL มี "buriram" · บันทึกเหมือนนำเข้าไฟล์ — ไม่สำเร็จจะลองใหม่ทุกเช้าถึงวันที่ 7 · ข้อมูลที่ตรงกับไฟล์ที่เคยนำเข้าจะอัปเดตแถวเดิม ไม่นับซ้ำ</p>
         <WebSync />
       </div>
       <div className="rounded-xl border border-slate-200 bg-white p-5">

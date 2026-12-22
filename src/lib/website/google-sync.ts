@@ -31,8 +31,9 @@ export function webConfig() {
   const email = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL ?? "").trim(), key = (process.env.GOOGLE_PRIVATE_KEY ?? "").trim();
   const ga4 = (process.env.GA4_PROPERTY_ID ?? "").trim().replace(/^properties\//, "");
   const gsc = (process.env.GSC_SITE_URL ?? "").trim();
-  // WEB_PATH_FILTER (ไม่บังคับ · 22/12/2026): ดึงเฉพาะหน้าที่ URL มีคำนี้ เช่น "buriram" → Search Console กรอง Page contains · GA4 กรอง pagePath contains
-  const path = (process.env.WEB_PATH_FILTER ?? "").trim().slice(0, 100);
+  // WEB_PATH_FILTER (22/12/2026): ดึงเฉพาะหน้าที่ URL มีคำนี้ เช่น "buriram" → Search Console กรอง Page contains · GA4 กรอง pagePath contains
+  // ค่าเริ่มต้น "buriram" (22/12/2026: ผู้ใช้เลือกดึงเฉพาะส่วนบุรีรัมย์) · ตั้ง WEB_PATH_FILTER=* = ทั้งเว็บ
+  const rawPath = (process.env.WEB_PATH_FILTER ?? "").trim().slice(0, 100), path = rawPath === "*" ? "" : rawPath || "buriram";
   const sa = !!(email && key);
   return { email, key, sa, path, ga4: /^\d+$/.test(ga4) ? ga4 : "", gsc: /^(sc-domain:[a-z0-9.-]+|https?:\/\/\S+)$/i.test(gsc) ? gsc : "", ready: sa && (/^\d+$/.test(ga4) || !!gsc) };
 }

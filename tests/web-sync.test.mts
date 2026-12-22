@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { install, tabs } from "./integration/fake-sheets.mjs";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
-Object.assign(process.env, { GOOGLE_SHEET_ID: "SHEET", GOOGLE_SERVICE_ACCOUNT_EMAIL: "sa@x.iam.gserviceaccount.com", GOOGLE_PRIVATE_KEY: privateKey, INITIAL_ADMIN_EMAIL: "admin@example.com", AUTH_SECRET: "test-secret" });
+Object.assign(process.env, { WEB_PATH_FILTER: "*", GOOGLE_SHEET_ID: "SHEET", GOOGLE_SERVICE_ACCOUNT_EMAIL: "sa@x.iam.gserviceaccount.com", GOOGLE_PRIVATE_KEY: privateKey, INITIAL_ADMIN_EMAIL: "admin@example.com", AUTH_SECRET: "test-secret" });
 install("SHEET");
 const W = await import("../src/lib/website/google-sync");
 const { initializeSpreadsheet } = await import("../src/lib/init-sheet");
@@ -89,8 +89,8 @@ await t("Cron: ดึงเฉพาะวันที่ 3–7 และเด�
   assert.ok(again.parts.length > 0, "ครั้งก่อนมี error → วันถัดไปลองใหม่");
   const tt = await W.testWeb(); assert.equal(tt.errors.length, 0); assert.match(tt.ga4!, /123/);
 });
-await t("WEB_PATH_FILTER: กรองเฉพาะหน้าที่มีคำ (GSC page contains · GA4 pagePath contains) · property = Page: +คำ · ชื่อ GA4 ใช้ชื่อเดิมจากไฟล์", async () => {
-  process.env.WEB_PATH_FILTER = "buriram"; bodies.length = 0;
+await t("WEB_PATH_FILTER: ค่าเริ่มต้น buriram · * = ทั้งเว็บ · กรองเฉพาะหน้าที่มีคำ (GSC page contains · GA4 pagePath contains) · property = Page: +คำ · ชื่อ GA4 ใช้ชื่อเดิมจากไฟล์", async () => {
+  delete process.env.WEB_PATH_FILTER; bodies.length = 0; // ไม่ตั้ง = ค่าเริ่มต้น buriram
   const r = await W.runWebSync("2027-02", "x", new Date("2027-03-05T03:00:00Z"));
   assert.ok(r.parts.every((p) => p.status !== "error"), JSON.stringify(r.parts));
   const g = bodies.find((b) => b.host === "www.googleapis.com")!.body, a = bodies.find((b) => b.host === "analyticsdata.googleapis.com")!.body;
@@ -98,7 +98,7 @@ await t("WEB_PATH_FILTER: กรองเฉพาะหน้าที่มี
   assert.equal((a.dimensionFilter as { filter: { fieldName: string } }).filter.fieldName, "pagePath");
   assert.ok(rowsOf("WEBSITE_ANALYTICS").some((x) => x.source === "search_console" && x.property === "Page: +buriram" && x.report_start.startsWith("2027-02")));
   assert.ok(rowsOf("WEBSITE_ANALYTICS").some((x) => x.source === "ga4_snapshot" && x.property === "GA4 123" && x.report_start === "2027-02-01"), "ยังไม่มีชื่อจากไฟล์ → GA4 <id>");
-  delete process.env.WEB_PATH_FILTER;
+  process.env.WEB_PATH_FILTER = "*";
 });
 W.setWebFetchForTest(null);
 console.log("ผ่านทั้งหมด (ดึงข้อมูล Website อัตโนมัติ)");
