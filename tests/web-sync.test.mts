@@ -11,13 +11,14 @@ const { initializeSpreadsheet } = await import("../src/lib/init-sheet");
 const t = async (name: string, fn: () => Promise<void> | void) => { await fn(); console.log("  ✓", name); };
 const rowsOf = (tab: string) => { const v = tabs.get(tab)!.rows as string[][]; return v.slice(1).map((r) => Object.fromEntries(v[0].map((h, i) => [h, String(r[i] ?? "")]))); };
 
-let denyGa4 = false, gscRows = 3;
+let denyGa4 = false, gscRows = 3; const bodies: { host: string; body: Record<string, unknown> }[] = [];
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 const mv = (...n: number[]) => n.map((value) => ({ value: String(value) }));
 W.setWebFetchForTest(async (url, init) => {
   const u = new URL(url), body = init?.body ? (typeof init.body === "string" && init.body.startsWith("{") ? JSON.parse(init.body) : String(init.body)) : null;
   if (u.hostname === "oauth2.googleapis.com") { assert.match(String(body), /grant_type=urn/); return J({ access_token: "AT", expires_in: 3600 }); }
   assert.equal((init?.headers as Record<string, string>).authorization, "Bearer AT");
+  bodies.push({ host: u.hostname, body });
   if (u.hostname === "analyticsdata.googleapis.com") {
     if (denyGa4) return J({ error: { code: 403, status: "PERMISSION_DENIED", message: "User does not have sufficient permissions for this property." } }, 403);
     assert.equal(u.pathname, "/v1beta/properties/123:runReport");
@@ -87,6 +88,17 @@ await t("Cron: ดึงเฉพาะวันที่ 3–7 และเด�
   const again = await W.cronWebSync(new Date("2027-01-03T22:00:00Z")) as { parts: { status: string }[] };
   assert.ok(again.parts.length > 0, "ครั้งก่อนมี error → วันถัดไปลองใหม่");
   const tt = await W.testWeb(); assert.equal(tt.errors.length, 0); assert.match(tt.ga4!, /123/);
+});
+await t("WEB_PATH_FILTER: กรองเฉพาะหน้าที่มีคำ (GSC page contains · GA4 pagePath contains) · property = Page: +คำ · ชื่อ GA4 ใช้ชื่อเดิมจากไฟล์", async () => {
+  process.env.WEB_PATH_FILTER = "buriram"; bodies.length = 0;
+  const r = await W.runWebSync("2027-02", "x", new Date("2027-03-05T03:00:00Z"));
+  assert.ok(r.parts.every((p) => p.status !== "error"), JSON.stringify(r.parts));
+  const g = bodies.find((b) => b.host === "www.googleapis.com")!.body, a = bodies.find((b) => b.host === "analyticsdata.googleapis.com")!.body;
+  assert.deepEqual(g.dimensionFilterGroups, [{ filters: [{ dimension: "page", operator: "contains", expression: "buriram" }] }]);
+  assert.equal((a.dimensionFilter as { filter: { fieldName: string } }).filter.fieldName, "pagePath");
+  assert.ok(rowsOf("WEBSITE_ANALYTICS").some((x) => x.source === "search_console" && x.property === "Page: +buriram" && x.report_start.startsWith("2027-02")));
+  assert.ok(rowsOf("WEBSITE_ANALYTICS").some((x) => x.source === "ga4_snapshot" && x.property === "GA4 123" && x.report_start === "2027-02-01"), "ยังไม่มีชื่อจากไฟล์ → GA4 <id>");
+  delete process.env.WEB_PATH_FILTER;
 });
 W.setWebFetchForTest(null);
 console.log("ผ่านทั้งหมด (ดึงข้อมูล Website อัตโนมัติ)");

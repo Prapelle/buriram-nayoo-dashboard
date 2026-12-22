@@ -31,8 +31,10 @@ export function webConfig() {
   const email = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL ?? "").trim(), key = (process.env.GOOGLE_PRIVATE_KEY ?? "").trim();
   const ga4 = (process.env.GA4_PROPERTY_ID ?? "").trim().replace(/^properties\//, "");
   const gsc = (process.env.GSC_SITE_URL ?? "").trim();
+  // WEB_PATH_FILTER (ไม่บังคับ · 22/12/2026): ดึงเฉพาะหน้าที่ URL มีคำนี้ เช่น "buriram" → Search Console กรอง Page contains · GA4 กรอง pagePath contains
+  const path = (process.env.WEB_PATH_FILTER ?? "").trim().slice(0, 100);
   const sa = !!(email && key);
-  return { email, key, sa, ga4: /^\d+$/.test(ga4) ? ga4 : "", gsc: /^(sc-domain:[a-z0-9.-]+|https?:\/\/\S+)$/i.test(gsc) ? gsc : "", ready: sa && (/^\d+$/.test(ga4) || !!gsc) };
+  return { email, key, sa, path, ga4: /^\d+$/.test(ga4) ? ga4 : "", gsc: /^(sc-domain:[a-z0-9.-]+|https?:\/\/\S+)$/i.test(gsc) ? gsc : "", ready: sa && (/^\d+$/.test(ga4) || !!gsc) };
 }
 
 // ---------- token ของ Service Account (อ่านอย่างเดียว) ----------
@@ -93,6 +95,7 @@ async function sha(o: unknown) { const b = await crypto.subtle.digest("SHA-256",
 type GaRow = { dim: string; m: number[] };
 async function ga4Report(cfg: ReturnType<typeof webConfig>, p: { start: string; end: string }, dimension: string | null, metrics: string[], limit = TOP_N) {
   const body: Json = { dateRanges: [{ startDate: p.start, endDate: p.end }], metrics: metrics.map((name) => ({ name })), keepEmptyRows: false };
+  if (cfg.path) body.dimensionFilter = { filter: { fieldName: "pagePath", stringFilter: { matchType: "CONTAINS", value: cfg.path, caseSensitive: false } } };
   if (dimension) Object.assign(body, { dimensions: [{ name: dimension }], limit, orderBys: [{ metric: { metricName: metrics[0] }, desc: true }], metricAggregations: ["TOTAL"] });
   const j = await api(cfg, `https://analyticsdata.googleapis.com/v1beta/properties/${cfg.ga4}:runReport`, body, "GA4");
   const rows: GaRow[] = ((j.rows as Json[]) ?? []).map((r) => ({ dim: String((((r.dimensionValues as Json[]) ?? [])[0] ?? {}).value ?? "").trim() || "(not set)", m: ((r.metricValues as Json[]) ?? []).map((v) => N(v.value)) }));
@@ -108,8 +111,8 @@ function dimsOf(base: Omit<DimRow, "dimension_type" | "dimension_value">, type: 
   if (rest > 0) out.push({ ...base, dimension_type: type, dimension_value: `${OTHERS} ${rest} ${unit}`, ...Object.fromEntries(fields.map((f, i) => [f, Math.max(0, r2(rep.totals[i] - rep.rows.reduce((s, r) => s + r.m[i], 0)))])) } as DimRow);
   return out;
 }
-export async function fetchGa4(cfg: ReturnType<typeof webConfig>, p: { start: string; end: string }): Promise<UploadBatch[]> {
-  const property = `GA4 ${cfg.ga4}`;
+export async function fetchGa4(cfg: ReturnType<typeof webConfig>, p: { start: string; end: string }, label = ""): Promise<UploadBatch[]> {
+  const property = label || `GA4 ${cfg.ga4}`;
   const base = { property, report_start: p.start, report_end: p.end };
   const tot = await ga4Report(cfg, p, null, ["activeUsers", "newUsers", "eventCount", "keyEvents", "userEngagementDuration", "totalRevenue"]);
   const [users, newUsers, events, keyEvents, eng, revenue] = tot.totals;
@@ -132,14 +135,15 @@ export async function fetchGa4(cfg: ReturnType<typeof webConfig>, p: { start: st
 // ---------- Search Console ----------
 type GscRow = { keys: string[]; clicks: number; impressions: number; position: number };
 async function gscQuery(cfg: ReturnType<typeof webConfig>, p: { start: string; end: string }, dimension: string, rowLimit: number): Promise<GscRow[]> {
-  const j = await api(cfg, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(cfg.gsc)}/searchAnalytics/query`, { startDate: p.start, endDate: p.end, dimensions: [dimension], rowLimit, dataState: "final", type: "web" }, "Search Console");
+  const j = await api(cfg, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(cfg.gsc)}/searchAnalytics/query`, { startDate: p.start, endDate: p.end, dimensions: [dimension], rowLimit, dataState: "final", type: "web", ...(cfg.path ? { dimensionFilterGroups: [{ filters: [{ dimension: "page", operator: "contains", expression: cfg.path }] }] } : {}) }, "Search Console");
   return ((j.rows as Json[]) ?? []).map((r) => ({ keys: ((r.keys as string[]) ?? []).map(String), clicks: N(r.clicks), impressions: N(r.impressions), position: N(r.position) }));
 }
 const ctr = (c: number, i: number) => (i > 0 ? r2((c / i) * 100) : "");
 const wpos = (rows: GscRow[]) => { const im = rows.reduce((s, x) => s + x.impressions, 0); return im > 0 ? r4(rows.reduce((s, x) => s + x.position * x.impressions, 0) / im) : 0; };
 const GSC_DIMS: [WebKind, string, string][] = [["gsc_pages", "page", "search_page"], ["gsc_queries", "query", "search_query"], ["gsc_countries", "country", "search_country"], ["gsc_devices", "device", "search_device"], ["gsc_appearance", "searchAppearance", "search_appearance"]];
 export async function fetchGsc(cfg: ReturnType<typeof webConfig>, p: { start: string; end: string }): Promise<UploadBatch[]> {
-  const property = ""; // เหมือนการนำเข้าไฟล์ (ตัวกรองค่าเริ่มต้น) → แถวรายวันเดิมถูกอัปเดต ไม่ซ้ำ
+  // ชื่อ property เหมือนการนำเข้าไฟล์: ไม่กรอง = "" · กรองหน้า = "Page: +คำ" (รูปแบบเดียวกับแผ่น Filters ของไฟล์) → แถวรายวันเดิมถูกอัปเดต ไม่ซ้ำ
+  const property = cfg.path ? `Page: +${cfg.path}` : "";
   const out: UploadBatch[] = [];
   const days = (await gscQuery(cfg, p, "date", 400)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.keys[0] ?? "") && d.keys[0] >= p.start && d.keys[0] <= p.end);
   const summary: SummaryRow[] = days.map((d) => ({ source: "search_console", property, granularity: "day", report_start: d.keys[0], report_end: d.keys[0], search_clicks: d.clicks, search_impressions: d.impressions, search_ctr_pct: ctr(d.clicks, d.impressions), search_position: r4(d.position) }));
@@ -183,7 +187,7 @@ export async function runWebSync(month: string, actor: string, now = new Date())
     if (!batches.length) { parts.push({ part: name, status: "skip", rows: 0, message: "ไม่มีข้อมูลในช่วงนี้" }); return; }
     for (const b of batches) parts.push(await save(b));
   };
-  await src("GA4", cfg.ga4, () => fetchGa4(cfg, p));
+  await src("GA4", cfg.ga4, async () => fetchGa4(cfg, p, await ga4Label()));
   await src("Search Console", cfg.gsc, () => fetchGsc(cfg, p));
   const result = { month, start: p.start, end: p.end, full: rg.full, at: new Date().toISOString(), by: actor, parts };
   await saveLast(result);
@@ -211,6 +215,16 @@ export async function testWeb() {
   if (cfg.gsc) { try { const r = await gscQuery(cfg, { start: w, end: y }, "date", 10); out.gsc = `${cfg.gsc} · คลิก 7 วันล่าสุด ${r.reduce((s, x) => s + x.clicks, 0).toLocaleString("en-US")}`; } catch (e) { out.errors.push(`Search Console: ${e instanceof Error ? e.message : e}`); } }
   else out.errors.push("ยังไม่ได้ตั้ง GSC_SITE_URL");
   return out;
+}
+
+/** ชื่อ property GA4: GA4_PROPERTY_LABEL หรือชื่อที่ใช้ตอนนำเข้าไฟล์ล่าสุด (เช่น "buriram") — ให้ตัวเลือก property ในหน้า Website ไม่แตกเป็น 2 ชื่อ */
+async function ga4Label() {
+  const env = (process.env.GA4_PROPERTY_LABEL ?? "").trim();
+  if (env) return env.slice(0, 100);
+  try {
+    const rows = (await readTab("WEBSITE_ANALYTICS")).rows.filter((r) => r.source === "ga4_snapshot" && r.property).sort((a, b) => String(b.report_end).localeCompare(String(a.report_end)));
+    return rows[0]?.property ?? "";
+  } catch { return ""; }
 }
 
 async function saveLast(v: unknown) {

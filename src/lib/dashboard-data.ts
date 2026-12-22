@@ -21,9 +21,10 @@ const wanted = (role: Role): Record<string, string[]> => ({
 });
 
 const OPTIONAL_TABS = ["WEBSITE_ANALYTICS", "FB_PAGE_INSIGHTS", "MONTHLY_TARGETS"];
-export async function fetchDashboardData(role: Role): Promise<DashData> {
+/** only = อ่านเฉพาะแท็บที่ระบุ (+ APP_CONFIG) — หน้าที่ใช้ข้อมูลบางส่วน เช่น รายงาน Lead ไม่ต้องดึงสถิติโพสต์ 14,000+ แถว (ความเร็ว 22/12/2026) */
+export async function fetchDashboardData(role: Role, only?: string[]): Promise<DashData> {
   const spec = wanted(role);
-  let tabs = Object.keys(spec);
+  let tabs = Object.keys(spec).filter((t) => !only || t === "APP_CONFIG" || only.includes(t));
   let headerRows: string[][][], webTabMissing = false;
   try { headerRows = await batchGet(tabs.map((t) => `'${t}'!1:1`)); }
   catch {
@@ -40,7 +41,7 @@ export async function fetchDashboardData(role: Role): Promise<DashData> {
   });
   const cols = await batchGet(ranges.map((r) => r.range));
   const byTab: Record<string, Row[]> = {};
-  tabs.forEach((t) => { byTab[t] = []; });
+  for (const t of Object.keys(spec)) byTab[t] = []; // แท็บที่ไม่ได้อ่าน (only) = ว่าง
   for (const t of tabs) {
     const mine = ranges.map((r, i) => ({ r, vals: cols[i] })).filter((x) => x.r.tab === t);
     const n = Math.max(0, ...mine.map((x) => x.vals.length)) - 1;

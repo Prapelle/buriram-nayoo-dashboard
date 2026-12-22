@@ -46,7 +46,7 @@ export function WebSync() {
         {([["Service Account", c.sa], ["GA4_PROPERTY_ID", c.ga4], ["GSC_SITE_URL", c.gsc]] as const).map(([k, v]) => <li key={k} className={v ? "text-emerald-700" : "text-slate-500"}>{v ? "✅" : "⬜"} <code className="text-xs">{k}</code></li>)}
       </ul>
       {s.saEmail && <p className="text-xs text-slate-500">อีเมลที่ต้องเพิ่มสิทธิ์ใน GA4 (Viewer) และ Search Console (Restricted): <code className="select-all break-all">{s.saEmail}</code></p>}
-      {!ready && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">ยังไม่ได้ตั้งค่า — เพิ่ม GA4_PROPERTY_ID (ตัวเลข Property ID) และ GSC_SITE_URL (เช่น sc-domain:nayoo.co) ใน Cloudflare → Workers → buriram-nayoo-dashboard → Settings → Variables and Secrets</p>}
+      {!ready && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">ยังไม่ได้ตั้งค่า — เพิ่ม GA4_PROPERTY_ID (ตัวเลข Property ID) และ GSC_SITE_URL (เช่น sc-domain:nayoo.co) · ถ้าติดตามเฉพาะหน้า /buriram ให้เพิ่ม WEB_PATH_FILTER = buriram ด้วย ใน Cloudflare → Workers → buriram-nayoo-dashboard → Settings → Variables and Secrets</p>}
       <div className="flex flex-wrap items-end gap-2">
         <button type="button" disabled={!c.sa || !!busy} onClick={() => void act("test")} className={btn.secondary}>{busy === "test" ? "กำลังทดสอบ…" : "ทดสอบการเชื่อมต่อ"}</button>
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">เดือนที่ดึง</span><input id="web-month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="h-9 rounded-lg border border-slate-300 px-2 text-sm" /></label>

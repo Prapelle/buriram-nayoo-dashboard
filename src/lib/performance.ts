@@ -150,9 +150,20 @@ export function websiteAt(web: Row[], g: Range) {
   return { views, engagement, users, usersWhy, duration, durationNa: users === 0, sessions, cover, incomplete: P?.incomplete, source: sources, hasAny: periods.length > 0 };
 }
 
+/** แถว Search Console รายวันในช่วง — วันเดียวกันมีหลาย property (ไม่กรอง "" + กรองหน้า "Page: +buriram" จากไฟล์คนละชุด / ดึงอัตโนมัติ) → ใช้แถวที่นำเข้าล่าสุดวันละแถว ไม่บวกซ้ำ (22/12/2026) */
+export function gscDaily(web: Row[], from: string, to: string): Row[] {
+  const perDay = new Map<string, Row>();
+  for (const r of web) {
+    if (r.source !== "search_console" || r.granularity !== "day" || r.report_start < from || r.report_start > to) continue;
+    const cur = perDay.get(r.report_start);
+    if (!cur || String(r.imported_at ?? "") >= String(cur.imported_at ?? "")) perDay.set(r.report_start, r);
+  }
+  return [...perDay.values()];
+}
+
 /** Search Console รายวัน: รวมตามวันได้ · CTR คำนวณใหม่ = Clicks ÷ Impressions · ตำแหน่งเฉลี่ยถ่วงน้ำหนักด้วย Impressions */
 export function searchAt(web: Row[], g: Range) {
-  const daily = web.filter((r) => r.source === "search_console" && r.granularity === "day" && r.report_start >= g.from && r.report_start <= g.to);
+  const daily = gscDaily(web, g.from, g.to);
   if (!daily.length) return null;
   const have = new Set(daily.map((r) => r.report_start)), missing = daysOf(g).filter((x) => !have.has(x));
   const clicks = sum(daily, "search_clicks") ?? 0, impressions = sum(daily, "search_impressions") ?? 0;
@@ -326,7 +337,7 @@ export function computePerformance(d: DashData, f: PerfFilters): Performance {
   const google = gMap.size ? [...gMap].sort().map(([x, v]) => ({ x, cost: r2(v.cost), clicks: v.clicks })) : null;
   const fb = fMap.size ? [...fMap].sort().map(([x, v]) => ({ x, engagement: v })) : null;
   const sMap = new Map<string, number>();
-  for (const r of web) { if (r.source !== "search_console" || r.granularity !== "day" || r.report_start < range.from || r.report_start > range.to) continue; const k = bucket(r.report_start); sMap.set(k, (sMap.get(k) ?? 0) + (num(r.search_clicks) ?? 0)); }
+  for (const r of gscDaily(web, range.from, range.to)) { const k = bucket(r.report_start); sMap.set(k, (sMap.get(k) ?? 0) + (num(r.search_clicks) ?? 0)); }
   const search = sMap.size ? [...sMap].sort().map(([x, v]) => ({ x, clicks: v })) : null;
 
   // ---- ตารางตามแพลตฟอร์ม + สถานะความครบถ้วน ----

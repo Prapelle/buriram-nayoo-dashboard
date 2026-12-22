@@ -208,6 +208,8 @@ Facebook Ads ระดับแอด → `META_ADS` · โพสต์เพจ
    |---|---|
    | `GA4_PROPERTY_ID` | ตัวเลข Property ID (GA4 → Admin → Property details) |
    | `GSC_SITE_URL` | `sc-domain:nayoo.co` (Domain property) หรือ `https://nayoo.co/` (URL-prefix · ต้องตรงทุกตัวอักษร) |
+   | `WEB_PATH_FILTER` (ไม่บังคับ) | ดึงเฉพาะหน้าที่ URL มีคำนี้ เช่น `buriram` → Search Console กรอง Page contains (property `Page: +buriram` เหมือนไฟล์) · GA4 กรอง pagePath contains — ตั้งก่อนดึงครั้งแรก |
+   | `GA4_PROPERTY_LABEL` (ไม่บังคับ) | ชื่อ property ที่แสดงในหน้า Website · ไม่ตั้ง = ใช้ชื่อเดียวกับไฟล์ GA4 ที่นำเข้าล่าสุด |
 5. ตั้งค่า → ตั้งค่าระบบ → "ดึงข้อมูล Website อัตโนมัติ" → **ทดสอบการเชื่อมต่อ** แล้ว **ดึงข้อมูลตอนนี้** (เลือกเดือน)
 
 ## Google Calendar + ลิงก์ Meet จากอีเมลบริษัท (ระบบทีม เฟส 5B, 10/12/2026)

@@ -17,13 +17,16 @@ export function LinkInput({ value, onChange, className = "", disabled, ...rest }
     return <input ref={ref} {...rest} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} onBlur={(e) => { setEditing(false); rest.onBlur?.(e); }}
       onKeyDown={(e) => { if (e.key === "Enter" && isUrl(value)) { e.preventDefault(); setEditing(false); } rest.onKeyDown?.(e); }} className={className} />;
   }
-  const open = () => window.open(value.trim(), "_blank", "noopener,noreferrer");
+  // เปิดจาก setTimeout (รอแยกดับเบิลคลิก) · ไม่ใช้ "noopener" ในพารามิเตอร์ (ทำให้ได้ null) แต่ตัด opener เองหลังเปิด · ถูกบล็อก → ใช้ปุ่ม ↗
+  const open = () => { const w = window.open(value.trim(), "_blank"); if (w) w.opener = null; };
   return (
     <div className={`flex items-center gap-1 ${className}`} title={disabled ? value : "กดเพื่อเปิดลิงก์ · ดับเบิลคลิกเพื่อแก้ไข"}>
       {/* กดครั้งเดียว = เปิด (รอดูว่าเป็นดับเบิลคลิกไหม 250ms) · ดับเบิลคลิก = แก้ไข */}
       <a href={value.trim()} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-brand-700 underline"
         onClick={(e) => { e.preventDefault(); if (disabled) { open(); return; } if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => { timer.current = null; open(); }, 250); }}
         onDoubleClick={(e) => { e.preventDefault(); if (timer.current) { clearTimeout(timer.current); timer.current = null; } if (!disabled) setEditing(true); }}>{value.trim()}</a>
+      {/* ↗ เปิดทันทีแบบลิงก์ปกติ (ไม่หน่วง) — เผื่อเบราว์เซอร์บางตัว (เช่น Safari) บล็อกการเปิดแท็บที่หน่วงเวลา */}
+      <a href={value.trim()} target="_blank" rel="noopener noreferrer" aria-label="เปิดลิงก์ในแท็บใหม่" className="shrink-0 px-1 text-xs text-slate-500 hover:text-slate-800">↗</a>
       {!disabled && <button type="button" onClick={() => setEditing(true)} aria-label="แก้ไขลิงก์" className="shrink-0 px-1 text-xs text-slate-500 hover:text-slate-800">✎</button>}
     </div>
   );

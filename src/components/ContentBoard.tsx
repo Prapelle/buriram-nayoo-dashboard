@@ -357,6 +357,9 @@ function CardDialog({ board, card, initialDate = "", canDelete, me = "", onView,
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => { setF((p) => ({ ...p, [k]: v })); setErr((e) => ({ ...e, [k]: "" })); };
   const inReport = !!card && isReportStage(card.stage);
   const [stage, setStage] = useState(card?.stage ?? "IDEA");
+  // การ์ดใหม่ + คนสร้างเป็นคนทำงาน → ระบบตั้งคนสร้างเป็นหลักเสมอ (ฝั่งเซิร์ฟเวอร์) · ล็อกในฟอร์มให้ตรงกัน (22/12/2026)
+  const creatorMain = !card && !!me && board.users.some((u) => u.email.toLowerCase() === me.toLowerCase());
+  const isMe = (m: { email: string }) => m.email.toLowerCase() === me.toLowerCase();
   // เปลี่ยนสถานะในหน้าแก้ไข (22/12/2026): ยังไม่ได้แก้ช่องอื่น → ย้ายทันที (เหมือนเมนูบนการ์ด) · แก้ช่องอื่นค้างอยู่ → ย้ายพร้อมกดบันทึก
   const [initial] = useState(() => JSON.stringify([f, members]));
   const [moving, setMoving] = useState(false);
@@ -467,15 +470,15 @@ function CardDialog({ board, card, initialDate = "", canDelete, me = "", onView,
           {card?.report_due_date && <p className="text-xs text-slate-600">เผยแพร่ {dmy(card.published_at)} · รายงานครบกำหนด {dmy(card.report_due_date)}{card.report_sent_at && ` · ส่งแล้ว ${dmy(card.report_sent_at)}`}</p>}
         </fieldset>
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-slate-600"><span>ผู้ร่วมงาน (เลือกผู้รับผิดชอบหลักได้ 1 คน)</span><button type="button" onClick={() => setMembers((m) => [...m, { email: "", duty: "", is_main: m.length === 0 }])} className="underline">＋ เพิ่มคน</button></div>
+          <div className="flex items-center justify-between text-xs text-slate-600"><span>{creatorMain ? "ผู้ร่วมงาน (คุณเป็นผู้รับผิดชอบหลักอัตโนมัติ · เปลี่ยนคนหลักได้หลังบันทึก)" : "ผู้ร่วมงาน (เลือกผู้รับผิดชอบหลักได้ 1 คน)"}</span><button type="button" onClick={() => setMembers((m) => [...m, { email: "", duty: "", is_main: !creatorMain && m.length === 0 }])} className="underline">＋ เพิ่มคน</button></div>
           {members.map((m, i) => (
             <div key={i} className="flex flex-wrap items-center gap-1.5">
-              <select aria-label="ผู้ร่วมงาน" value={m.email} onChange={(e) => setMembers((a) => a.map((x, k) => (k === i ? { ...x, email: e.target.value } : x)))} className={`${inp} !w-auto min-w-40 flex-1`}><option value="">— เลือกคน —</option>{board.users.map((u) => <option key={u.email} value={u.email}>{u.name}</option>)}
+              <select aria-label="ผู้ร่วมงาน" value={m.email} disabled={creatorMain && isMe(m)} onChange={(e) => setMembers((a) => a.map((x, k) => (k === i ? { ...x, email: e.target.value } : x)))} className={`${inp} !w-auto min-w-40 flex-1`}><option value="">— เลือกคน —</option>{board.users.map((u) => <option key={u.email} value={u.email}>{u.name}</option>)}
                 {/* คนที่อยู่ในการ์ดเดิมแต่ไม่ใช่คนทำงาน (เพิ่มก่อนมีกติกา 20/11/2026) — คงไว้ได้ เลือกใหม่ไม่ได้ */}
                 {(card?.members ?? []).filter((x) => x.email.toLowerCase() === m.email.toLowerCase() && !board.users.some((u) => u.email === x.email.toLowerCase())).map((x) => <option key={"old" + x.email} value={m.email}>{x.name} (ไม่ใช่คนทำงาน)</option>)}</select>
               <select aria-label="หน้าที่" value={m.duty} onChange={(e) => setMembers((a) => a.map((x, k) => (k === i ? { ...x, duty: e.target.value } : x)))} className={`${inp} !w-auto`}><option value="">หน้าที่</option>{DUTIES.map((d) => <option key={d}>{d}</option>)}</select>
-              <label className="flex items-center gap-1 text-xs"><input type="radio" name="main" checked={m.is_main} onChange={() => setMembers((a) => a.map((x, k) => ({ ...x, is_main: k === i })))} />หลัก</label>
-              <button type="button" aria-label="เอาออก" onClick={() => setMembers((a) => a.filter((_, k) => k !== i))} className="px-1.5 text-slate-500">✕</button>
+              <label className="flex items-center gap-1 text-xs"><input type="radio" name="main" checked={m.is_main} disabled={creatorMain} onChange={() => setMembers((a) => a.map((x, k) => ({ ...x, is_main: k === i })))} />หลัก</label>
+              {!(creatorMain && isMe(m)) && <button type="button" aria-label="เอาออก" onClick={() => setMembers((a) => a.filter((_, k) => k !== i))} className="px-1.5 text-slate-500">✕</button>}
             </div>))}
           {err.members && <span role="alert" className="block text-xs font-medium text-red-600">⚠ {err.members}</span>}
         </div>
