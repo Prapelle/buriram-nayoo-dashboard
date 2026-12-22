@@ -240,11 +240,20 @@ async function dropOlderAdsBatches(start: string, end: string): Promise<number> 
 export async function testMeta() {
   const cfg = metaConfig();
   if (!cfg.ready) throw new MetaError("ยังไม่ได้ตั้งค่า META_ACCESS_TOKEN", "NOT_CONFIGURED");
-  const out: { ads?: string; page?: string; errors: string[] } = { errors: [] };
+  const out: { ads?: string; page?: string; sample?: string; errors: string[] } = { errors: [] };
   if (cfg.ads) { try { const a = await graph(cfg.ads, { fields: "name,currency,account_status" }, cfg.token, cfg.ver); out.ads = `${a.name} (${a.currency})`; } catch (e) { out.errors.push(`บัญชีโฆษณา: ${e instanceof Error ? e.message : e}`); } }
   else out.errors.push("ยังไม่ได้ตั้ง META_AD_ACCOUNT_ID");
   if (cfg.page) { try { const pt = await pageToken(cfg); out.page = pt.name; if (!pt.pageToken) out.errors.push("เพจ: ไม่ได้ Page access token — ยอดวิว/Reach/คลิกของโพสต์จะอ่านไม่ได้ · มอบหมายเพจให้ System User แล้วสร้าง token ใหม่ (pages_show_list, pages_read_engagement, read_insights)"); } catch (e) { out.errors.push(`เพจ: ${e instanceof Error ? e.message : e}`); } }
   else out.errors.push("ยังไม่ได้ตั้ง META_PAGE_ID");
+  // ตัวอย่างค่าที่ Meta ส่งมาจริงของโพสต์ล่าสุด (ตรวจว่า Reach = 0 เพราะ Meta หรือเพราะระบบ · 23/12/2026) — เฉพาะชื่อตัวชี้วัด/ช่วง/ตัวเลข
+  if (cfg.page && out.page) {
+    try {
+      const pt = await pageToken(cfg);
+      const j = await graph(`${cfg.page}/posts`, { limit: "1", fields: `id,created_time,insights.metric(${POST_METRICS.join(",")})` }, pt.token, cfg.ver);
+      const p0 = ((j.data as Json[]) ?? [])[0];
+      if (p0) out.sample = `โพสต์ ${String(p0.created_time ?? "").slice(0, 10)}: ` + ((((p0.insights as Json)?.data as Json[]) ?? []).map((it) => `${it.name}[${it.period}]=${JSON.stringify(((it.values as Json[]) ?? []).map((v) => v.value))}`).join(" · ") || "ไม่มีข้อมูล insights");
+    } catch (e) { out.errors.push(`ตัวอย่างตัวชี้วัดโพสต์: ${e instanceof Error ? e.message : e}`); }
+  }
   return out;
 }
 

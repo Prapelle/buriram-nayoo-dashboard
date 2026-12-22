@@ -29,7 +29,7 @@ function RunView({ run }: { run: Run }) {
 
 export function MetaSync() {
   const [s, setS] = useState<State | null>(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState("");
-  const [month, setMonth] = useState(""); const [test, setTest] = useState<{ ads?: string; page?: string; errors: string[] } | null>(null);
+  const [month, setMonth] = useState(""); const [test, setTest] = useState<{ ads?: string; page?: string; sample?: string; errors: string[] } | null>(null);
   useEffect(() => { api().then((j: State) => { setS(j); setMonth(j.defaultMonth); }).catch((e) => setErr(e.message)); }, []);
   async function act(kind: "test" | "run") {
     setBusy(kind); setErr("");
@@ -51,7 +51,7 @@ export function MetaSync() {
         <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">เดือนที่ดึง</span><input id="meta-month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="h-9 rounded-lg border border-slate-300 px-2 text-sm" /></label>
         <button type="button" disabled={!ready || !month || !!busy} onClick={() => void act("run")} className={btn.primary}>{busy === "run" ? "กำลังดึงและนำเข้า…" : "ดึงข้อมูลตอนนี้"}</button>
       </div>
-      {test && <div className="rounded-lg bg-slate-50 p-3 text-sm">{test.ads && <div>✅ บัญชีโฆษณา: {test.ads}</div>}{test.page && <div>✅ เพจ: {test.page}</div>}{test.errors.map((e) => <div key={e} className="text-red-700">⚠️ {e}</div>)}</div>}
+      {test && <div className="rounded-lg bg-slate-50 p-3 text-sm">{test.ads && <div>✅ บัญชีโฆษณา: {test.ads}</div>}{test.page && <div>✅ เพจ: {test.page}</div>}{test.sample && <div className="mt-1 break-all text-xs text-slate-500">ค่าจริงจาก Meta — {test.sample}</div>}{test.errors.map((e) => <div key={e} className="text-red-700">⚠️ {e}</div>)}</div>}
       {err && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
       {s.last ? <RunView run={s.last} /> : <p className="text-xs text-slate-500">ยังไม่เคยดึง</p>}
     </div>
