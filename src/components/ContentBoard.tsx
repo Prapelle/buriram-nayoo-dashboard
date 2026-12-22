@@ -46,8 +46,10 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
   const [tab, setTab] = useState(""); const [dragId, setDragId] = useState(""); const [over, setOver] = useState("");
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [edit, setEdit] = useState<Card | "new" | null>(null);
+  // กดการ์ด = เปิดหน้าแก้ไขเลย (22/12/2026) · ดูอย่างเดียว → หน้าดูการ์ด · ลิงก์จากการแจ้งเตือน (?card=) ยังเปิดหน้าดู (ความคิดเห็น)
+  const openCard = (c: Card) => { if (readOnly) setViewId(c.card_id); else setEdit(c); };
   const [newDay, setNewDay] = useState(""); // เพิ่มจากปฏิทิน → วันลงเริ่มต้น
-  const [viewId, setViewId] = useState(""); // กดการ์ด = ดูข้อมูล (11/11/2026) · ข้อมูลอัปเดตตามบอร์ดที่โหลดใหม่
+  const [viewId, setViewId] = useState(""); // หน้าดูการ์ด (11/11/2026) · ข้อมูลอัปเดตตามบอร์ดที่โหลดใหม่
   // มุมมอง บอร์ด / ปฏิทิน (10/11/2026) · จำใน URL (?view=calendar) ให้บุ๊กมาร์ก/รีเฟรชแล้วอยู่หน้าเดิม
   // + คลังงาน (30/11/2026)
   const [view, setView] = useState<"board" | "calendar" | "archive">("board");
@@ -195,7 +197,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
       {view === "archive" && <ContentArchive canRestore={!readOnly} reloadKey={archKey} onOpen={(id) => void openArchived(id)} onRestored={(code) => { setMsg({ type: "ok", text: `${code} นำกลับบอร์ดแล้ว` }); void load(true); }} />}
       {archCard && <CardView card={archCard} me={me} canComment={canComment} canModerate={canModerate} archived onClose={() => setArchCard(null)} onRestore={readOnly ? undefined : () => void archiveAct(archCard, "restore")} claiming={busy.has(archCard.card_id)} />}
       {state === "ok" && b && view === "calendar" && (
-        <ContentCalendar cards={stageF ? shown.filter((c) => (stageF === "__open" ? (PROD_STAGES as readonly string[]).slice(0, -1).includes(c.stage) : c.stage === stageF)) : shown} today={b.today} stageCls={HEAD} busy={busy} readOnly={readOnly} onOpen={(c) => setViewId(c.card_id)} onReschedule={(c, d) => void reschedule(c, d)} onAdd={(d) => { setNewDay(d); setEdit("new"); }}
+        <ContentCalendar cards={stageF ? shown.filter((c) => (stageF === "__open" ? (PROD_STAGES as readonly string[]).slice(0, -1).includes(c.stage) : c.stage === stageF)) : shown} today={b.today} stageCls={HEAD} busy={busy} readOnly={readOnly} onOpen={openCard} onReschedule={(c, d) => void reschedule(c, d)} onAdd={(d) => { setNewDay(d); setEdit("new"); }}
           extras={cal.extras} onExtra={cal.onExtra} onAddNote={cal.onAddNote} onRange={cal.onRange} />)}
       {view === "calendar" && cal.dialogs}
       {state === "ok" && b && view === "board" && (
@@ -217,7 +219,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
                     <li key={c.card_id} draggable={!readOnly && !busy.has(c.card_id)}
                       onDragStart={(e) => { e.dataTransfer.setData("text/plain", c.card_id); e.dataTransfer.effectAllowed = "move"; setDragId(c.card_id); }} onDragEnd={() => { setDragId(""); setOver(""); }}
                       className={`rounded-md bg-white p-2.5 text-sm shadow-sm ${tagBorder(c)} ${busy.has(c.card_id) ? "opacity-50" : readOnly ? "" : "cursor-grab active:cursor-grabbing"} ${dragId === c.card_id ? "opacity-40" : ""}`}>
-                      <button type="button" onClick={() => setViewId(c.card_id)} className="block w-full text-left" aria-label={`ดูการ์ด ${c.card_code} ${c.title}`}>{chip(c)}</button>
+                      <button type="button" onClick={() => openCard(c)} className="block w-full text-left" aria-label={`${readOnly ? "ดู" : "แก้ไข"}การ์ด ${c.card_code} ${c.title}`}>{chip(c)}</button>
                       {!readOnly && <select aria-label={`ย้ายสถานะ ${c.card_code}`} value={c.stage} disabled={busy.has(c.card_id)} onChange={(e) => void move(c.card_id, e.target.value)} className="mt-2 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs">
                         {STAGES.map((s) => <option key={s}>{s}</option>)}
                       </select>}
@@ -231,7 +233,7 @@ export function ContentBoard({ canDelete, readOnly = false, me = "", canComment 
         onClaim={!readOnly && me && vc.stage === ART_STAGE && !vc.members.some((m) => m.email.toLowerCase() === me.toLowerCase()) ? (d) => void claim(vc, d) : undefined} claiming={busy.has(vc.card_id)}
         onStage={readOnly ? undefined : (st) => void move(vc.card_id, st)}
         onArchive={!readOnly && archivable(vc) ? () => { if (window.confirm(`ย้าย ${vc.card_code} เข้าคลังงาน? (นำกลับบอร์ดได้ทุกเมื่อ)`)) void archiveAct(vc, "archive"); } : undefined} /> : null; })()}
-      {edit && b && !readOnly && <CardDialog board={b} card={edit === "new" ? null : edit} initialDate={edit === "new" ? newDay : ""} canDelete={canDelete} me={me} onClose={() => setEdit(null)} onDone={(t) => { setEdit(null); setMsg({ type: "ok", text: t }); void load(true); }} />}
+      {edit && b && !readOnly && <CardDialog board={b} card={edit === "new" ? null : edit} initialDate={edit === "new" ? newDay : ""} canDelete={canDelete} me={me} onView={edit === "new" ? undefined : () => { const id = edit.card_id; setEdit(null); setViewId(id); }} onClose={() => setEdit(null)} onDone={(t) => { setEdit(null); setMsg({ type: "ok", text: t }); void load(true); }} />}
     </div>
   );
 }
@@ -341,7 +343,7 @@ function CardView({ card, me, canComment, canModerate, onClose, onEdit, onClaim,
   );
 }
 
-function CardDialog({ board, card, initialDate = "", canDelete, me = "", onClose, onDone }: { board: Board; card: Card | null; initialDate?: string; canDelete: boolean; me?: string; onClose: () => void; onDone: (t: string) => void }) {
+function CardDialog({ board, card, initialDate = "", canDelete, me = "", onView, onClose, onDone }: { board: Board; card: Card | null; initialDate?: string; canDelete: boolean; me?: string; onView?: () => void; onClose: () => void; onDone: (t: string) => void }) {
   const [f, setF] = useState({ title: card?.title ?? "", content_type: card?.content_type ?? "", sales_tag: card ? card.sales_tag === "TRUE" : false, crc_tag: card ? card.crc_tag === "TRUE" : false, sales_goal: card?.sales_goal ?? "", developer_id: card?.developer_id ?? "", product: card?.product ?? "",
     follow_days: card?.follow_days ?? "", planned_date: card?.planned_date ?? initialDate, details: card?.details ?? "", caption: card?.caption ?? "", drive_link: card?.drive_link ?? "", report_link: card?.report_link ?? "", post_id: card?.post_id ?? "", plan_id: card?.plan_id ?? "" });
   const [members, setMembers] = useState<{ email: string; duty: string; is_main: boolean }[]>(() => card ? card.members.map((m) => ({ email: m.email, duty: m.duty, is_main: m.is_main }))
@@ -406,7 +408,7 @@ function CardDialog({ board, card, initialDate = "", canDelete, me = "", onClose
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-3 md:p-8" role="dialog" aria-modal="true" aria-label={card ? card.card_code : "เพิ่ม Content"}>
       <div className="w-full max-w-2xl space-y-3 rounded-xl bg-white p-4 shadow-xl">
-        <div className="flex items-center justify-between"><h2 className="text-base font-semibold">{card ? `${card.card_code} · ${card.stage}` : "เพิ่ม Content"}</h2><button type="button" onClick={onClose} aria-label="ปิด" className="px-2 text-xl leading-none">×</button></div>
+        <div className="flex items-center justify-between"><h2 className="text-base font-semibold">{card ? `${card.card_code} · ${card.stage}` : "เพิ่ม Content"}</h2><div className="flex items-center gap-1">{onView && <button type="button" onClick={onView} className="rounded-md border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50">ดูการ์ด · ความคิดเห็น · ผลโพสต์</button>}<button type="button" onClick={onClose} aria-label="ปิด" className="px-2 text-xl leading-none">×</button></div></div>
         {top && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{top}</p>}
         {field("title", "ชื่อ Content *", <input value={f.title} onChange={(e) => set("title", e.target.value)} className={cls("title")} autoFocus />)}
         {field("stage", "สถานะงาน", <select value={stage} onChange={(e) => setStage(e.target.value)} className={cls("stage")} aria-label="สถานะงาน">
