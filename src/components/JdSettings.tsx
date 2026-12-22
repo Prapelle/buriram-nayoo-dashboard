@@ -1,4 +1,5 @@
 "use client";
+import { LinkInput } from "@/components/LinkInput";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Notice, type Msg } from "./Toast";
 import { btn } from "./PageHeader";
@@ -87,7 +88,7 @@ export function JdSettings() {
             <label className="text-sm">ชื่อ *<input value={tplForm.title ?? ""} maxLength={200} onChange={(x) => setTplForm({ ...tplForm, title: x.target.value })} className={inp} /></label>
             <label className="text-sm">ประเภท<select value={tplForm.kind} onChange={(x) => setTplForm({ ...tplForm, kind: x.target.value })} className={inp}><option value="current">ตำแหน่งปัจจุบัน</option><option value="promotion">เลื่อนตำแหน่ง</option></select></label>
             <label className="text-sm">ตำแหน่งในระบบ (ถ้ามี)<select value={tplForm.position_key ?? ""} onChange={(x) => setTplForm({ ...tplForm, position_key: x.target.value })} className={inp}><option value="">—</option>{d.positions.map((p) => <option key={p}>{p}</option>)}</select></label>
-            <label className="text-sm">ลิงก์เอกสาร JD (Google Doc)<input value={tplForm.source_link ?? ""} onChange={(x) => setTplForm({ ...tplForm, source_link: x.target.value })} placeholder="https://docs.google.com/…" className={inp} /></label>
+            <label className="text-sm">ลิงก์เอกสาร JD (Google Doc)<LinkInput value={tplForm.source_link ?? ""} onChange={(v) => setTplForm({ ...tplForm, source_link: v })} placeholder="https://docs.google.com/…" className={inp} /></label>
           </div>
           {tplForm.jd_id && <label className="inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={tplForm.active !== false} onChange={(x) => setTplForm({ ...tplForm, active: x.target.checked })} /> ใช้งานอยู่</label>}
           <div className="flex gap-2"><button type="button" disabled={busy} onClick={() => run(async () => { const r = await post({ action: "template", ...tplForm }); setTplForm(null); setSel(r.jd_id); return "บันทึก JD แล้ว"; })} className={btn.primary}>บันทึก</button><button type="button" onClick={() => setTplForm(null)} className={btn.secondary}>ยกเลิก</button></div>

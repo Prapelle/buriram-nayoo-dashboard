@@ -1,4 +1,5 @@
 "use client";
+import { LinkInput } from "@/components/LinkInput";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { btn } from "@/components/PageHeader";
 import { Notice, type Msg } from "@/components/Toast";
@@ -87,7 +88,7 @@ export function ProdNotes({ canEdit }: { canEdit: boolean }) {
         <section aria-label={form.note_id ? "แก้ไขรายการ" : "เพิ่มรายการ"} className="space-y-3 rounded-xl border border-slate-300 bg-white p-4">
           <div className="grid gap-3 sm:grid-cols-2">
             {fld("system_name", "ชื่อระบบ *", <input value={form.system_name} onChange={(e) => setForm({ ...form, system_name: e.target.value })} className={inp} autoFocus />)}
-            {fld("link", "ลิงก์", <input value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} placeholder="https://" className={inp} inputMode="url" />)}
+            {fld("link", "ลิงก์", <LinkInput value={form.link} onChange={(v) => setForm({ ...form, link: v })} placeholder="https://" className={inp} inputMode="url" />)}
             {fld("username", "ชื่อผู้ใช้", <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} className={inp} autoComplete="off" />)}
             {fld("password", form.note_id ? "รหัสผ่านใหม่ (เว้นว่าง = ใช้รหัสเดิม)" : "รหัสผ่าน", <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value, clear_password: false })} className={inp} autoComplete="new-password" />)}
           </div>

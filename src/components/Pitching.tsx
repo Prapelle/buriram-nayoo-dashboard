@@ -1,4 +1,5 @@
 "use client";
+import { LinkInput } from "@/components/LinkInput";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Notice, type Msg } from "./Toast";
 import { btn } from "./PageHeader";
@@ -79,7 +80,7 @@ function ScoreCard({ e, criteria, locked, onSaved }: { e: Entry; criteria: Crite
       <div className="flex flex-wrap items-baseline gap-2"><h3 className="text-lg font-semibold">{e.name}</h3><span className="ml-auto text-2xl font-bold text-brand-700">{w ?? "—"}<span className="text-sm font-normal text-slate-500"> / 100</span></span></div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-xs">ไอเดีย<input disabled={locked} value={idea.idea_title} onChange={(x) => { setIdea({ ...idea, idea_title: x.target.value }); setDirty(true); }} className={inp} /></label>
-        <label className="text-xs">ลิงก์ไฟล์นำเสนอ{idea.file_link && <a href={idea.file_link} target="_blank" rel="noopener noreferrer" className="ml-1 text-brand-700 underline">เปิด</a>}<input disabled={locked} value={idea.file_link} onChange={(x) => { setIdea({ ...idea, file_link: x.target.value }); setDirty(true); }} placeholder="https://…" className={inp} /></label>
+        <div className="text-xs">ลิงก์ไฟล์นำเสนอ<LinkInput disabled={locked} value={idea.file_link} onChange={(v) => { setIdea({ ...idea, file_link: v }); setDirty(true); }} placeholder="https://…" className={inp} /></div>
       </div>
       {criteria.map((c) => (
         <div key={c.key} className="space-y-1 border-t border-slate-100 pt-2">

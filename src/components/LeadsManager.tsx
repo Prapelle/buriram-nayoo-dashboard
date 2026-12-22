@@ -1,4 +1,5 @@
 "use client";
+import { LinkInput } from "@/components/LinkInput";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { useIsMobile } from "@/lib/use-mobile";
 import { Skeleton } from "@/components/Skeleton";
@@ -301,7 +302,7 @@ export function LeadsManager({ canDelete = true, readOnly = false }: { canDelete
                   return (
                     <div key={p.property_id ?? `new-${i}`} className="flex flex-wrap items-start gap-2">
                       <label className="min-w-0 flex-1 text-sm"><span className="sr-only">URL ทรัพย์ที่ {i + 1}</span>
-                        <input type="url" inputMode="url" value={p.url} placeholder="https://nayoo.co/..." onChange={(e) => upd({ url: e.target.value })} className={`w-full rounded-md border px-2 py-1.5 text-sm ${er ? "border-red-500" : "border-slate-300"}`} />
+                        <LinkInput type="url" inputMode="url" value={p.url} placeholder="https://nayoo.co/..." onChange={(v) => upd({ url: v })} className={`w-full rounded-md border px-2 py-1.5 text-sm ${er ? "border-red-500" : "border-slate-300"}`} />
                         {er && <span role="alert" className="mt-0.5 block text-xs text-red-600">{er}</span>}</label>
                       <label className="text-sm"><span className="sr-only">สถานะทรัพย์ที่ {i + 1}</span>
                         <select value={st} onChange={(e) => upd({ status: e.target.value })} className="rounded-md border border-slate-300 px-2 py-1.5 text-sm">{opts.map((o) => <option key={o} value={o}>{o}</option>)}</select></label>

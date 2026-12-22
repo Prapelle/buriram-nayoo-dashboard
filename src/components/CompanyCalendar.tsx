@@ -1,4 +1,5 @@
 "use client";
+import { LinkInput } from "@/components/LinkInput";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Notice, type Msg } from "./Toast";
 import { btn } from "./PageHeader";
@@ -181,7 +182,7 @@ function EventForm({ init, people, gcal, onClose, onSaved }: { init: { id?: stri
           <label className="flex items-center gap-2"><input type="checkbox" checked={f.online} onChange={(x) => setF({ ...f, online: x.target.checked, invite_google: x.target.checked ? true : f.invite_google })} /> ออนไลน์ (Google Meet) <span className="text-xs text-slate-500">สร้างลิงก์ Meet ให้อัตโนมัติ</span></label>
         </div>)}
       <div className="text-sm">ลิงก์ประชุม (ถ้ามี)
-        <div className="flex gap-2"><input value={f.meet_url} onChange={(x) => setF({ ...f, meet_url: x.target.value })} placeholder="https://meet.google.com/…" className={inp} /><a href="https://meet.new" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap rounded-md border border-slate-300 px-2 py-1.5 text-xs">เปิด meet.new</a></div>{e("meet_url")}
+        <div className="flex gap-2"><LinkInput value={f.meet_url} onChange={(v) => setF({ ...f, meet_url: v })} placeholder="https://meet.google.com/…" className={`${inp} min-w-0 flex-1`} /><a href="https://meet.new" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap rounded-md border border-slate-300 px-2 py-1.5 text-xs">เปิด meet.new</a></div>{e("meet_url")}
       </div>
       <label className="block text-sm">รายละเอียด<textarea value={f.detail} onChange={(x) => setF({ ...f, detail: x.target.value })} rows={3} maxLength={3000} className={inp} />{e("detail")}</label>
       <fieldset className={`rounded-md border p-2 ${errs.attendees ? "border-red-500" : "border-slate-200"}`}>

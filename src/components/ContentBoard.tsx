@@ -1,4 +1,5 @@
 "use client";
+import { LinkInput } from "@/components/LinkInput";
 import { FollowButton } from "@/components/FollowButton";
 import { ART_DUTIES, ART_STAGE } from "@/lib/notify";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
@@ -487,8 +488,8 @@ function CardDialog({ board, card, initialDate = "", canDelete, me = "", onView,
           <div className="mt-2">{field("caption", "ข้อความโพสต์", <><textarea rows={5} value={f.caption} onChange={(e) => set("caption", e.target.value)} className={cls("caption")} />{f.caption.trim() && <CopyText text={f.caption} />}</>)}</div>
         </details>
         <div className="grid gap-3 sm:grid-cols-2">
-          {field("drive_link", "ลิงก์ไฟล์งาน (Drive)", <input value={f.drive_link} onChange={(e) => set("drive_link", e.target.value)} placeholder="https://" className={cls("drive_link")} />)}
-          {f.sales_tag && field("report_link", "ลิงก์ไฟล์รายงาน (Drive)", <input value={f.report_link} onChange={(e) => set("report_link", e.target.value)} placeholder="https://" className={cls("report_link")} />)}
+          {field("drive_link", "ลิงก์ไฟล์งาน (Drive)", <LinkInput value={f.drive_link} onChange={(v) => set("drive_link", v)} placeholder="https://" className={cls("drive_link")} />)}
+          {f.sales_tag && field("report_link", "ลิงก์ไฟล์รายงาน (Drive)", <LinkInput value={f.report_link} onChange={(v) => set("report_link", v)} placeholder="https://" className={cls("report_link")} />)}
           {field("post_id", "Facebook Post ID (ถ้ามี)", <input value={f.post_id} onChange={(e) => set("post_id", e.target.value)} className={cls("post_id")} />)}
         </div>
         {card?.post_id && (
